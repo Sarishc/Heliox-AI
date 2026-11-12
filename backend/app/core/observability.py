@@ -201,6 +201,33 @@ def _sentry_before_send(event: dict, hint: dict) -> Optional[dict]:
     return _sentry_redact_oauth_callback(event, hint)
 
 
+def _sentry_privacy_options() -> dict:
+    """
+    Settings both Sentry clients (API and Celery) share, so neither sends credentials.
+
+    - include_local_variables=False: stack frames keep their function, file and line
+      but carry no local variables. Frame variables held plaintext passwords (the
+      parsed request body, Pydantic models such as UserCreate, hashing arguments),
+      and a model's repr can't be scrubbed by key. This is the primary protection.
+    - EventScrubber(recursive=True): Sentry's default key denylist (password, secret,
+      token, api_key, cookie, authorization, ...) applied at every depth of the
+      request, extra, user, breadcrumb and span data, not only the top level.
+    - send_default_pii=False and the before_send hooks are unchanged.
+    """
+    from sentry_sdk.scrubber import EventScrubber
+
+    return {
+        "send_default_pii": False,
+        "include_local_variables": False,
+        "event_scrubber": EventScrubber(recursive=True, send_default_pii=False),
+        "before_send": _sentry_before_send,
+        "before_send_transaction": _sentry_redact_oauth_callback,
+        "before_send_span": _sentry_redact_oauth_callback,
+        "before_send_log": _sentry_redact_oauth_callback,
+        "before_breadcrumb": _sentry_before_breadcrumb,
+    }
+
+
 def _should_enable_sentry() -> bool:
     """Only enable Sentry when DSN is set and not in test environment."""
     if not settings.SENTRY_DSN:
@@ -226,13 +253,8 @@ def init_sentry() -> None:
             release=settings.SENTRY_RELEASE or None,
             traces_sample_rate=0.1,
             profiles_sample_rate=0.1,
-            send_default_pii=False,
             max_request_body_size="never",  # Avoid sending request bodies (may contain secrets)
-            before_send=_sentry_before_send,
-            before_send_transaction=_sentry_redact_oauth_callback,
-            before_send_span=_sentry_redact_oauth_callback,
-            before_send_log=_sentry_redact_oauth_callback,
-            before_breadcrumb=_sentry_before_breadcrumb,
+            **_sentry_privacy_options(),
             integrations=[
                 FastApiIntegration(transaction_style="url"),
                 SqlalchemyIntegration(),
@@ -257,12 +279,8 @@ def init_sentry_celery() -> None:
             environment=settings.SENTRY_ENVIRONMENT or settings.ENV,
             release=settings.SENTRY_RELEASE or None,
             traces_sample_rate=0.1,
-            send_default_pii=False,
-            before_send=_sentry_before_send,
-            before_send_transaction=_sentry_redact_oauth_callback,
-            before_send_span=_sentry_redact_oauth_callback,
-            before_send_log=_sentry_redact_oauth_callback,
-            before_breadcrumb=_sentry_before_breadcrumb,
+            max_request_body_size="never",
+            **_sentry_privacy_options(),
             integrations=[
                 CeleryIntegration(monitor_beat_tasks=False),
             ],

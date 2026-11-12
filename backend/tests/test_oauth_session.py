@@ -20,6 +20,20 @@ from app.models.user import User
 from app.models.team_member import TeamMember, TeamRole
 from app.auth.oauth_google import build_google_auth_url
 from app.auth.security import get_password_hash
+from app.models.oauth_identity import OAuthIdentity, OAuthProvider
+
+
+def _bind_google(db_session: Session, user: User, team: Team, sub: str) -> None:
+    db_session.add(
+        OAuthIdentity(
+            team_id=team.id,
+            user_id=user.id,
+            provider=OAuthProvider.GOOGLE,
+            provider_user_id=sub,
+            email=user.email,
+            email_verified=True,
+        )
+    )
 
 
 def override_get_db(db_session: Session):
@@ -92,6 +106,8 @@ def test_oauth_callback_sets_cookie_and_redirects_without_token(
     db_session.add(user)
     db_session.flush()
     db_session.add(TeamMember(user_id=user.id, team_id=team_with_sso.id, role=TeamRole.MEMBER))
+    # Google SSO signs in only an established binding of the Google subject to this team
+    _bind_google(db_session, user, team_with_sso, "google-123")
     db_session.commit()
 
     mock_exchange.return_value = {"access_token": "google-token", "expires_in": 3600}
@@ -129,9 +145,23 @@ def test_oauth_session_allows_protected_route_access(
     client: TestClient,
     team_with_sso: Team,
     oauth_state: tuple[str, str],
+    db_session: Session,
 ) -> None:
     """After OAuth login, session cookie allows access to /api/v1/me."""
     state, _ = oauth_state
+
+    # Just-in-time enrollment is off: the user, membership and Google binding must already exist
+    user = User(
+        email="sso_new@example.com",
+        full_name="SSO New User",
+        hashed_password=get_password_hash("unused"),
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.flush()
+    db_session.add(TeamMember(user_id=user.id, team_id=team_with_sso.id, role=TeamRole.MEMBER))
+    _bind_google(db_session, user, team_with_sso, "google-456")
+    db_session.commit()
 
     mock_exchange.return_value = {"access_token": "google-token", "expires_in": 3600}
     mock_userinfo.return_value = {
@@ -141,7 +171,7 @@ def test_oauth_session_allows_protected_route_access(
         "verified_email": True,
     }
 
-    # OAuth callback creates user and sets cookie
+    # OAuth callback signs in the bound user and sets cookie
     resp = client.get(
         f"/api/v1/auth/google/callback?code=test-code&state={state}",
         follow_redirects=False,

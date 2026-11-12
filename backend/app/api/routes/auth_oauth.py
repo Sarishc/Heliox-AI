@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 from typing import Optional
+from urllib.parse import urlencode, urlparse
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -18,13 +19,14 @@ from app.core.security import create_access_token
 from app.auth.security import ACCESS_TOKEN_EXPIRE_MINUTES
 from app.models.team import Team
 from app.auth.oauth_google import (
+    GoogleSignInRefused,
+    authorize_google_sign_in,
     build_google_auth_url,
     validate_and_pop_state,
     exchange_code_for_token,
     get_google_userinfo,
     check_domain_allowed,
-    get_or_create_user_from_oauth,
-    upsert_oauth_identity,
+    record_google_sign_in,
 )
 
 router = APIRouter()
@@ -82,14 +84,11 @@ async def google_oauth_start(*, db: Session = Depends(get_db), request_data: OAu
             detail="SSO is not enabled for this team",
         )
 
-    # Build OAuth URL
-    frontend_redirect = request_data.redirect_uri or settings.FRONTEND_URL or "http://localhost:3000"
-    backend_redirect = settings.GOOGLE_REDIRECT_URI
-
+    # request_data.redirect_uri is accepted for compatibility but never used: the
+    # callback always returns to the configured FRONTEND_URL
     auth_url, state = build_google_auth_url(
         team_id=str(team.id),
-        redirect_uri=backend_redirect,
-        frontend_redirect=frontend_redirect.rstrip("/"),
+        redirect_uri=settings.GOOGLE_REDIRECT_URI,
     )
 
     logger.info(f"Started Google OAuth flow for team {team.id}")
@@ -132,12 +131,7 @@ async def google_oauth_callback(
             detail="Invalid OAuth team binding",
         )
     redirect_uri = settings.GOOGLE_REDIRECT_URI
-    frontend_redirect = (
-        state_data.get("frontend_redirect")
-        or state_data.get("redirect_uri")
-        or settings.FRONTEND_URL
-        or "http://localhost:3000"
-    )
+    frontend = _frontend_origin()
 
     # Get team
     team = db.query(Team).filter(Team.id == team_id).first()
@@ -162,7 +156,6 @@ async def google_oauth_callback(
         provider_user_id = userinfo.get("id")
         name = userinfo.get("name")
         picture = userinfo.get("picture")
-        email_verified = userinfo.get("verified_email", False)
 
         if not email or not provider_user_id:
             raise Exception("Missing required user info from Google")
@@ -170,33 +163,25 @@ async def google_oauth_callback(
         # Check domain allowlist
         if not check_domain_allowed(email, team):
             logger.warning(f"OAuth login blocked for {email} - domain not allowed for team {team.id}")
-            # Redirect to frontend with error
-            error_url = f"{frontend_redirect}/login?error=domain_not_allowed"
-            return RedirectResponse(url=error_url)
+            return _login_error(frontend, "domain_not_allowed")
 
-        # Get or create user
-        user = get_or_create_user_from_oauth(
-            db=db,
+        # An established binding into this team, for an active single-team member, or nothing
+        user, identity = authorize_google_sign_in(
+            db,
             team_id=team_id,
-            email=email,
-            name=name,
-            email_verified=email_verified,
+            provider_user_id=str(provider_user_id),
+            email_verified=userinfo.get("verified_email"),
         )
-
-        # Upsert OAuth identity
-        upsert_oauth_identity(
-            db=db,
-            team_id=team_id,
-            user=user,
-            provider_user_id=provider_user_id,
+        record_google_sign_in(
+            identity,
             email=email,
-            email_verified=email_verified,
             name=name,
             picture=picture,
             access_token=access_token,
             refresh_token=refresh_token,
             expires_in=expires_in,
         )
+        db.commit()
 
         # Create session JWT (sub=email for consistency with cookie auth)
         session_token = create_access_token(
@@ -207,8 +192,7 @@ async def google_oauth_callback(
         logger.info(f"Google OAuth successful for user {user.id}, team {team.id}")
 
         # Set httpOnly cookie and redirect to dashboard (no token in URL)
-        dashboard_url = f"{frontend_redirect.rstrip('/')}/"
-        response = RedirectResponse(url=dashboard_url, status_code=302)
+        response = RedirectResponse(url=f"{frontend}/", status_code=302)
         secure = settings.ENV in ("production", "staging")
         response.set_cookie(
             key=settings.AUTH_COOKIE_NAME,
@@ -221,10 +205,49 @@ async def google_oauth_callback(
         )
         return response
 
-    except Exception as e:
-        logger.error(f"Google OAuth callback failed: {e}", exc_info=True)
-        error_url = f"{frontend_redirect}/login?error=oauth_failed&message={str(e)}"
-        return RedirectResponse(url=error_url)
+    except GoogleSignInRefused as refused:
+        db.rollback()
+        logger.warning("Google sign-in refused (%s): %s", refused.code, refused)
+        return _login_error(frontend, refused.code)
+    except Exception:
+        db.rollback()
+        logger.error("Google OAuth callback failed", exc_info=True)
+        # A fixed code only: exception text must never reach the URL or the page
+        return _login_error(frontend, "oauth_failed")
+
+
+_LOGIN_ERROR_CODES = frozenset(
+    {
+        "oauth_failed",
+        "domain_not_allowed",
+        "email_not_verified",
+        "sso_account_not_linked",
+        "sso_team_access_denied",
+        "sso_multi_team_unsupported",
+        "sso_identity_conflict",
+        "account_disabled",
+    }
+)
+
+
+def _frontend_origin() -> str:
+    """
+    Where every Google callback returns: the origin of the configured FRONTEND_URL,
+    rebuilt from its parts. Nothing from the request or the OAuth state is used.
+    """
+    configured = urlparse(settings.FRONTEND_URL or "http://localhost:3000")
+    if configured.scheme not in ("http", "https") or not configured.hostname:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google SSO is misconfigured.",
+        )
+    port = f":{configured.port}" if configured.port else ""
+    return f"{configured.scheme}://{configured.hostname}{port}"
+
+
+def _login_error(frontend: str, code: str) -> RedirectResponse:
+    safe_code = code if code in _LOGIN_ERROR_CODES else "oauth_failed"
+    return RedirectResponse(url=f"{frontend}/login?{urlencode({'error': safe_code})}", status_code=302)
 
 
 @router.get("/google/test")

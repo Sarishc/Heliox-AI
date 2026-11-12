@@ -15,7 +15,7 @@ from app.integrations.encryption import get_encryption, is_fernet_token
 from app.models.oauth_identity import OAuthIdentity, OAuthProvider
 from app.models.user import User
 from app.models.team import Team
-from app.models.team_member import TeamMember, TeamRole
+from app.models.team_member import TeamMember
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -279,9 +279,11 @@ def upsert_oauth_identity(
     enc = get_encryption()
 
     if identity:
-        # Update existing identity
-        identity.user_id = user.id
-        identity.team_id = team_id
+        # A Google subject stays bound to the user and team it was first bound to
+        if identity.user_id != user.id or identity.team_id != team_id:
+            raise GoogleSignInRefused(
+                "sso_identity_conflict", f"Google identity {identity.id} is bound to another user or team"
+            )
         identity.email = email
         identity.email_verified = email_verified
         identity.name = name
@@ -386,56 +388,82 @@ def get_decrypted_access_token(identity: OAuthIdentity) -> Optional[str]:
     )
 
 
-def get_or_create_user_from_oauth(
-    db: Session, team_id: str, email: str, name: Optional[str], email_verified: bool
-) -> User:
+class GoogleSignInRefused(Exception):
+    """A Google sign-in that must not proceed; ``code`` goes to /login as ?error=."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def authorize_google_sign_in(
+    db: Session, *, team_id: UUID, provider_user_id: str, email_verified: object
+) -> Tuple[User, OAuthIdentity]:
     """
-    Get existing user or create new user from OAuth data.
+    The user and binding a Google sign-in into ``team_id`` may use. Fail closed:
 
-    Args:
-        db: Database session
-        team_id: Team ID
-        email: User email
-        name: User's full name
-        email_verified: Whether email is verified
+    - Google must report the email as verified, as the boolean True.
+    - Only an established binding of this Google subject counts. An email match
+      never signs anyone in, and an unknown subject is never enrolled: there is
+      no approved invitation or provisioning flow for Google SSO yet.
+    - The binding must already belong to this team; it is never moved.
+    - The user must be active and still a member of this team. A removed member
+      is not re-added, and no membership is ever created here.
+    - The user must belong to this team only. Sessions are not limited to one
+      team, so a Google session for a multi-team user would reach every team.
 
-    Returns:
-        User object
+    Reads only. Raises GoogleSignInRefused; the caller writes nothing on refusal.
     """
-    # Check if user already exists
-    user = db.query(User).filter(User.email == email).first()
+    if email_verified is not True:
+        raise GoogleSignInRefused("email_not_verified", f"Google email not verified for {provider_user_id}")
 
-    if user:
-        logger.info(f"Found existing user for email {email}")
-
-        # Check if user is member of this team
-        membership = db.query(TeamMember).filter(TeamMember.user_id == user.id, TeamMember.team_id == team_id).first()
-
-        if not membership:
-            # Add user to team
-            membership = TeamMember(user_id=user.id, team_id=team_id, role=TeamRole.VIEWER)
-            db.add(membership)
-            db.commit()
-            logger.info(f"Added user {user.id} to team {team_id}")
-
-        return user
-
-    # Create new user (password not needed for SSO users)
-    user = User(
-        email=email,
-        full_name=name,
-        hashed_password=secrets.token_urlsafe(32),  # Random password (not used)
-        is_active=True,
+    identities = (
+        db.query(OAuthIdentity)
+        .filter(OAuthIdentity.provider == OAuthProvider.GOOGLE, OAuthIdentity.provider_user_id == provider_user_id)
+        .all()
     )
-    db.add(user)
-    db.flush()
+    if not identities:
+        raise GoogleSignInRefused("sso_account_not_linked", f"no Google binding for {provider_user_id}")
+    if len(identities) > 1:
+        raise GoogleSignInRefused("sso_identity_conflict", f"several Google bindings for {provider_user_id}")
+    identity = identities[0]
+    if identity.team_id != team_id:
+        raise GoogleSignInRefused("sso_team_access_denied", f"Google identity {identity.id} is bound to another team")
 
-    # Add user to team
-    membership = TeamMember(user_id=user.id, team_id=team_id, role=TeamRole.VIEWER)
-    db.add(membership)
-    db.commit()
-    db.refresh(user)
+    user = db.get(User, identity.user_id)
+    if user is None:
+        raise GoogleSignInRefused("sso_identity_conflict", f"Google identity {identity.id} has no user")
+    if not user.is_active:
+        raise GoogleSignInRefused("account_disabled", f"user {user.id} is inactive")
 
-    logger.info(f"Created new user {user.id} for email {email}")
+    team_ids = {membership.team_id for membership in db.query(TeamMember).filter(TeamMember.user_id == user.id).all()}
+    if team_id not in team_ids:
+        raise GoogleSignInRefused("sso_team_access_denied", f"user {user.id} is not a member of team {team_id}")
+    if len(team_ids) > 1:
+        raise GoogleSignInRefused("sso_multi_team_unsupported", f"user {user.id} belongs to {len(team_ids)} teams")
+    return user, identity
 
-    return user
+
+def record_google_sign_in(
+    identity: OAuthIdentity,
+    *,
+    email: str,
+    name: Optional[str],
+    picture: Optional[str],
+    access_token: Optional[str],
+    refresh_token: Optional[str],
+    expires_in: Optional[int],
+) -> None:
+    """Refresh profile and tokens on an authorized binding. Never changes its user or team; does not commit."""
+    enc = get_encryption()
+    identity.email = email
+    identity.email_verified = True
+    identity.name = name
+    identity.picture = picture
+    identity.last_login_at = datetime.utcnow()
+    if access_token:
+        identity.access_token_encrypted = enc.encrypt_string(access_token)
+    if refresh_token:
+        identity.refresh_token_encrypted = enc.encrypt_string(refresh_token)
+    if expires_in:
+        identity.token_expires_at = datetime.utcnow() + timedelta(seconds=expires_in)

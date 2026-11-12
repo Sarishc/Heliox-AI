@@ -18,7 +18,7 @@ from app.core.db import get_db
 from app.models.team import Team
 from app.models.user import User
 from app.models.team_member import TeamMember, TeamRole
-from app.auth.oauth_google import build_google_auth_url
+from app.auth.oauth_google import GOOGLE_TX_COOKIE, build_google_auth_url, new_browser_binding
 from app.auth.security import get_password_hash
 from app.models.oauth_identity import OAuthIdentity, OAuthProvider
 
@@ -70,16 +70,18 @@ def team_with_sso(db_session: Session) -> Team:
 
 
 @pytest.fixture
-def oauth_state(team_with_sso: Team) -> tuple[str, str]:
-    """Create valid OAuth state for callback."""
+def oauth_state(client: TestClient, team_with_sso: Team) -> tuple[str, str]:
+    """Create valid OAuth state for callback, bound to `client` as the start route binds a browser."""
     from app.core.config import get_settings
 
     settings = get_settings()
+    binding = new_browser_binding()
     auth_url, state = build_google_auth_url(
         team_id=str(team_with_sso.id),
         redirect_uri=settings.GOOGLE_REDIRECT_URI,
-        frontend_redirect="http://localhost:3000",
+        binding=binding,
     )
+    client.cookies.set(GOOGLE_TX_COOKIE, binding)
     return state, str(team_with_sso.id)
 
 

@@ -1,5 +1,7 @@
 """Google OAuth authentication implementation."""
 
+import hashlib
+import json
 import logging
 import secrets
 from datetime import datetime, timedelta
@@ -10,6 +12,7 @@ from uuid import UUID
 import httpx
 from sqlalchemy.orm import Session
 
+from app.core.cache import require_redis
 from app.core.config import get_settings
 from app.integrations.encryption import get_encryption, is_fernet_token
 from app.models.oauth_identity import OAuthIdentity, OAuthProvider
@@ -25,9 +28,16 @@ GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo"
 
-# OAuth state cache (in production, use Redis)
-# Format: {state: {team_id, nonce, created_at, redirect_uri}}
-_state_cache: Dict[str, dict] = {}
+# Sign-in transactions live in Redis, shared by every worker and kept across
+# restarts. Each one is consumed once (GETDEL) and bound to the browser that
+# started it: that browser holds a random binding in an HttpOnly cookie, and
+# Redis holds only its SHA-256. A callback opened in any other browser fails,
+# which is what stops login CSRF.
+STATE_TTL_SECONDS = 600
+_STATE_KEY_PREFIX = "google:oauth_state:"
+_MAX_STATE_LENGTH = 128
+GOOGLE_TX_COOKIE = "heliox_google_tx"
+GOOGLE_TX_COOKIE_PATH = "/api/v1/auth/google"
 
 
 def generate_state_nonce() -> Tuple[str, str]:
@@ -42,74 +52,70 @@ def generate_state_nonce() -> Tuple[str, str]:
     return state, nonce
 
 
-def store_oauth_state(
-    state: str,
-    team_id: str,
-    nonce: str,
-    redirect_uri: str,
-    frontend_redirect: Optional[str] = None,
-):
+def new_browser_binding() -> str:
+    """A fresh secret for the transaction cookie of the browser starting sign-in."""
+    return secrets.token_urlsafe(32)
+
+
+def tx_cookie_secure() -> bool:
+    """The transaction cookie is Secure everywhere except plain-HTTP local development."""
+    return settings.ENV in ("production", "staging") or settings.GOOGLE_REDIRECT_URI.lower().startswith("https://")
+
+
+def _binding_digest(binding: str) -> str:
+    return hashlib.sha256(binding.encode("utf-8")).hexdigest()
+
+
+def store_oauth_state(state: str, team_id: str, nonce: str, binding: str) -> None:
     """
-    Store OAuth state for validation.
-
-    Args:
-        state: OAuth state token
-        team_id: Team ID for this OAuth flow
-        nonce: Nonce for validation
-        redirect_uri: Backend redirect URI (where Google redirects)
-        frontend_redirect: Frontend URL to redirect user after success
+    Record a sign-in transaction in Redis for ten minutes. Fails closed (HTTP 503)
+    when Redis is unavailable: no transaction is created anywhere else.
     """
-    _state_cache[state] = {
-        "team_id": team_id,
-        "nonce": nonce,
-        "redirect_uri": redirect_uri,
-        "frontend_redirect": frontend_redirect or redirect_uri,
-        "created_at": datetime.utcnow(),
-    }
-
-    # Cleanup old states (older than 10 minutes)
-    cutoff = datetime.utcnow() - timedelta(minutes=10)
-    expired = [k for k, v in _state_cache.items() if v["created_at"] < cutoff]
-    for k in expired:
-        del _state_cache[k]
+    record = {"team_id": team_id, "nonce": nonce, "binding_sha256": _binding_digest(binding)}
+    require_redis().setex(f"{_STATE_KEY_PREFIX}{state}", STATE_TTL_SECONDS, json.dumps(record))
 
 
-def validate_and_pop_state(state: str) -> Optional[dict]:
+def validate_and_pop_state(state: str, binding: Optional[str]) -> Optional[dict]:
     """
-    Validate OAuth state and remove from cache.
+    Consume a sign-in transaction and check it belongs to this browser.
 
-    Args:
-        state: OAuth state token
-
-    Returns:
-        State data if valid, None otherwise
+    The record is removed in the same Redis command that reads it (GETDEL), so a
+    state can be used once, even by concurrent callbacks, and a failed binding
+    check spends it too. Returns the record, or None if the state is unknown,
+    expired, used, or was started by another browser. Fails closed (HTTP 503)
+    when Redis is unavailable. Neither the state nor the binding is logged.
     """
-    state_data = _state_cache.pop(state, None)
-
-    if not state_data:
-        logger.warning(f"Invalid or expired OAuth state: {state}")
+    if not state or len(state) > _MAX_STATE_LENGTH:
+        logger.warning("Google OAuth callback rejected: malformed state")
         return None
 
-    # Check if state is not too old (10 minutes)
-    if datetime.utcnow() - state_data["created_at"] > timedelta(minutes=10):
-        logger.warning(f"Expired OAuth state: {state}")
+    raw = require_redis().getdel(f"{_STATE_KEY_PREFIX}{state}")
+    if not isinstance(raw, (str, bytes)):
+        logger.warning("Google OAuth callback rejected: state unknown, expired or already used")
         return None
 
-    return state_data
+    try:
+        record = json.loads(raw)
+        expected = record["binding_sha256"]
+    except (TypeError, ValueError, KeyError):
+        logger.warning("Google OAuth callback rejected: unreadable state record")
+        return None
+
+    if not binding or not isinstance(expected, str) or not secrets.compare_digest(_binding_digest(binding), expected):
+        logger.warning("Google OAuth callback rejected: not the browser that started sign-in")
+        return None
+
+    return record
 
 
-def build_google_auth_url(
-    team_id: str,
-    redirect_uri: str,
-    frontend_redirect: Optional[str] = None,
-) -> Tuple[str, str]:
+def build_google_auth_url(team_id: str, redirect_uri: str, *, binding: str) -> Tuple[str, str]:
     """
     Build Google OAuth authorization URL.
 
     Args:
         team_id: Team ID for this OAuth flow
         redirect_uri: Backend redirect URI (where Google redirects)
-        frontend_redirect: Frontend URL to redirect user after success
+        binding: The secret in the starting browser's transaction cookie
 
     Returns:
         Tuple of (auth_url, state)
@@ -118,7 +124,7 @@ def build_google_auth_url(
     state, nonce = generate_state_nonce()
 
     # Store state for validation
-    store_oauth_state(state, team_id, nonce, redirect_uri, frontend_redirect)
+    store_oauth_state(state, team_id, nonce, binding)
 
     # Build authorization URL
     params = {

@@ -9,6 +9,7 @@ session, user, membership or identity change was made.
 """
 
 import asyncio
+import json
 from datetime import datetime
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlparse
@@ -16,6 +17,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi import Response
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -55,6 +57,9 @@ class FakeRedis:
 
     def get(self, key):
         return self.values.get(key)
+
+    def getdel(self, key):
+        return self.values.pop(key, None)
 
     def set(self, key, value, ex=None, nx=False, **kwargs):
         self.values[key] = value
@@ -152,19 +157,26 @@ def _bound_member(db_session, team, sub=None):
 
 def _start(client, team, redirect_uri=None):
     """
-    A real OAuth state for `team`, from the same helper the start route uses. A
-    caller's redirect goes into the state exactly as the vulnerable start route
-    stored it, so the callback tests prove the callback ignores it.
+    A real OAuth state for `team`, from the same helper the start route uses, bound
+    to `client` the way the start route binds the browser (its transaction cookie).
+    A caller's redirect is written into the stored transaction, as the vulnerable
+    start route once stored it, so the callback tests prove the callback ignores it.
 
     The start route itself is covered by test_start_never_stores_the_callers_redirect:
     it compares the UUID column with the request's team ID string, which SQLite's
     UUID binder rejects, and these tests change no SQLAlchemy type behaviour.
     """
+    binding = oauth_google.new_browser_binding()
     _, state = oauth_google.build_google_auth_url(
         team_id=str(team.id),
         redirect_uri=get_settings().GOOGLE_REDIRECT_URI,
-        frontend_redirect=redirect_uri,
+        binding=binding,
     )
+    client.cookies.set(oauth_google.GOOGLE_TX_COOKIE, binding)
+    if redirect_uri is not None:
+        key = f"google:oauth_state:{state}"
+        stored = json.loads(cache._redis_client.values[key])
+        cache._redis_client.values[key] = json.dumps({**stored, "frontend_redirect": redirect_uri})
     return state
 
 
@@ -461,9 +473,10 @@ def test_start_never_stores_the_callers_redirect(db_session, redirect_uri):
         google_oauth_start(
             db=_StubTeamSession(team),
             request_data=OAuthStartRequest(team_id=str(team.id), redirect_uri=redirect_uri),
+            response=Response(),
         )
     )
-    stored = oauth_google._state_cache[result["state"]]
+    stored = json.loads(cache._redis_client.values[f"google:oauth_state:{result['state']}"])
     assert redirect_uri not in repr(stored), f"OPEN REDIRECT: start stored the caller's redirect_uri ({stored})"
     assert stored["team_id"] == str(team.id)
 

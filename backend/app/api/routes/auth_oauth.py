@@ -8,7 +8,7 @@ from typing import Optional
 from urllib.parse import urlencode, urlparse
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -19,7 +19,12 @@ from app.core.security import create_access_token
 from app.auth.security import ACCESS_TOKEN_EXPIRE_MINUTES
 from app.models.team import Team
 from app.auth.oauth_google import (
+    GOOGLE_TX_COOKIE,
+    GOOGLE_TX_COOKIE_PATH,
+    STATE_TTL_SECONDS,
     GoogleSignInRefused,
+    new_browser_binding,
+    tx_cookie_secure,
     authorize_google_sign_in,
     build_google_auth_url,
     validate_and_pop_state,
@@ -32,6 +37,28 @@ from app.auth.oauth_google import (
 router = APIRouter()
 logger = logging.getLogger(__name__)
 settings = get_settings()
+
+GOOGLE_CALLBACK_PATH = "/api/v1/auth/google/callback"
+
+
+class RedactGoogleCallbackQuery(logging.Filter):
+    """Keep the code and state of Google callbacks out of the access log: only the path is written."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and any(isinstance(arg, str) for arg in record.args):
+            record.args = tuple(_redact_callback_query(arg) for arg in record.args)
+        return True
+
+
+def _redact_callback_query(value: object) -> object:
+    if isinstance(value, str) and "?" in value and value.partition("?")[0].rstrip("/") == GOOGLE_CALLBACK_PATH:
+        return f"{GOOGLE_CALLBACK_PATH}?[redacted]"
+    return value
+
+
+_access_logger = logging.getLogger("uvicorn.access")
+if not any(isinstance(existing, RedactGoogleCallbackQuery) for existing in _access_logger.filters):
+    _access_logger.addFilter(RedactGoogleCallbackQuery())
 
 
 # Pydantic schemas
@@ -56,7 +83,12 @@ class OAuthCallbackResponse(BaseModel):
 
 
 @router.post("/google/start")
-async def google_oauth_start(*, db: Session = Depends(get_db), request_data: OAuthStartRequest):
+async def google_oauth_start(
+    *,
+    db: Session = Depends(get_db),
+    request_data: OAuthStartRequest,
+    response: Response,
+):
     """
     Start Google OAuth flow.
 
@@ -86,9 +118,22 @@ async def google_oauth_start(*, db: Session = Depends(get_db), request_data: OAu
 
     # request_data.redirect_uri is accepted for compatibility but never used: the
     # callback always returns to the configured FRONTEND_URL
+    binding = new_browser_binding()
     auth_url, state = build_google_auth_url(
         team_id=str(team.id),
         redirect_uri=settings.GOOGLE_REDIRECT_URI,
+        binding=binding,
+    )
+    # Only this browser can complete the sign-in. Lax, because Google's redirect
+    # back is a cross-site top-level navigation; scoped to the Google auth routes.
+    response.set_cookie(
+        key=GOOGLE_TX_COOKIE,
+        value=binding,
+        max_age=STATE_TTL_SECONDS,
+        httponly=True,
+        secure=tx_cookie_secure(),
+        samesite="lax",
+        path=GOOGLE_TX_COOKIE_PATH,
     )
 
     logger.info(f"Started Google OAuth flow for team {team.id}")
@@ -98,6 +143,7 @@ async def google_oauth_start(*, db: Session = Depends(get_db), request_data: OAu
 
 @router.get("/google/callback")
 async def google_oauth_callback(
+    request: Request,
     code: str = Query(..., description="Authorization code from Google"),
     state: str = Query(..., description="OAuth state token"),
     db: Session = Depends(get_db),
@@ -114,8 +160,8 @@ async def google_oauth_callback(
     6. Issue JWT token
     7. Redirect to frontend with token
     """
-    # Validate state
-    state_data = validate_and_pop_state(state)
+    # Consume the state, and only for the browser that started this sign-in
+    state_data = validate_and_pop_state(state, request.cookies.get(GOOGLE_TX_COOKIE))
 
     if not state_data:
         raise HTTPException(
@@ -203,6 +249,7 @@ async def google_oauth_callback(
             samesite="strict",
             path="/",
         )
+        _clear_tx_cookie(response)
         return response
 
     except GoogleSignInRefused as refused:
@@ -247,7 +294,20 @@ def _frontend_origin() -> str:
 
 def _login_error(frontend: str, code: str) -> RedirectResponse:
     safe_code = code if code in _LOGIN_ERROR_CODES else "oauth_failed"
-    return RedirectResponse(url=f"{frontend}/login?{urlencode({'error': safe_code})}", status_code=302)
+    response = RedirectResponse(url=f"{frontend}/login?{urlencode({'error': safe_code})}", status_code=302)
+    _clear_tx_cookie(response)
+    return response
+
+
+def _clear_tx_cookie(response: Response) -> None:
+    """The transaction is spent once the callback has run: drop its cookie."""
+    response.delete_cookie(
+        key=GOOGLE_TX_COOKIE,
+        path=GOOGLE_TX_COOKIE_PATH,
+        secure=tx_cookie_secure(),
+        httponly=True,
+        samesite="lax",
+    )
 
 
 @router.get("/google/test")

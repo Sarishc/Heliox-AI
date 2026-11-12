@@ -4,6 +4,7 @@
  */
 const SSO_ERROR_MESSAGES = new Map<string, string>([
   ["oauth_failed", "Google sign-in failed. Please try again."],
+  ["oauth_cancelled", "Google sign-in was cancelled. You can try again, or sign in with your password."],
   ["domain_not_allowed", "Your email domain is not permitted for this organization."],
   ["email_not_verified", "Your Google account's email isn't verified. Verify it with Google, then try again."],
   [

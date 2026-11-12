@@ -8,6 +8,7 @@ import { GOOGLE_START_FAILED_MESSAGE, ssoErrorMessage } from "../lib/sso-errors.
 
 const BACKEND_CODES = [
   "oauth_failed",
+  "oauth_cancelled",
   "domain_not_allowed",
   "email_not_verified",
   "sso_account_not_linked",

@@ -38,6 +38,13 @@ _STATE_KEY_PREFIX = "google:oauth_state:"
 _MAX_STATE_LENGTH = 128
 GOOGLE_TX_COOKIE = "heliox_google_tx"
 GOOGLE_TX_COOKIE_PATH = "/api/v1/auth/google"
+# Over HTTPS the binding cookie is a __Host- cookie. Browsers accept that name only
+# with Secure, Path=/ and no Domain, from the exact host, so neither a sibling
+# subdomain nor a plain-HTTP response can plant or overwrite one. Without that, a
+# planted cookie holding the attacker's binding would defeat the browser check
+# (login CSRF). Plain-HTTP local development keeps the unprefixed, path-scoped
+# cookie, since browsers won't store a Secure cookie there.
+GOOGLE_TX_HOST_COOKIE = "__Host-heliox_google_tx"
 
 
 def generate_state_nonce() -> Tuple[str, str]:
@@ -60,6 +67,19 @@ def new_browser_binding() -> str:
 def tx_cookie_secure() -> bool:
     """The transaction cookie is Secure everywhere except plain-HTTP local development."""
     return settings.ENV in ("production", "staging") or settings.GOOGLE_REDIRECT_URI.lower().startswith("https://")
+
+
+def tx_cookie_name() -> str:
+    """
+    The one name the start route sets and the callback reads. Wherever the cookie is
+    Secure it is the __Host- name; the unprefixed name is never read there.
+    """
+    return GOOGLE_TX_HOST_COOKIE if tx_cookie_secure() else GOOGLE_TX_COOKIE
+
+
+def tx_cookie_path() -> str:
+    """__Host- cookies must have Path=/; the development cookie stays scoped to the Google routes."""
+    return "/" if tx_cookie_secure() else GOOGLE_TX_COOKIE_PATH
 
 
 def _binding_digest(binding: str) -> str:

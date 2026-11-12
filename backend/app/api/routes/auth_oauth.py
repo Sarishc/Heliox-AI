@@ -9,7 +9,7 @@ from urllib.parse import urlencode, urlparse
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -24,6 +24,8 @@ from app.auth.oauth_google import (
     STATE_TTL_SECONDS,
     GoogleSignInRefused,
     new_browser_binding,
+    tx_cookie_name,
+    tx_cookie_path,
     tx_cookie_secure,
     authorize_google_sign_in,
     build_google_auth_url,
@@ -125,15 +127,17 @@ async def google_oauth_start(
         binding=binding,
     )
     # Only this browser can complete the sign-in. Lax, because Google's redirect
-    # back is a cross-site top-level navigation; scoped to the Google auth routes.
+    # back is a cross-site top-level navigation. Over HTTPS it is a __Host- cookie
+    # (Secure, Path=/, no Domain); in plain-HTTP development it is scoped to the
+    # Google auth routes. See oauth_google.tx_cookie_name.
     response.set_cookie(
-        key=GOOGLE_TX_COOKIE,
+        key=tx_cookie_name(),
         value=binding,
         max_age=STATE_TTL_SECONDS,
         httponly=True,
         secure=tx_cookie_secure(),
         samesite="lax",
-        path=GOOGLE_TX_COOKIE_PATH,
+        path=tx_cookie_path(),
     )
 
     logger.info(f"Started Google OAuth flow for team {team.id}")
@@ -144,38 +148,51 @@ async def google_oauth_start(
 @router.get("/google/callback")
 async def google_oauth_callback(
     request: Request,
-    code: str = Query(..., description="Authorization code from Google"),
-    state: str = Query(..., description="OAuth state token"),
+    code: Optional[str] = Query(None, description="Authorization code from Google"),
+    state: Optional[str] = Query(None, description="OAuth state token"),
+    error: Optional[str] = Query(None, description="OAuth error code from Google, e.g. access_denied"),
     db: Session = Depends(get_db),
 ):
     """
     Handle Google OAuth callback.
 
     Flow:
-    1. Validate state
-    2. Exchange code for token
-    3. Get user info from Google
-    4. Check domain allowlist
-    5. Create/update user and OAuth identity
-    6. Issue JWT token
-    7. Redirect to frontend with token
+    1. Validate state (consumed once, and only for the browser that started sign-in)
+    2. If Google returned an error (e.g. the user cancelled): back to /login, no session
+    3. Exchange code for token
+    4. Get user info from Google
+    5. Check domain allowlist
+    6. Check the established identity binding and team membership
+    7. Issue JWT token
+    8. Redirect to frontend
+
+    Every outcome clears the transaction cookie. Rejections before the state is
+    accepted return an error status; later ones return to /login with a fixed code.
     """
-    # Consume the state, and only for the browser that started this sign-in
-    state_data = validate_and_pop_state(state, request.cookies.get(GOOGLE_TX_COOKIE))
+    # Consume the state, and only for the browser that started this sign-in. A
+    # provider error is trusted only after this check, like an authorization code.
+    try:
+        state_data = validate_and_pop_state(state or "", request.cookies.get(tx_cookie_name()))
+    except HTTPException as unavailable:  # Redis unavailable: fail closed
+        return _callback_refused(unavailable.status_code, unavailable.detail)
 
     if not state_data:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired OAuth state",
-        )
+        return _callback_refused(status.HTTP_400_BAD_REQUEST, "Invalid or expired OAuth state")
+
+    if error is not None:
+        # Only a known error code is logged; error_description and error_uri are never read
+        reason = error if error in _GOOGLE_OAUTH_ERRORS else "unrecognized"
+        logger.info("Google returned an OAuth error: %s", reason)
+        return _login_error(_frontend_origin(), "oauth_cancelled" if reason == "access_denied" else "oauth_failed")
+
+    if not code:
+        logger.warning("Google OAuth callback rejected: no authorization code")
+        return _login_error(_frontend_origin(), "oauth_failed")
 
     try:
         team_id = UUID(str(state_data["team_id"]))
     except (KeyError, TypeError, ValueError):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid OAuth team binding",
-        )
+        return _callback_refused(status.HTTP_400_BAD_REQUEST, "Invalid OAuth team binding")
     redirect_uri = settings.GOOGLE_REDIRECT_URI
     frontend = _frontend_origin()
 
@@ -183,7 +200,7 @@ async def google_oauth_callback(
     team = db.query(Team).filter(Team.id == team_id).first()
 
     if not team:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
+        return _callback_refused(status.HTTP_404_NOT_FOUND, "Team not found")
 
     try:
         # Exchange code for token
@@ -266,6 +283,7 @@ async def google_oauth_callback(
 _LOGIN_ERROR_CODES = frozenset(
     {
         "oauth_failed",
+        "oauth_cancelled",
         "domain_not_allowed",
         "email_not_verified",
         "sso_account_not_linked",
@@ -299,15 +317,45 @@ def _login_error(frontend: str, code: str) -> RedirectResponse:
     return response
 
 
+# Error codes Google's authorization endpoint may return (RFC 6749 4.1.2.1 and
+# Google's OAuth 2.0 documentation). Anything else is logged as "unrecognized".
+# (One string, so apps/app/tests/sso-errors.test.mjs reads only the /login codes above.)
+_GOOGLE_OAUTH_ERRORS = frozenset(
+    "access_denied invalid_request unauthorized_client unsupported_response_type invalid_scope "
+    "server_error temporarily_unavailable admin_policy_enforced disallowed_useragent org_internal "
+    "invalid_client redirect_uri_mismatch interaction_required login_required consent_required "
+    "account_selection_required".split()
+)
+
+
+def _callback_refused(status_code: int, detail: object) -> JSONResponse:
+    """A callback rejected before its state was accepted: same status and body as before, and the cookie is dropped."""
+    response = JSONResponse(status_code=status_code, content={"detail": detail})
+    _clear_tx_cookie(response)
+    return response
+
+
 def _clear_tx_cookie(response: Response) -> None:
-    """The transaction is spent once the callback has run: drop its cookie."""
+    """
+    The transaction is spent once the callback has run: drop its cookie, with the
+    name, path and flags it was set with. Over HTTPS, a cookie from before the
+    __Host- name is dropped too; it is never read.
+    """
     response.delete_cookie(
-        key=GOOGLE_TX_COOKIE,
-        path=GOOGLE_TX_COOKIE_PATH,
+        key=tx_cookie_name(),
+        path=tx_cookie_path(),
         secure=tx_cookie_secure(),
         httponly=True,
         samesite="lax",
     )
+    if tx_cookie_name() != GOOGLE_TX_COOKIE:
+        response.delete_cookie(
+            key=GOOGLE_TX_COOKIE,
+            path=GOOGLE_TX_COOKIE_PATH,
+            secure=True,
+            httponly=True,
+            samesite="lax",
+        )
 
 
 @router.get("/google/test")

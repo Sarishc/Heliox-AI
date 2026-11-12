@@ -52,11 +52,13 @@ def _start_route(team):
 
 
 def _tx_cookie(set_cookie_headers):
+    """The binding cookie: plain in HTTP development, the __Host- name over HTTPS (see test_google_oauth_callback)."""
     for header in set_cookie_headers:
         parsed = SimpleCookie()
         parsed.load(header)
-        if TX_COOKIE in parsed:
-            return parsed[TX_COOKIE], header
+        for name in (TX_COOKIE, f"__Host-{TX_COOKIE}"):
+            if name in parsed:
+                return parsed[name], header
     return None, None
 
 

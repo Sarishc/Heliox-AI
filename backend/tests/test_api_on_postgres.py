@@ -69,3 +69,33 @@ def test_job_times_are_stored_in_utc_whatever_the_database_zone(pg_api):
     body = created.json()
     assert body["start_time"].startswith("2026-03-10T22:00:00")
     assert body["end_time"].startswith("2026-03-11T04:00:00")
+
+
+SESSION_READS = [
+    ("get", "/api/v1/schedule/forecast", None),
+    ("get", "/api/v1/plugins", None),
+    ("get", "/api/v1/usage/summary", None),
+    ("get", "/api/v1/usage/total", None),
+    ("get", "/api/v1/usage/", None),
+    ("get", "/api/v1/inference/summary", None),
+    ("get", "/api/v1/inference/models", None),
+    ("get", "/api/v1/inference/cost-per-request", None),
+    ("post", "/api/v1/assistant/query", {"question": "What was my total GPU spend last month?"}),
+]
+
+
+def test_dashboard_endpoints_accept_a_signed_in_session(pg_api):
+    """The web app authenticates with the session cookie; a 401 here logs the user out."""
+    client = pg_api.signed_in("session")
+    rejected = []
+    for method, path, body in SESSION_READS:
+        response = client.request(method, path, json=body)
+        if response.status_code in (401, 403, 500):
+            rejected.append((path, response.status_code, response.text[:120]))
+    assert rejected == []
+
+
+def test_dashboard_endpoints_still_require_authentication(pg_api):
+    anonymous = pg_api.anonymous()
+    for method, path, body in SESSION_READS:
+        assert anonymous.request(method, path, json=body).status_code == 401, path

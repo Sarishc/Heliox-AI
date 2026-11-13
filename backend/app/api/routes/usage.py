@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
 from app.core.db import get_db
 from app.core.security import verify_team_api_key
 from app.core.tenant import get_effective_team_id
@@ -27,7 +28,7 @@ def list_usage_snapshots(
     provider: Optional[str] = Query(None, description="Filter by provider"),
     skip: int = 0,
     limit: int = 100,
-    api_key: TeamAPIKey = Depends(verify_team_api_key),
+    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
 ) -> Any:
     """
     Retrieve usage snapshots with optional date range filter.
@@ -75,7 +76,7 @@ def get_total_usage(
     db: Session = Depends(get_db),
     start_date: date_type = Query(..., description="Start date (inclusive)"),
     end_date: date_type = Query(..., description="End date (inclusive)"),
-    api_key: TeamAPIKey = Depends(verify_team_api_key),
+    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
 ) -> Any:
     """
     Get total GPU hours for a date range.
@@ -90,7 +91,7 @@ def get_usage_summary(
     db: Session = Depends(get_db),
     start_date: date_type = Query(..., description="Start date (inclusive)"),
     end_date: date_type = Query(..., description="End date (inclusive)"),
-    api_key: TeamAPIKey = Depends(verify_team_api_key),
+    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
 ) -> Any:
     team_id = get_effective_team_id(api_key)
     count = (
@@ -108,7 +109,7 @@ def get_usage_summary(
 
 @router.get("/{snapshot_id}", response_model=UsageSnapshot, summary="Get a usage snapshot by ID")
 def read_usage_snapshot(
-    *, db: Session = Depends(get_db), snapshot_id: UUID, api_key: TeamAPIKey = Depends(verify_team_api_key)
+    *, db: Session = Depends(get_db), snapshot_id: UUID, api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session)
 ) -> Any:
     """
     Get usage snapshot by ID. Scoped by team at DB level.

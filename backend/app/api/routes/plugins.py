@@ -9,7 +9,7 @@ from app.auth.deps import get_current_user_optional
 from app.core.security import get_team_api_key_optional
 from app.core.tenant import get_effective_team_id, require_team_access
 from app.models.team_api_key import TeamAPIKey
-from app.models.team_member import TeamRole
+from app.models.team_member import TeamMember, TeamRole
 from app.integrations.registry import integration_registry
 from app.core.db import get_db
 from sqlalchemy.orm import Session
@@ -35,10 +35,14 @@ def get_plugins(
                 detail="Inactive user",
             )
         if team_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="team_id is required for user-based access",
-            )
+            # Default to the signed-in user's own team
+            membership = db.query(TeamMember).filter(TeamMember.user_id == current_user.id).first()
+            if membership is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="team_id is required for user-based access",
+                )
+            team_id = membership.team_id
         require_team_access(
             db,
             user=current_user,

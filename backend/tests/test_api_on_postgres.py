@@ -69,3 +69,48 @@ def test_job_times_are_stored_in_utc_whatever_the_database_zone(pg_api):
     body = created.json()
     assert body["start_time"].startswith("2026-03-10T22:00:00")
     assert body["end_time"].startswith("2026-03-11T04:00:00")
+
+
+def _welcome(client, name):
+    return client.post(
+        "/api/v1/onboarding/welcome",
+        json={"team_name": name, "api_key_name": "Agent key", "monthly_budget_usd": 25000},
+    )
+
+
+def test_onboarding_sets_up_the_team_the_user_already_has(pg_api):
+    """Signup creates the user's team; onboarding must finish that team, not add a second one."""
+    import uuid
+
+    client = pg_api.signed_in("onboard")
+    name = f"Acme ML {uuid.uuid4().hex[:8]}"
+    welcome = _welcome(client, name)
+    assert welcome.status_code == 201, welcome.text
+    assert welcome.json()["team_id"] == client.team_id
+
+    teams = client.get("/api/v1/teams/").json()
+    assert [(t["name"], float(t["monthly_budget_usd"])) for t in teams] == [(name, 25000.0)]
+    assert client.get("/api/v1/onboarding/status").json()["has_api_key"] is True
+
+    # Data sent with the onboarding key shows up for the signed-in user
+    day = str(date.today() - timedelta(days=1))
+    sent = pg_api.anonymous().post(
+        "/api/v1/ingest/cost",
+        headers={"X-API-Key": welcome.json()["api_key"]},
+        json={"records": [{"date": day, "provider": "aws", "gpu_type": "a100", "cost_usd": 1234.5}]},
+    )
+    assert sent.status_code == 200, sent.text
+    total = client.get("/api/v1/costs/total", params={"start_date": day, "end_date": day})
+    assert total.json()["total_cost_usd"] == 1234.5
+
+
+def test_repeating_onboarding_does_not_add_teams_or_keys(pg_api):
+    import uuid
+
+    client = pg_api.signed_in("onboard-twice")
+    name = f"Acme ML {uuid.uuid4().hex[:8]}"
+    assert _welcome(client, name).status_code == 201
+    again = _welcome(client, name)
+    assert again.status_code == 409, again.text
+    assert len(client.get("/api/v1/teams/").json()) == 1
+    assert len(client.get(f"/api/v1/teams/{client.team_id}/api-keys").json()) == 1

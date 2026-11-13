@@ -380,7 +380,7 @@ function RecommendationItem({
 
 export default function ForecastPage() {
   return (
-    <EnterpriseLayout teamName="Demo Team">
+    <EnterpriseLayout>
       <ForecastContent />
     </EnterpriseLayout>
   );

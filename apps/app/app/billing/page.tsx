@@ -583,7 +583,7 @@ function FAQItem({ question, answer }: { question: string; answer: string }) {
 
 export default function BillingPage() {
   return (
-    <EnterpriseLayout teamName="Demo Team">
+    <EnterpriseLayout>
       <BillingContent />
     </EnterpriseLayout>
   );

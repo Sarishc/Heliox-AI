@@ -113,7 +113,10 @@ def pg_api(pg_api_engine):
         password = "Str0ng!Passw0rd#2026"
 
         def anonymous(self) -> TestClient:
-            return TestClient(app, raise_server_exceptions=False)
+            # Each client gets its own address: login attempts are rate-limited per client, and a
+            # shared one would make these tests fail when the suite is run twice within a minute.
+            peer = f"10.{uuid.uuid4().int % 250}.{uuid.uuid4().int % 250}.{uuid.uuid4().int % 250 + 1}"
+            return TestClient(app, raise_server_exceptions=False, client=(peer, 50000))
 
         def signed_in(self, label: str = "user") -> TestClient:
             """Register and log in a new user; the client carries the session cookie."""

@@ -29,13 +29,26 @@ class AnomalyDetectionService:
     MIN_POINTS = 7
     BREACH_ALERT_THRESHOLD = 0.7
     SPIKE_STD_MULTIPLIER = 2.0
+    # A spike must also be this far above the baseline mean. Without it a perfectly steady
+    # resource (zero variance) could never spike, and a noisy one would on ordinary variation.
+    SPIKE_MIN_RATIO = 1.25
+    SEVERE_RATIO = 3.0
+    ALERT_LOOKBACK_DAYS = 1
 
     def __init__(self, db: Session):
         self.db = db
 
-    def detect(self, *, team_id: UUID) -> AnomalyResult:
+    def detect(self, *, team_id: UUID, lookback_days: int = ALERT_LOOKBACK_DAYS) -> AnomalyResult:
+        """
+        Spikes in the last `lookback_days` days, each judged against the 14 days before it.
+
+        Spend is checked per (provider, gpu_type) so a spike names the resource that caused it.
+        The default window is the one alerts use (the latest day or two); the dashboard asks
+        for a longer history.
+        """
         end_date = date.today()
-        start_date = end_date - timedelta(days=self.BASELINE_DAYS)
+        since = end_date - timedelta(days=lookback_days)
+        start_date = since - timedelta(days=self.BASELINE_DAYS)
 
         spend_series = self._daily_series(
             CostSnapshot,
@@ -55,8 +68,10 @@ class AnomalyDetectionService:
         )
 
         anomalies: List[Dict] = []
-        anomalies.extend(self._detect_spike(spend_series, "spend"))
-        anomalies.extend(self._detect_spike(usage_series, "utilization"))
+        for (provider, gpu_type), series in self._daily_series_by_resource(team_id, start_date, end_date).items():
+            anomalies.extend(self._detect_spikes(series, "spend", since, provider=provider, gpu_type=gpu_type))
+        anomalies.extend(self._detect_spikes(usage_series, "utilization", since))
+        anomalies.sort(key=lambda a: (a["date"], a.get("excess_usd", 0.0)), reverse=True)
 
         team = self.db.query(Team).filter(Team.id == team_id).first()
         budget = float(team.monthly_budget_usd) if team and team.monthly_budget_usd else None
@@ -98,29 +113,67 @@ class AnomalyDetectionService:
         rows = self.db.execute(stmt).all()
         return [(row[0], float(row[1] or 0.0)) for row in rows]
 
-    def _detect_spike(self, series: List[tuple[date, float]], label: str) -> List[Dict]:
-        if len(series) < self.MIN_POINTS:
-            return []
-        values = [value for _, value in series]
-        baseline = values[:-1]
-        latest_date, latest_value = series[-1]
-        mean = sum(baseline) / len(baseline) if baseline else 0.0
-        variance = sum((v - mean) ** 2 for v in baseline) / len(baseline) if baseline else 0.0
-        std = variance**0.5
-        if std == 0:
-            return []
-        if latest_value > mean + self.SPIKE_STD_MULTIPLIER * std:
-            return [
-                {
-                    "type": f"{label}_spike",
-                    "message": f"{label.capitalize()} spiked above normal range on {latest_date}.",
-                    "severity": "medium",
-                    "value": round(latest_value, 2),
-                    "baseline_mean": round(mean, 2),
-                    "baseline_std": round(std, 2),
-                }
-            ]
-        return []
+    def _daily_series_by_resource(
+        self, team_id: UUID, start_date: date, end_date: date
+    ) -> Dict[tuple[str, str], List[tuple[date, float]]]:
+        stmt = (
+            select(CostSnapshot.date, CostSnapshot.provider, CostSnapshot.gpu_type, func.sum(CostSnapshot.cost_usd))
+            .where(CostSnapshot.team_id == team_id, CostSnapshot.date >= start_date, CostSnapshot.date <= end_date)
+            .group_by(CostSnapshot.date, CostSnapshot.provider, CostSnapshot.gpu_type)
+            .order_by(CostSnapshot.date)
+        )
+        series: Dict[tuple[str, str], List[tuple[date, float]]] = {}
+        for day, provider, gpu_type, total in self.db.execute(stmt).all():
+            series.setdefault((provider, gpu_type), []).append((day, float(total or 0.0)))
+        return series
+
+    def _detect_spikes(
+        self,
+        series: List[tuple[date, float]],
+        label: str,
+        since: date,
+        provider: Optional[str] = None,
+        gpu_type: Optional[str] = None,
+    ) -> List[Dict]:
+        """Days on or after `since` that sit well above the mean of the days before them."""
+        found: List[Dict] = []
+        for index, (day, value) in enumerate(series):
+            if day < since:
+                continue
+            baseline = [v for _, v in series[max(0, index - self.BASELINE_DAYS) : index]]
+            if len(baseline) < self.MIN_POINTS - 1:
+                continue
+            mean = sum(baseline) / len(baseline)
+            std = (sum((v - mean) ** 2 for v in baseline) / len(baseline)) ** 0.5
+            if mean <= 0 or value <= mean + self.SPIKE_STD_MULTIPLIER * std or value < mean * self.SPIKE_MIN_RATIO:
+                continue
+            ratio = value / mean
+            anomaly: Dict = {
+                "type": f"{label}_spike",
+                "date": str(day),
+                "severity": "high" if ratio >= self.SEVERE_RATIO else "medium",
+                "value": round(value, 2),
+                "baseline_mean": round(mean, 2),
+                "baseline_std": round(std, 2),
+                "ratio": round(ratio, 2),
+            }
+            if label == "spend":
+                resource = f"{(provider or '').upper()} {(gpu_type or '').upper()}".strip()
+                anomaly.update(
+                    provider=provider,
+                    gpu_type=gpu_type,
+                    excess_usd=round(value - mean, 2),
+                    message=(
+                        f"Spend on {resource} was ${value:,.2f} on {day}, "
+                        f"{ratio:.1f}x its usual ${mean:,.2f} a day."
+                    ),
+                )
+            else:
+                anomaly["message"] = (
+                    f"{label.capitalize()} was {value:,.1f} GPU-hours on {day}, {ratio:.1f}x the usual {mean:,.1f}."
+                )
+            found.append(anomaly)
+        return found
 
     def _breach_probability(
         self, spend_series: List[tuple[date, float]], budget: Optional[float]

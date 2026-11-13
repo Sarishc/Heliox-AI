@@ -22,12 +22,13 @@ router = APIRouter()
 @router.get("", response_model=AnomalyResponse, summary="Detect spend/utilization anomalies")
 def get_anomalies(
     include_explain: bool = Query(False, description="Include metric explainability payload"),
+    lookback_days: int = Query(30, ge=1, le=90, description="How many days back to report spikes for"),
     db: Session = Depends(get_db),
     auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(verify_team_api_key_or_session),
 ) -> Any:
     team_id = get_effective_team_id(auth_ctx)
     service = AnomalyDetectionService(db)
-    result = service.detect(team_id=team_id)
+    result = service.detect(team_id=team_id, lookback_days=lookback_days)
     record_api_usage(db, team_id=team_id, endpoint="anomalies")
     payload = result.__dict__
     if include_explain:
@@ -66,7 +67,7 @@ def get_anomalies(
                     value=anomaly.get("value", 0.0),
                     unit="USD" if anomaly.get("type") == "spend_spike" else "GPU hours",
                     window=f"baseline {AnomalyDetectionService.BASELINE_DAYS}d",
-                    formula="latest_value > mean + spike_std_multiplier * std",
+                    formula="value > mean + spike_std_multiplier * std and value >= 1.25 * mean, over the 14 days before",
                     components=[
                         Component(
                             name="baseline_mean",

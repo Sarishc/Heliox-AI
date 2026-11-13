@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from typing import Any, Dict
 
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -354,7 +355,8 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         content={
             "error": "Validation error",
             "message": "Request validation failed",
-            "details": exc.errors(),
+            # A failed field validator puts the raised exception object in ctx; make it text
+            "details": jsonable_encoder(exc.errors(), custom_encoder={Exception: str}),
             "request_id": request_id,
         },
     )

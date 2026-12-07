@@ -12,6 +12,13 @@ ENV PYTHONUNBUFFERED=1 \
 # setuptools stays on 81.x: 82+ removes pkg_resources, which runtime packages still import.
 RUN pip install --no-cache-dir --upgrade "pip==26.2.2" "setuptools==81.0.0"
 
+# Apply Debian security updates the upstream image has not picked up yet
+# (e.g. OpenSSL 3.5.10 for CVE-2026-107494/124709, zstd for CVE-2026-124851).
+# Both the builder and runtime stages inherit this layer.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 # Set work directory
 WORKDIR /app
 

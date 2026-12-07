@@ -1,7 +1,13 @@
 # Heliox — GPU cost visibility for ML teams
 
-Heliox tracks, analyzes, and optimizes GPU infrastructure costs across
-AWS, GCP, and Azure. Think Kubecost, but built specifically for ML workloads.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/heliox-card-dark.jpg" />
+  <img src="docs/assets/heliox-card-light.jpg" width="100%" alt="Heliox AI dashboard in public demo mode with sample data: GPU spend, trends and forecasting." />
+</picture>
+
+**[Open the live demo](https://heliox-ai.vercel.app)** (demo mode, sample data) · [Architecture](ARCHITECTURE.md) · [Walkthrough](#walkthrough) · [How cost is calculated](#how-heliox-calculates-cost)
+
+ML teams pay for GPUs by the hour but rarely know which model, team or job used them, or how much of that time the GPUs sat idle. Heliox measures busy vs. allocated GPU-hours with a Kubernetes agent, joins that with AWS, GCP and Azure billing, and attributes every dollar. Spend without agent data is reported as *unmeasured*, never silently estimated. Think Kubecost, but built specifically for ML workloads.
 
 - Real-time GPU utilization and cost per job, per model, per team
 - Anomaly detection and budget guardrails with Slack alerts
@@ -9,11 +15,30 @@ AWS, GCP, and Azure. Think Kubecost, but built specifically for ML workloads.
 - One-line agent deploy via Kubernetes DaemonSet
 - Multi-cloud: AWS Cost Explorer, GCP BigQuery Billing, Azure Cost Management
 
+## Status
+
+| | |
+| :-- | :-- |
+| **Live** | [heliox-ai.vercel.app](https://heliox-ai.vercel.app) serves the product UI with sign-in and a demo mode that uses bundled sample data, not customer data |
+| **CI** | Lint, type check, unit tests, integration tests, frontend build, GPU agent and dependency scan run on every push ([Actions](https://github.com/Sarishc/Heliox-AI/actions)) |
+| **Tests** | Python suites in `backend/tests`, `agent/tests` and `cli/tests`; Playwright end-to-end tests in `apps/app/e2e` |
+| **Infrastructure** | Terraform modules (ECS Fargate, RDS, ElastiCache) and a Helm chart linted in CI. Production and artifact releases are manual and need explicit approval |
+| **Limitations** | Cloud billing connectors need your own cloud credentials. Demo mode shows bundled sample data only |
+
+<a name="walkthrough"></a>
+<details>
+<summary><b>Walkthrough</b>: overview, forecasts, analytics and optimization (local build, bundled demo data)</summary>
+<br />
+
+<img src="docs/assets/heliox-tour.gif" width="100%" alt="Animated tour of Heliox: executive overview, 14- and 30-day GPU spend forecasts, cost analytics and optimization opportunities, using the bundled demo dataset." />
+
+</details>
+
 ## Tech Stack
 
 - **Backend**: FastAPI (Python 3.11), PostgreSQL 15, Redis 7, SQLAlchemy 2.0, Alembic
 - **Frontend**: Next.js (apps/app/)
-- **Infrastructure**: AWS ECS Fargate, ElastiCache, Terraform
+- **Infrastructure**: Terraform for AWS (ECS Fargate, RDS, ElastiCache), Helm chart for Kubernetes, Docker Compose for local development
 
 ## Project Structure
 

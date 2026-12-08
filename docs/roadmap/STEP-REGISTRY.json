@@ -1,0 +1,1281 @@
+{
+  "schema_version": 1,
+  "schema": {
+    "id": "HLX-NNN, stable, never reused or renumbered",
+    "priority": "P0 (launch blocker or security) | P1 | P2 | P3",
+    "day": "planned day 1-20 of the execution plan",
+    "status": "todo | in_progress | in_review | done | blocked | dropped",
+    "source": "new | port:<local-branch>@<commit> (a fix exists on an unmerged local branch) | local:<branch> | pr:<n>",
+    "branch": "feature/HLX-NNN-<slug> once work starts",
+    "pr": "pull request number once opened",
+    "evidence": "list of strings: commands and results, test names, review records"
+  },
+  "baseline_commit": "177ea6a897c2265a5d055956bc32df74354da807",
+  "generated": "2026-12-07",
+  "steps": [
+    {
+      "id": "HLX-001",
+      "title": "Refuse to start in production when FRONTEND_URL is localhost or not HTTPS",
+      "priority": "P0",
+      "day": 1,
+      "area": "security",
+      "matrix_ids": [
+        "F-41"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "Settings(ENV=production) with a localhost/http FRONTEND_URL raises ValueError; an https URL passes; dev/staging unaffected; tests added",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-002",
+      "title": "Apply the same production guard to API_BASE_URL (SAML ACS / OAuth callbacks)",
+      "priority": "P1",
+      "day": 1,
+      "area": "security",
+      "matrix_ids": [
+        "F-41"
+      ],
+      "depends_on": [
+        "HLX-001"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "production + localhost API_BASE_URL raises; tests",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-003",
+      "title": "Record where production runs and whether Railway auto-deploys from main",
+      "priority": "P0",
+      "day": 1,
+      "area": "release",
+      "matrix_ids": [
+        "F-42"
+      ],
+      "depends_on": [],
+      "status": "blocked",
+      "blocked_reason": "Needs Railway access or an owner statement",
+      "owner_decision": "Owner confirms Railway project wiring (no Railway access here)",
+      "source": "new",
+      "acceptance": "docs/automation/RUN-STATE.json records the answer with the owner's words and date",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-004",
+      "title": "Open a reviewed PR for security/google-sso-hardening (verified email, no open auto-join, redirect lock-down, Redis state)",
+      "priority": "P0",
+      "day": 1,
+      "area": "security",
+      "matrix_ids": [
+        "F-05"
+      ],
+      "depends_on": [],
+      "status": "blocked",
+      "blocked_reason": "Local-only branch from another session; needs owner go-ahead",
+      "owner_decision": "Owner OK to push the local branch ce6d985 and open a PR",
+      "source": "local:security/google-sso-hardening",
+      "acceptance": "PR open from that branch; CI green; independent review recorded; an unverified Google email cannot sign in as an existing user (test)",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-005",
+      "title": "Accept sessions on /schedule/forecast and /assistant/query (stop the /forecast logout)",
+      "priority": "P0",
+      "day": 2,
+      "area": "product",
+      "matrix_ids": [
+        "F-25",
+        "F-36"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@d66d3dd",
+      "acceptance": "a session user gets 200 from /schedule/forecast; API key still works; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-006",
+      "title": "Fix PUT /teams/{id}/budget 500 (dict passed to crud.update)",
+      "priority": "P1",
+      "day": 2,
+      "area": "product",
+      "matrix_ids": [
+        "F-28"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@f834341",
+      "acceptance": "PUT budget returns 200 and persists; regression test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-007",
+      "title": "Fix /share/{token} 500 (naive vs aware datetime)",
+      "priority": "P1",
+      "day": 2,
+      "area": "product",
+      "matrix_ids": [
+        "F-31"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@f834341",
+      "acceptance": "valid link 200, expired 404; tests on PostgreSQL",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-008",
+      "title": "Make the 422 handler serialise custom-validator errors (no 500)",
+      "priority": "P1",
+      "day": 2,
+      "area": "product",
+      "matrix_ids": [
+        "F-29"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@f834341",
+      "acceptance": "POST /alerts/email with invalid input returns 422; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-009",
+      "title": "Fix GET /billing/plan 500 on PostgreSQL (status 'deleted' not in enum)",
+      "priority": "P0",
+      "day": 3,
+      "area": "billing",
+      "matrix_ids": [
+        "F-32"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@085da4c",
+      "acceptance": "endpoint returns 200 on PostgreSQL; PostgreSQL test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-010",
+      "title": "Onboarding puts the API key in the user's existing team (no orphan team)",
+      "priority": "P0",
+      "day": 3,
+      "area": "product",
+      "matrix_ids": [
+        "F-14"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@120af4c",
+      "acceptance": "signup -> onboarding -> ingest with the key -> session dashboard shows the data (API test)",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-011",
+      "title": "Store and return UTC timestamps regardless of server time zone",
+      "priority": "P1",
+      "day": 3,
+      "area": "data",
+      "matrix_ids": [
+        "F-20"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@5a426bf",
+      "acceptance": "TZ=America/Los_Angeles test run: a 22:00Z job round-trips as 22:00Z",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-012",
+      "title": "Replace Analytics page mock data with live data and empty states",
+      "priority": "P1",
+      "day": 4,
+      "area": "frontend",
+      "matrix_ids": [
+        "F-22"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@e8e7bb9",
+      "acceptance": "empty account sees no invented numbers; build passes; screenshot",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-013",
+      "title": "Top bar shows the real team name, not 'Demo Team'",
+      "priority": "P2",
+      "day": 4,
+      "area": "frontend",
+      "matrix_ids": [
+        "F-23"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@e8e7bb9",
+      "acceptance": "top bar renders the /me team name",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-014",
+      "title": "GET /me returns 401 to anonymous callers",
+      "priority": "P2",
+      "day": 4,
+      "area": "security",
+      "matrix_ids": [
+        "F-40"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "anonymous 401, session 200; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-015",
+      "title": "Assistant stops returning raw exception text",
+      "priority": "P2",
+      "day": 4,
+      "area": "security",
+      "matrix_ids": [
+        "F-36"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "500 body has a generic message and request id; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-016",
+      "title": "Run the API test suite on PostgreSQL in CI (not only SQLite)",
+      "priority": "P1",
+      "day": 5,
+      "area": "quality",
+      "matrix_ids": [
+        "F-32",
+        "F-31"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "CI unit job runs API tests against the postgres service; known PostgreSQL-only bugs reproduce before their fixes",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-017",
+      "title": "Migration 039: DB defaults for experiment and business-metric timestamps",
+      "priority": "P2",
+      "day": 5,
+      "area": "data",
+      "matrix_ids": [
+        "F-37"
+      ],
+      "depends_on": [
+        "HLX-016"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@a63efa7",
+      "acceptance": "create experiment on PostgreSQL returns 201; migration up/down tested",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-018",
+      "title": "Anomaly detector reports a planted 4x spike",
+      "priority": "P1",
+      "day": 5,
+      "area": "data",
+      "matrix_ids": [
+        "F-27"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@3680103",
+      "acceptance": "planted spike test passes",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-019",
+      "title": "Decide and implement the session model (sliding refresh vs longer session)",
+      "priority": "P0",
+      "day": 6,
+      "area": "security",
+      "matrix_ids": [
+        "F-02"
+      ],
+      "depends_on": [],
+      "status": "blocked",
+      "blocked_reason": "Needs owner decision",
+      "owner_decision": "Owner picks the session model (an auth-model change)",
+      "source": "new",
+      "acceptance": "active user stays signed in for 8h; idle timeout enforced; tests",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-020",
+      "title": "Revoke existing sessions on password reset (token version)",
+      "priority": "P1",
+      "day": 6,
+      "area": "security",
+      "matrix_ids": [
+        "F-03"
+      ],
+      "depends_on": [
+        "HLX-019"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "pre-reset token returns 401 after reset; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-021",
+      "title": "Check is_active in every session team-resolution path",
+      "priority": "P1",
+      "day": 6,
+      "area": "security",
+      "matrix_ids": [
+        "F-10"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "inactive user gets 401 on team endpoints; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-022",
+      "title": "Explicit active-team selection for multi-team users",
+      "priority": "P1",
+      "day": 7,
+      "area": "security",
+      "matrix_ids": [
+        "F-09"
+      ],
+      "depends_on": [
+        "HLX-021"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "a user in teams A and B sees only the selected team; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-023",
+      "title": "Define the API-key lifecycle when a member is removed or disabled",
+      "priority": "P2",
+      "day": 7,
+      "area": "security",
+      "matrix_ids": [
+        "F-10"
+      ],
+      "depends_on": [
+        "HLX-021"
+      ],
+      "status": "blocked",
+      "blocked_reason": "Needs owner decision",
+      "owner_decision": "Owner decides whether keys are team assets or personal",
+      "source": "new",
+      "acceptance": "documented rule + test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-024",
+      "title": "RBAC matrix test: every mutating team endpoint refuses VIEWER",
+      "priority": "P1",
+      "day": 7,
+      "area": "security",
+      "matrix_ids": [
+        "F-11"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "generated test over the router table passes",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-025",
+      "title": "Add the wrong-tenant sweep over all operations to CI",
+      "priority": "P1",
+      "day": 8,
+      "area": "security",
+      "matrix_ids": [
+        "F-08"
+      ],
+      "depends_on": [
+        "HLX-016"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@d78bdc4",
+      "acceptance": "sweep runs in CI and passes",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-026",
+      "title": "Price scoped budgets by GPU type",
+      "priority": "P1",
+      "day": 8,
+      "area": "data",
+      "matrix_ids": [
+        "F-28"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@2c3df4c",
+      "acceptance": "hand-calculated budget equals the API figure (test)",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-027",
+      "title": "Forecast response reports the model that actually ran",
+      "priority": "P2",
+      "day": 8,
+      "area": "data",
+      "matrix_ids": [
+        "F-24"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "without lightgbm the response names the fallback model; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-028",
+      "title": "Fix /costs/top-teams always empty",
+      "priority": "P2",
+      "day": 8,
+      "area": "data",
+      "matrix_ids": [
+        "F-21"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "seeded data returns ranked teams; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-029",
+      "title": "Azure parser reads cost/date/currency columns by name",
+      "priority": "P1",
+      "day": 9,
+      "area": "integrations",
+      "matrix_ids": [
+        "F-17"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@ae9a27c",
+      "acceptance": "documented Azure response parses to the right totals; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-030",
+      "title": "Show sync state when no worker picks up a queued sync",
+      "priority": "P2",
+      "day": 9,
+      "area": "integrations",
+      "matrix_ids": [
+        "F-17"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "API/UI shows a queued-too-long state; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-031",
+      "title": "Dev mail outbox so verification and reset can be tested locally",
+      "priority": "P1",
+      "day": 9,
+      "area": "product",
+      "matrix_ids": [
+        "F-04"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "port:fix/full-product-pass@d7ff41d",
+      "acceptance": "local reset and verification complete end to end; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-032",
+      "title": "Decide whether unverified users may log in",
+      "priority": "P2",
+      "day": 9,
+      "area": "product",
+      "matrix_ids": [
+        "F-04"
+      ],
+      "depends_on": [
+        "HLX-031"
+      ],
+      "status": "blocked",
+      "blocked_reason": "Needs owner decision",
+      "owner_decision": "Owner decision",
+      "source": "new",
+      "acceptance": "policy documented and enforced by test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-033",
+      "title": "Re-run Stripe test-mode checkout/webhook/portal on current main",
+      "priority": "P0",
+      "day": 10,
+      "area": "billing",
+      "matrix_ids": [
+        "F-32"
+      ],
+      "depends_on": [
+        "HLX-009"
+      ],
+      "status": "blocked",
+      "blocked_reason": "Needs a Stripe test-mode account and CLI on this machine",
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "evidence log: checkout -> invoice.paid -> plan active -> portal cancel",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-034",
+      "title": "Billing page handles 'Stripe not configured' without retry storms",
+      "priority": "P2",
+      "day": 10,
+      "area": "frontend",
+      "matrix_ids": [
+        "F-32"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "one request, clear message; e2e",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-035",
+      "title": "Verify Slack and email alert delivery into a local sink",
+      "priority": "P1",
+      "day": 10,
+      "area": "alerts",
+      "matrix_ids": [
+        "F-29"
+      ],
+      "depends_on": [
+        "HLX-031"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "an over-budget event produces exactly one Slack payload and one email in the sink",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-036",
+      "title": "Complete independent review of draft PR #21 (Auth0 foundation)",
+      "priority": "P1",
+      "day": 11,
+      "area": "security",
+      "matrix_ids": [
+        "F-07"
+      ],
+      "depends_on": [
+        "HLX-003"
+      ],
+      "status": "blocked",
+      "blocked_reason": "Merge blocked until Railway deploy behaviour is known",
+      "owner_decision": null,
+      "source": "pr:21",
+      "acceptance": "review recorded on the PR; findings fixed; stays draft until the owner says otherwise",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-037",
+      "title": "Open a PR for security/login-open-redirect (dbb6822)",
+      "priority": "P1",
+      "day": 11,
+      "area": "security",
+      "matrix_ids": [
+        "F-05"
+      ],
+      "depends_on": [],
+      "status": "blocked",
+      "blocked_reason": "Local-only branch; needs owner go-ahead",
+      "owner_decision": "Owner OK to push the local branch",
+      "source": "local:security/login-open-redirect",
+      "acceptance": "PR open, CI green, reviewed",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-038",
+      "title": "Auth0 frontend login PR after #21",
+      "priority": "P2",
+      "day": 11,
+      "area": "security",
+      "matrix_ids": [
+        "F-07"
+      ],
+      "depends_on": [
+        "HLX-036"
+      ],
+      "status": "blocked",
+      "blocked_reason": "Depends on PR #21",
+      "owner_decision": null,
+      "source": "local:feat/auth0-frontend-login",
+      "acceptance": "PR open, CI green",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-039",
+      "title": "Verify the AWS connector against a company-owned sandbox account",
+      "priority": "P1",
+      "day": 12,
+      "area": "integrations",
+      "matrix_ids": [
+        "F-17"
+      ],
+      "depends_on": [],
+      "status": "blocked",
+      "blocked_reason": "Needs read-only AWS sandbox credentials",
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "one month of totals equals the Cost Explorer console",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-040",
+      "title": "Verify the GCP connector against a sandbox billing export",
+      "priority": "P2",
+      "day": 12,
+      "area": "integrations",
+      "matrix_ids": [
+        "F-17"
+      ],
+      "depends_on": [],
+      "status": "blocked",
+      "blocked_reason": "Needs a GCP sandbox",
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "totals equal the BigQuery export",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-041",
+      "title": "Verify the Azure connector against a sandbox subscription",
+      "priority": "P2",
+      "day": 12,
+      "area": "integrations",
+      "matrix_ids": [
+        "F-17"
+      ],
+      "depends_on": [
+        "HLX-029"
+      ],
+      "status": "blocked",
+      "blocked_reason": "Needs an Azure sandbox",
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "totals equal Cost Management",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-042",
+      "title": "Run the GPU agent on one real GPU node",
+      "priority": "P1",
+      "day": 13,
+      "area": "agent",
+      "matrix_ids": [
+        "F-19"
+      ],
+      "depends_on": [],
+      "status": "blocked",
+      "blocked_reason": "Needs a GPU host",
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "busy/allocated hours within 5% of independent nvidia-smi sampling over 1h",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-043",
+      "title": "CLI smoke test against a local stack",
+      "priority": "P2",
+      "day": 13,
+      "area": "cli",
+      "matrix_ids": [
+        "F-38"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "auth login and costs summary succeed against the local API; recorded",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-044",
+      "title": "CLI tests pass without disabling the asyncio plugin",
+      "priority": "P3",
+      "day": 13,
+      "area": "cli",
+      "matrix_ids": [
+        "F-38"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "pytest cli/ passes with default plugins",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-045",
+      "title": "Add SDK tests or remove the SDK from docs",
+      "priority": "P3",
+      "day": 13,
+      "area": "sdk",
+      "matrix_ids": [
+        "F-39"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "tests exist or the SDK is removed from marketing docs",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-046",
+      "title": "Write the production deploy and rollback runbook for the platform the owner confirms",
+      "priority": "P0",
+      "day": 14,
+      "area": "release",
+      "matrix_ids": [
+        "F-42"
+      ],
+      "depends_on": [
+        "HLX-003"
+      ],
+      "status": "blocked",
+      "blocked_reason": "Depends on HLX-003",
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "runbook reviewed by the owner; no deploy executed by automation",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-047",
+      "title": "Backup and restore runbook with a drill on a disposable database",
+      "priority": "P1",
+      "day": 14,
+      "area": "release",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-046"
+      ],
+      "status": "blocked",
+      "blocked_reason": "Needs production access for the real drill",
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "drill log on a disposable DB; production drill scheduled by the owner",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-048",
+      "title": "Monitoring: API, worker and Beat liveness alerts",
+      "priority": "P1",
+      "day": 14,
+      "area": "release",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-046"
+      ],
+      "status": "blocked",
+      "blocked_reason": "Needs Sentry/hosting access",
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "an alert fires in a test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-049",
+      "title": "Golden-path Playwright test: signup -> key -> ingest -> dashboard -> forecast",
+      "priority": "P1",
+      "day": 15,
+      "area": "quality",
+      "matrix_ids": [
+        "F-14",
+        "F-25"
+      ],
+      "depends_on": [
+        "HLX-005",
+        "HLX-010"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "e2e passes locally and in CI",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-050",
+      "title": "Fix the frontend lint script (next lint was removed in Next 16)",
+      "priority": "P2",
+      "day": 15,
+      "area": "quality",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "pnpm --filter app lint runs",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-051",
+      "title": "Burn down ESLint errors (82 reported)",
+      "priority": "P3",
+      "day": 15,
+      "area": "quality",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-050"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "0 errors",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-052",
+      "title": "Share-link revocation endpoint and UI",
+      "priority": "P2",
+      "day": 16,
+      "area": "product",
+      "matrix_ids": [
+        "F-31"
+      ],
+      "depends_on": [
+        "HLX-007"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "revoked link 404; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-053",
+      "title": "Team member list and remove endpoints",
+      "priority": "P1",
+      "day": 16,
+      "area": "product",
+      "matrix_ids": [
+        "F-11"
+      ],
+      "depends_on": [
+        "HLX-024"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "owner can list/remove; viewer cannot; tests",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-054",
+      "title": "Team names unique per owner, not globally (no cross-tenant name oracle)",
+      "priority": "P2",
+      "day": 16,
+      "area": "security",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "two tenants can use the same name; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-055",
+      "title": "Archive the 68 stale root status markdown files under docs/archive",
+      "priority": "P3",
+      "day": 17,
+      "area": "docs",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "root holds README, LICENSE, CLAUDE.md and build files only",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-056",
+      "title": "Remove the committed virtualenv backend/.venv311",
+      "priority": "P3",
+      "day": 17,
+      "area": "hygiene",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "blocked",
+      "blocked_reason": "Needs owner OK",
+      "owner_decision": "Owner OK for the deletion",
+      "source": "new",
+      "acceptance": "git ls-files backend/.venv311 is empty; .gitignore covers it",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-057",
+      "title": "Reduce mypy errors and make Type Check blocking for touched files",
+      "priority": "P3",
+      "day": 17,
+      "area": "quality",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "error count lower; policy documented",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-058",
+      "title": "Confirm worker and Beat run in production",
+      "priority": "P1",
+      "day": 18,
+      "area": "release",
+      "matrix_ids": [
+        "F-29",
+        "F-17"
+      ],
+      "depends_on": [
+        "HLX-046"
+      ],
+      "status": "blocked",
+      "blocked_reason": "Needs hosting access",
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "owner-confirmed process list",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-059",
+      "title": "Decide the GPU attribution rule (whole day vs hours run, GPU count per job)",
+      "priority": "P2",
+      "day": 18,
+      "area": "data",
+      "matrix_ids": [
+        "F-20"
+      ],
+      "depends_on": [],
+      "status": "blocked",
+      "blocked_reason": "Needs owner decision",
+      "owner_decision": "Owner decision",
+      "source": "new",
+      "acceptance": "rule documented and covered by tests",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-060",
+      "title": "Hide the 'Demo Mode' button from real accounts",
+      "priority": "P2",
+      "day": 18,
+      "area": "frontend",
+      "matrix_ids": [
+        "F-23"
+      ],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "button absent for non-demo accounts",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-061",
+      "title": "Decide the pricing unit and enable Stripe metering in test mode",
+      "priority": "P1",
+      "day": 19,
+      "area": "billing",
+      "matrix_ids": [
+        "F-33"
+      ],
+      "depends_on": [
+        "HLX-033"
+      ],
+      "status": "blocked",
+      "blocked_reason": "Needs owner decision",
+      "owner_decision": "Owner decides pricing",
+      "source": "new",
+      "acceptance": "meter events visible in Stripe test mode",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-062",
+      "title": "Publish terms, privacy policy and DPA",
+      "priority": "P2",
+      "day": 19,
+      "area": "business",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "blocked",
+      "blocked_reason": "Business task",
+      "owner_decision": "Owner/legal",
+      "source": "new",
+      "acceptance": "pages live and linked from signup",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-063",
+      "title": "Re-run this audit on the new main and update the readiness levels",
+      "priority": "P0",
+      "day": 19,
+      "area": "quality",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-049"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new",
+      "acceptance": "docs/product-audit/09 updated with fresh evidence",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-064",
+      "title": "Launch go/no-go review against LAUNCH-CRITERIA.md",
+      "priority": "P0",
+      "day": 20,
+      "area": "release",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-063"
+      ],
+      "status": "blocked",
+      "blocked_reason": "Needs owner",
+      "owner_decision": "Owner decision",
+      "source": "new",
+      "acceptance": "signed go/no-go record",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-065",
+      "title": "Cost ledger Step 6G proposal (cutover plan only, no code)",
+      "priority": "P2",
+      "day": 20,
+      "area": "data",
+      "matrix_ids": [
+        "F-34"
+      ],
+      "depends_on": [],
+      "status": "blocked",
+      "blocked_reason": "Step 6G needs explicit approval",
+      "owner_decision": "Explicit approval required before any 6G work",
+      "source": "new",
+      "acceptance": "written proposal awaiting approval; no 6G code",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    }
+  ]
+}

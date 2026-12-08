@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-07",
+  "baseline_commit": "177ea6a897c2265a5d055956bc32df74354da807",
+  "schedule": {
+    "status": "BLOCKED",
+    "reason": "Cloud scheduled-task API reachable (list returned HTTP 200, 0 tasks); creation awaits the owner's explicit authorization",
+    "target": "daily 09:00 America/Los_Angeles",
+    "trigger_id": null
+  },
+  "current_step": "HLX-001",
+  "last_run": {
+    "date": "2026-12-07",
+    "kind": "manual (initial audit session)",
+    "steps_attempted": ["HLX-001"],
+    "notes": "Audit, roadmap and automation docs written on branch docs/product-audit-roadmap"
+  },
+  "owner_answers": {
+    "HLX-003": null,
+    "HLX-004": null,
+    "HLX-019": null,
+    "HLX-023": null,
+    "HLX-032": null,
+    "HLX-037": null,
+    "HLX-056": null,
+    "HLX-059": null,
+    "HLX-061": null,
+    "HLX-065": null
+  },
+  "open_automation_prs": []
+}

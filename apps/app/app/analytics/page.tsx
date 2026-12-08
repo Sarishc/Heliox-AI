@@ -16,6 +16,7 @@ import {
   Calendar,
 } from "lucide-react";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
+import { toCsv } from "@/lib/analytics-csv";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { KPI, KPIGrid } from "@/components/ui/KPI";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
@@ -74,34 +75,6 @@ const usd = (value: number, digits = 0) =>
 
 const NOT_MEASURED = "Not measured";
 
-function toCsv(rows: ResourceRow[]): string {
-  const header = [
-    "provider",
-    "gpu_type",
-    "cost_usd",
-    "previous_cost_usd",
-    "change_percent",
-    "allocated_gpu_hours",
-    "busy_gpu_hours",
-    "utilization_percent",
-    "idle_waste_usd",
-  ];
-  const lines = rows.map((r) =>
-    [
-      r.provider,
-      r.gpu_type,
-      r.cost_usd,
-      r.previous_cost_usd,
-      r.change_percent ?? "",
-      r.allocated_gpu_hours ?? "",
-      r.busy_gpu_hours ?? "",
-      r.utilization_percent ?? "",
-      r.idle_waste_usd,
-    ].join(",")
-  );
-  return [header.join(","), ...lines].join("\n");
-}
-
 function AnalyticsContent() {
   const { startDate, endDate } = useDashboardFilters();
   const { showSuccess, showError } = useToast();
@@ -141,7 +114,9 @@ function AnalyticsContent() {
 
   const rows = useMemo(() => {
     const all = breakdown?.resources ?? [];
-    const filtered = filterProvider === "all" ? all : all.filter((r) => r.provider === filterProvider);
+    // A provider picked for an earlier date range may not appear in this one: show everything.
+    const provider = providers.includes(filterProvider) ? filterProvider : "all";
+    const filtered = provider === "all" ? all : all.filter((r) => r.provider === provider);
     const value = (r: ResourceRow) =>
       sortBy === "spend"
         ? r.cost_usd
@@ -149,7 +124,7 @@ function AnalyticsContent() {
           ? (r.allocated_gpu_hours ?? -1)
           : (r.change_percent ?? -Infinity);
     return [...filtered].sort((a, b) => value(b) - value(a));
-  }, [breakdown, filterProvider, sortBy]);
+  }, [breakdown, providers, filterProvider, sortBy]);
 
   const tableColumns: Column<ResourceRow>[] = [
     {

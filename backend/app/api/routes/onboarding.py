@@ -3,6 +3,7 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_active_user
@@ -12,6 +13,7 @@ from app.core.plan_enforcement import get_team_plan
 from app.core.plans import PlanTier
 from app.crud import team as crud_team
 from app.crud import team_member as crud_team_member
+from app.models.team import Team
 from app.models.user import User
 from app.models.team_api_key import SCOPE_FULL, SCOPE_INGEST, TeamAPIKey
 from app.models.team_member import TeamMember, TeamRole
@@ -95,7 +97,9 @@ def onboarding_welcome(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only a team owner or admin can complete workspace setup",
             )
-        team = crud_team.get(db, id=membership.team_id)
+        # Lock the team row so two concurrent submissions (a double-click, a retry) cannot both
+        # pass the "no key yet" check below and mint two keys.
+        team = db.query(Team).filter(Team.id == membership.team_id).with_for_update().one()
         other = crud_team.get_by_name(db, name=team_name)
         if other and other.id != team.id:
             raise HTTPException(
@@ -139,7 +143,15 @@ def onboarding_welcome(
         scope=scope,
     )
     db.add_all([team, new_key])
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Team names are unique: another team took this name after the check above.
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="That team name is not available",
+        )
     db.refresh(new_key)
 
     record_audit_event(

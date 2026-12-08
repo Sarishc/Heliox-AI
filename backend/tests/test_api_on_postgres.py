@@ -114,3 +114,71 @@ def test_repeating_onboarding_does_not_add_teams_or_keys(pg_api):
     assert again.status_code == 409, again.text
     assert len(client.get("/api/v1/teams/").json()) == 1
     assert len(client.get(f"/api/v1/teams/{client.team_id}/api-keys").json()) == 1
+
+
+def _team_state(client):
+    team = client.get(f"/api/v1/teams/{client.team_id}").json()
+    keys = client.get(f"/api/v1/teams/{client.team_id}/api-keys").json()
+    return team["name"], team["monthly_budget_usd"], len(keys)
+
+
+def test_onboarding_refuses_another_teams_name_without_changing_anything(pg_api):
+    import uuid
+
+    first = pg_api.signed_in("taken-name")
+    taken = f"Taken {uuid.uuid4().hex[:8]}"
+    assert _welcome(first, taken).status_code == 201
+
+    second = pg_api.signed_in("wants-name")
+    before = _team_state(second)
+    refused = _welcome(second, taken)
+    assert refused.status_code == 400, refused.text
+    assert _team_state(second) == before
+
+
+def test_onboarding_conflict_leaves_name_and_budget_alone(pg_api):
+    import uuid
+
+    client = pg_api.signed_in("conflict")
+    assert _welcome(client, f"First {uuid.uuid4().hex[:8]}").status_code == 201
+    before = _team_state(client)
+    again = client.post(
+        "/api/v1/onboarding/welcome",
+        json={"team_name": f"Second {uuid.uuid4().hex[:8]}", "api_key_name": "k", "monthly_budget_usd": 1},
+    )
+    assert again.status_code == 409, again.text
+    assert _team_state(client) == before
+
+
+def test_onboarding_needs_an_owner_or_admin(pg_api):
+    import uuid
+
+    from app.models.team_member import TeamMember, TeamRole
+
+    client = pg_api.signed_in("viewer")
+    before = _team_state(client)
+    with pg_api.session() as db:
+        member = db.query(TeamMember).filter(TeamMember.team_id == client.team_id).one()
+        member.role = TeamRole.VIEWER
+        db.commit()
+    refused = _welcome(client, f"Viewer {uuid.uuid4().hex[:8]}")
+    assert refused.status_code == 403, refused.text
+    with pg_api.session() as db:
+        member = db.query(TeamMember).filter(TeamMember.team_id == client.team_id).one()
+        member.role = TeamRole.OWNER
+        db.commit()
+    assert _team_state(client) == before
+
+
+def test_concurrent_onboarding_mints_one_key(pg_api):
+    import uuid
+    from concurrent.futures import ThreadPoolExecutor
+
+    client = pg_api.signed_in("double-click")
+    twin = pg_api.anonymous()
+    twin.cookies.update(client.cookies)
+    name = f"Race {uuid.uuid4().hex[:8]}"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        codes = sorted(pool.map(lambda c: _welcome(c, name).status_code, [client, twin]))
+    assert codes == [201, 409], codes
+    assert _team_state(client)[2] == 1

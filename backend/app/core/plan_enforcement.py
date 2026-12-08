@@ -50,6 +50,11 @@ def _get_team_tier(db: Session, team_id: UUID) -> PlanTier:
     return billing_plan_to_tier(sub.plan)
 
 
+def get_team_plan(db: Session, team_id: UUID) -> PlanTier:
+    """The team's current plan tier (STARTER when it has no subscription)."""
+    return _get_team_tier(db, team_id)
+
+
 def require_plan_for_team(db: Session, team_id: UUID, *tiers: PlanTier) -> None:
     """
     Assert that the team is on one of the specified plan tiers.

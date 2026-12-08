@@ -80,27 +80,34 @@ function AnalyticsContent() {
   const { showSuccess, showError } = useToast();
   const [sortBy, setSortBy] = useState<SortKey>("spend");
   const [filterProvider, setFilterProvider] = useState("all");
-  const [breakdown, setBreakdown] = useState<ResourceBreakdown | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // The response is stored with the range it answers, so a new range reads as loading (and
+  // the previous range's numbers are not shown) until its own response arrives.
+  const rangeKey = `${startDate}|${endDate}`;
+  const [result, setResult] = useState<{
+    key: string;
+    data: ResourceBreakdown | null;
+    error: string | null;
+  } | null>(null);
+  const current = result?.key === rangeKey ? result : null;
+  const breakdown = current?.data ?? null;
+  const loadError = current?.error ?? null;
+  const loading = current === null;
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setLoadError(null);
     fetchJson<ResourceBreakdown>(
       `/api/v1/costs/resources?start_date=${startDate}&end_date=${endDate}`
     )
       .then((data) => {
-        if (!cancelled) setBreakdown(data);
+        if (!cancelled) setResult({ key: `${startDate}|${endDate}`, data, error: null });
       })
       .catch((err) => {
         if (cancelled) return;
-        setBreakdown(null);
-        setLoadError(err instanceof Error ? err.message : "Could not load analytics");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        setResult({
+          key: `${startDate}|${endDate}`,
+          data: null,
+          error: err instanceof Error ? err.message : "Could not load analytics",
+        });
       });
     return () => {
       cancelled = true;

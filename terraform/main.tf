@@ -141,6 +141,7 @@ module "ecs" {
   database_url           = module.rds.database_url
   redis_url              = module.redis.redis_url
   frontend_url           = "https://${var.domain_name}"
+  api_base_url           = var.api_base_url
   
   # Secrets from SSM Parameter Store
   secret_key_arn             = var.secret_key_ssm_arn

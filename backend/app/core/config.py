@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     API_BASE_URL: str = Field(
         default="http://localhost:8000",
-        description="Base URL of the API (for SAML ACS, OAuth callbacks). Set in production.",
+        description="Public base URL of the API, used for the SAML ACS URL and SP entity ID. Required in production.",
     )
 
     # Reports
@@ -375,6 +375,15 @@ class Settings(BaseSettings):
                 raise ValueError(
                     f"FRONTEND_URL must be the public HTTPS URL of the web app in production "
                     f"({frontend_problem}). Set FRONTEND_URL, e.g. https://app.example.com."
+                )
+
+            # API_BASE_URL builds the SAML ACS URL and SP entity ID that identity
+            # providers post to; its default also points at localhost.
+            api_base_problem = _public_https_url_problem(self.API_BASE_URL)
+            if api_base_problem:
+                raise ValueError(
+                    f"API_BASE_URL must be the public HTTPS URL of this API in production "
+                    f"({api_base_problem}). Set API_BASE_URL, e.g. https://api.example.com."
                 )
 
         # Encryption key: required in production/staging; warn loudly in dev

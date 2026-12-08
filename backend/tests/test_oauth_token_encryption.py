@@ -181,6 +181,7 @@ def test_config_raises_on_missing_key_in_production(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:strongpassword@host/db")
     monkeypatch.setenv("REDIS_URL", "redis://host:6379/0")
     monkeypatch.setenv("FRONTEND_URL", "https://app.example.com")
+    monkeypatch.setenv("API_BASE_URL", "https://api.example.com")
     monkeypatch.delenv("INTEGRATIONS_ENCRYPTION_KEY", raising=False)
 
     # Skip backend/.env, which would otherwise supply the key on a dev machine

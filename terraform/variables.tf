@@ -15,6 +15,11 @@ variable "environment" {
   default     = "production"
 }
 
+variable "api_base_url" {
+  description = "Public HTTPS URL the API is served at (e.g. https://api.heliox.company.com). Used for the SAML ACS URL and SP entity ID; the API refuses to start in production if it is missing, not https, or localhost."
+  type        = string
+}
+
 variable "domain_name" {
   description = "Domain name for the application (e.g., heliox.company.com)"
   type        = string

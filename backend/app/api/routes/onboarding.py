@@ -3,15 +3,19 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_active_user
 from app.core.audit import record_audit_event
 from app.core.db import get_db
+from app.core.plan_enforcement import get_team_plan
+from app.core.plans import PlanTier
 from app.crud import team as crud_team
 from app.crud import team_member as crud_team_member
+from app.models.team import Team
 from app.models.user import User
-from app.models.team_api_key import TeamAPIKey
+from app.models.team_api_key import SCOPE_FULL, SCOPE_INGEST, TeamAPIKey
 from app.models.team_member import TeamMember, TeamRole
 from app.integrations.models import IntegrationConnection
 from app.services.webhook_secrets import is_webhook_configured
@@ -82,30 +86,72 @@ def onboarding_welcome(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ) -> Any:
-    existing = crud_team.get_by_name(db, name=payload.team_name)
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Team with this name already exists",
+    membership = db.query(TeamMember).filter(TeamMember.user_id == current_user.id).first()
+    team_name = payload.team_name.strip()
+
+    if membership:
+        # Signup already created this user's team: finish setting it up instead of adding a
+        # second team the session would never read from.
+        if membership.role not in (TeamRole.OWNER, TeamRole.ADMIN):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only a team owner or admin can complete workspace setup",
+            )
+        # Lock the team row so two concurrent submissions (a double-click, a retry) cannot both
+        # pass the "no key yet" check below and mint two keys.
+        team = db.query(Team).filter(Team.id == membership.team_id).with_for_update().one()
+        other = crud_team.get_by_name(db, name=team_name)
+        if other and other.id != team.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="That team name is not available",
+            )
+    else:
+        if crud_team.get_by_name(db, name=team_name):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="That team name is not available",
+            )
+        team = crud_team.create(db, obj_in=TeamCreate(name=team_name, monthly_budget_usd=None))
+        crud_team_member.create(
+            db,
+            obj_in=TeamMemberCreate(team_id=team.id, user_id=current_user.id, role=TeamRole.OWNER),
         )
 
-    team = crud_team.create(
-        db,
-        obj_in=TeamCreate(name=payload.team_name, monthly_budget_usd=payload.monthly_budget_usd),
+    # Full-access keys need a paid plan; every plan gets one ingest-only key for the agent/SDK
+    scope = SCOPE_FULL if get_team_plan(db, team.id) in (PlanTier.GROWTH, PlanTier.ENTERPRISE) else SCOPE_INGEST
+    active_keys = (
+        db.query(TeamAPIKey)
+        .filter(TeamAPIKey.team_id == team.id, TeamAPIKey.is_active == True, TeamAPIKey.scope == scope)
+        .count()
     )
-    crud_team_member.create(
-        db,
-        obj_in=TeamMemberCreate(team_id=team.id, user_id=current_user.id, role=TeamRole.OWNER),
-    )
+    if active_keys:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This workspace already has an API key. Create or rotate keys in Settings.",
+        )
+
+    team.name = team_name
+    if payload.monthly_budget_usd is not None:
+        team.monthly_budget_usd = payload.monthly_budget_usd
     raw_key = TeamAPIKey.generate_key()
     new_key = TeamAPIKey(
         team_id=team.id,
         key_name=payload.api_key_name,
         key_hash=TeamAPIKey.hash_key(raw_key),
         is_active=True,
+        scope=scope,
     )
-    db.add(new_key)
-    db.commit()
+    db.add_all([team, new_key])
+    try:
+        db.commit()
+    except IntegrityError:
+        # Team names are unique: another team took this name after the check above.
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="That team name is not available",
+        )
     db.refresh(new_key)
 
     record_audit_event(
@@ -114,7 +160,7 @@ def onboarding_welcome(
         actor_type="user",
         actor_id=str(current_user.id),
         action="team_onboarded",
-        metadata={"team_name": team.name, "key_name": payload.api_key_name},
+        metadata={"team_name": team.name, "key_name": payload.api_key_name, "scope": scope},
     )
 
     return OnboardingResponse(

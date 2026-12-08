@@ -38,7 +38,7 @@
     },
     {
       "id": "HLX-002",
-      "title": "Apply the same production guard to API_BASE_URL (SAML ACS / OAuth callbacks)",
+      "title": "Apply the same production guard to API_BASE_URL (SAML ACS URL / SP entity ID)",
       "priority": "P1",
       "day": 1,
       "area": "security",
@@ -48,14 +48,21 @@
       "depends_on": [
         "HLX-001"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "production + localhost API_BASE_URL raises; tests",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-002-api-base-url-guard",
+      "pr": 36,
+      "evidence": [
+        "commits c8b2dac, 54d73e9, 20021b2 (merge of #25 head), a0aacbc; stacked on #25; CI via CI-only PR #37",
+        "tests/test_api_base_url_production_guard.py: 10 failed before the fix, all pass after",
+        "full backend suite at a0aacbc (CI setup: app tests on SQLite, PostgreSQL-only tests on PostgreSQL 15, Redis): 986 passed, 6 skipped, 0 failed; black + ruff clean",
+        "terraform: new api_base_url variable fmt-clean; terraform validate/fmt failures are pre-existing on main (HLX-069), none introduced",
+        "independent Python review: REQUEST_CHANGES -> fixed ECS api/worker/beat API_BASE_URL (HIGH) and OAuth wording; deferred: trailing slash (HLX-071), GOOGLE_REDIRECT_URI guard (HLX-070)",
+        "deploy impact: production refuses to start until API_BASE_URL is set on Railway/Terraform"
+      ]
     },
     {
       "id": "HLX-003",
@@ -351,14 +358,20 @@
         "F-31"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "CI unit job runs API tests against the postgres service; known PostgreSQL-only bugs reproduce before their fixes",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-016-api-tests-on-postgres",
+      "pr": 39,
+      "evidence": [
+        "commit 3e576ad (plus review edits in the same commit)",
+        "probe on main with app tests on PostgreSQL 15: 2 failed (share-link TypeError -> 500 in production; sqlite_master test), 944 passed, 6 skipped",
+        "after: SQLite 946 passed, 6 skipped; PostgreSQL 945 passed, 7 skipped; no throwaway databases left; black + ruff clean",
+        "acceptance: test_reports.py::test_share_token_access_and_expiry fails on PostgreSQL before the share.py fix, passes after; HLX-011's UTC bugs (#26) to be checked once both are in main",
+        "independent Python review: APPROVE; 2 findings fixed (dialect-based skip, admin engine disposal); follow-ups HLX-073"
+      ]
     },
     {
       "id": "HLX-017",
@@ -391,14 +404,22 @@
         "F-27"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@3680103",
       "acceptance": "planted spike test passes",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-018-anomaly-spike-detection",
+      "pr": 38,
+      "evidence": [
+        "commits d97ecde (cherry-pick -x of fix/full-product-pass@3680103), 6d8e71b (review fixes)",
+        "ported tests on unfixed main: 3 failed, 2 passed; pass on branch",
+        "review-fix tests on d97ecde: 3 failed; pass at 6d8e71b. tests/test_anomalies.py 10 passed, tests/test_anomalies_api.py 1 passed",
+        "full backend suite at 6d8e71b (CI setup: app tests on SQLite, PostgreSQL-only tests on PostgreSQL 15, Redis): 956 passed, 6 skipped, 0 failed; black + ruff clean",
+        "E2E (throwaway local API + next dev): planted 2000/day spike on a 500/day baseline flagged (4.0x, high); second spike 1500 flagged; GPU type back after a month idle at 400 not flagged (gap handled); each anomaly returns its own explain (2000, 1500); Alerts page shows a separate Explain tooltip per anomaly (screenshot)",
+        "frontend: tsc OK, eslint on AnomalyCard.tsx OK, next build OK, unit tests OK",
+        "independent Python review: REQUEST_CHANGES -> fixed alert window repeat (HIGH), point_explain kept one spike (HIGH), calendar-day baseline (MEDIUM), formula from constants (LOW)"
+      ]
     },
     {
       "id": "HLX-019",
@@ -450,14 +471,20 @@
         "F-10"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "inactive user gets 401 on team endpoints; test",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-021-inactive-user-team-paths",
+      "pr": 35,
+      "evidence": [
+        "commits 6c90b49, e0fb76c",
+        "tests/test_inactive_user_session.py: 5 failed, 3 passed before the fix; 9 passed after",
+        "GET /api/v1/budgets with an inactive user's valid token: 401; active user: 200",
+        "full backend suite at e0fb76c (CI setup: app tests on SQLite, PostgreSQL-only tests on PostgreSQL 15, Redis): 955 passed, 6 skipped, 0 failed; black + ruff clean",
+        "independent security review: APPROVE; ENV-pinning test nit fixed; follow-ups HLX-072"
+      ]
     },
     {
       "id": "HLX-022",
@@ -1353,6 +1380,116 @@
       "owner_decision": null,
       "source": "new (full pnpm audit 2026-12-08: 32 advisories, all dev-only)",
       "acceptance": "full pnpm audit has no high/critical advisory, via eslint upgrade or pnpm overrides; lint, build and unit tests pass",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-068",
+      "title": "Fix the frontend lint script (next lint was removed in Next 16)",
+      "priority": "P2",
+      "day": 6,
+      "area": "frontend",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new (found 2026-12-07 while verifying HLX-018; pre-existing on main)",
+      "acceptance": "pnpm --filter app lint runs ESLint over the app and passes (or lists only pre-existing warnings); optionally add it to CI Frontend Build",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-069",
+      "title": "Fix pre-existing terraform validate and fmt failures",
+      "priority": "P2",
+      "day": 8,
+      "area": "infra",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new (found 2026-12-07 while verifying HLX-002; pre-existing on main)",
+      "acceptance": "terraform validate passes (duplicate cloudwatch_log_group output in outputs.tf:82 vs main.tf:203; ';' syntax in environments/demo/main.tf:45) and terraform fmt -check is clean; no resource changes in plan",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-070",
+      "title": "Production guard for GOOGLE_REDIRECT_URI (public HTTPS, not localhost)",
+      "priority": "P1",
+      "day": 3,
+      "area": "security",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-001"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new (HLX-002 review)",
+      "acceptance": "Settings(ENV=production) with Google sign-in enabled and a localhost/http GOOGLE_REDIRECT_URI raises; tests",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-071",
+      "title": "Normalise a trailing slash in API_BASE_URL (SAML entity ID gets //)",
+      "priority": "P3",
+      "day": 10,
+      "area": "security",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-002"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new (HLX-002 review; pre-existing)",
+      "acceptance": "API_BASE_URL with a trailing slash yields the same ACS URL and entity ID as without; test",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-072",
+      "title": "Inactive users: get_current_active_user answers 401 not 400; invites check is_active",
+      "priority": "P2",
+      "day": 7,
+      "area": "security",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-021"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new (HLX-021 review; pre-existing)",
+      "acceptance": "inactive user's token gets 401 on routes using get_current_active_user; invite acceptance refuses an inactive matched account; tests",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-073",
+      "title": "Write and compare timezone-aware datetimes against timestamptz columns (naive utcnow audit)",
+      "priority": "P2",
+      "day": 7,
+      "area": "data",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-016"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new (HLX-016 review)",
+      "acceptance": "reports.py share-link creation, security.py last_used_at, oauth_google.py and saml.py login/token timestamps, usage_tasks.py and inference_cost_attribution.py filters use datetime.now(timezone.utc); auth.py:399 works on SQLite; tests on both engines",
       "branch": null,
       "pr": null,
       "evidence": []

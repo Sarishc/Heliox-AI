@@ -9,7 +9,7 @@ the next unblocked step by priority, then by day.
 | Step | P | Title | Status | Blocked on / owner decision |
 |---|---|---|---|---|
 | HLX-001 | P0 | Refuse to start in production when FRONTEND_URL is localhost or not HTTPS | in_review (PR #25) |  |
-| HLX-002 | P1 | Apply the same production guard to API_BASE_URL (SAML ACS / OAuth callbacks) | todo |  |
+| HLX-002 | P1 | Apply the same production guard to API_BASE_URL (SAML ACS URL / SP entity ID) | in_review (PR #36, stacked on #25; CI #37) | Deploy: set API_BASE_URL first |
 | HLX-003 | P0 | Record where production runs and whether Railway auto-deploys from main | blocked | Needs Railway access or an owner statement |
 | HLX-004 | P0 | Open a reviewed PR for security/google-sso-hardening (verified email, no open auto-join, redirect lock-down, Redis state) | in_review (PR #29) |  |
 
@@ -43,9 +43,9 @@ the next unblocked step by priority, then by day.
 
 | Step | P | Title | Status | Blocked on / owner decision |
 |---|---|---|---|---|
-| HLX-016 | P1 | Run the API test suite on PostgreSQL in CI (not only SQLite) | todo |  |
+| HLX-016 | P1 | Run the API test suite on PostgreSQL in CI (not only SQLite) | in_review (PR #39) | Found and fixed a production 500 on share links |
 | HLX-017 | P2 | Migration 039: DB defaults for experiment and business-metric timestamps | todo |  |
-| HLX-018 | P1 | Anomaly detector reports a planted 4x spike | todo |  |
+| HLX-018 | P1 | Anomaly detector reports a planted 4x spike | in_review (PR #38) |  |
 
 ## Day 6
 
@@ -53,7 +53,7 @@ the next unblocked step by priority, then by day.
 |---|---|---|---|---|
 | HLX-019 | P0 | Decide and implement the session model (sliding refresh vs longer session) | blocked | Needs owner decision |
 | HLX-020 | P1 | Revoke existing sessions on password reset (token version) | todo |  |
-| HLX-021 | P1 | Check is_active in every session team-resolution path | todo |  |
+| HLX-021 | P1 | Check is_active in every session team-resolution path | in_review (PR #35) |  |
 
 ## Day 7
 
@@ -176,3 +176,9 @@ the next unblocked step by priority, then by day.
 |---|---|---|---|---|
 | HLX-066 | P1 | Upgrade next to >=16.4.5 | in_review (PR #31) | Day 3 |
 | HLX-067 | P2 | Clear dev-only npm advisories in ESLint tooling | todo | Day 6 |
+| HLX-068 | P2 | Fix the frontend lint script (`next lint` was removed in Next 16) | todo | Day 6; pre-existing on main |
+| HLX-069 | P2 | Fix pre-existing `terraform validate` and `fmt` failures | todo | Day 8; pre-existing on main |
+| HLX-070 | P1 | Production guard for GOOGLE_REDIRECT_URI | todo | Day 3; from HLX-002 review |
+| HLX-071 | P3 | Normalise a trailing slash in API_BASE_URL | todo | Day 10; from HLX-002 review |
+| HLX-072 | P2 | Inactive users: 401 not 400 in get_current_active_user; invites check is_active | todo | Day 7; from HLX-021 review |
+| HLX-073 | P2 | Timezone-aware datetimes against timestamptz columns (naive utcnow audit) | todo | Day 7; from HLX-016 review |

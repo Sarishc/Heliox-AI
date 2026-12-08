@@ -8,12 +8,14 @@
     "target": "daily 09:00 America/Los_Angeles",
     "trigger_id": null
   },
-  "current_step": "HLX-001",
+  "current_step": null,
   "last_run": {
     "date": "2026-12-07",
     "kind": "manual (initial audit session)",
-    "steps_attempted": ["HLX-001"],
-    "notes": "Audit, roadmap and automation docs written on branch docs/product-audit-roadmap"
+    "steps_attempted": [
+      "HLX-001"
+    ],
+    "notes": "Audit docs in PR #24; HLX-001 implemented, reviewed, draft PR #25"
   },
   "owner_answers": {
     "HLX-003": null,
@@ -27,5 +29,8 @@
     "HLX-061": null,
     "HLX-065": null
   },
-  "open_automation_prs": []
+  "open_automation_prs": [
+    24,
+    25
+  ]
 }

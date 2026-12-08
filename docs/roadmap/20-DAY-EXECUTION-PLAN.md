@@ -8,7 +8,7 @@ the next unblocked step by priority, then by day.
 
 | Step | P | Title | Status | Blocked on / owner decision |
 |---|---|---|---|---|
-| HLX-001 | P0 | Refuse to start in production when FRONTEND_URL is localhost or not HTTPS | todo |  |
+| HLX-001 | P0 | Refuse to start in production when FRONTEND_URL is localhost or not HTTPS | in_review (PR #25) |  |
 | HLX-002 | P1 | Apply the same production guard to API_BASE_URL (SAML ACS / OAuth callbacks) | todo |  |
 | HLX-003 | P0 | Record where production runs and whether Railway auto-deploys from main | blocked | Needs Railway access or an owner statement |
 | HLX-004 | P0 | Open a reviewed PR for security/google-sso-hardening (verified email, no open auto-join, redirect lock-down, Redis state) | blocked | Local-only branch from another session; needs owner go-ahead |

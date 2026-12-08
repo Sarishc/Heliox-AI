@@ -23,14 +23,18 @@
         "F-41"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "Settings(ENV=production) with a localhost/http FRONTEND_URL raises ValueError; an https URL passes; dev/staging unaffected; tests added",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-001-frontend-url-production-guard",
+      "pr": 25,
+      "evidence": [
+        "tests/test_frontend_url_production_guard.py: 15 failed before, all pass after (36 incl. encryption tests)",
+        "full backend suite on 7ced0d0 (PostgreSQL 15 UTC + Redis): 973 passed, 6 skipped, 0 failed",
+        "independent reviewer subagent: APPROVE, nits fixed in 7ced0d0"
+      ]
     },
     {
       "id": "HLX-002",

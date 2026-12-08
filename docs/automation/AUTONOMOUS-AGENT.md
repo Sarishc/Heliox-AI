@@ -26,10 +26,18 @@ works through `docs/roadmap/STEP-REGISTRY.json` without a person watching.
 
 ## Status meanings
 
-`todo` → `in_review` (a draft or open PR exists, tests and review recorded) → `done` (**only**
-once its PR is merged into `main`; record the merge commit). Unmerged code is never "done" or
-"released", however well tested. At the start of each run, move any `in_review` step whose PR
-has merged to `done`, and any whose PR was closed unmerged back to `todo` with a note.
+Four stages, never blurred:
+
+| Stage | Registry | Means |
+|---|---|---|
+| Implementation complete | `in_progress` | committed on a `feature/HLX-*` branch with tests; no PR yet |
+| Under review | `in_review` | a draft or open PR exists; tests, CI result and independent review recorded |
+| Merged | `done` | the PR is merged into `main`; record `merge_commit`. Only this counts as released code |
+| Deployed | `done` + `deployed` | production runs that commit. Only the owner can record this (the agent never deploys); record the owner's words and date in `deployed` |
+
+Unmerged code is never "done" or "released", however well tested. Merged code is not "live" until
+`deployed` is recorded. At the start of each run, move any `in_review` step whose PR has merged to
+`done`, and any whose PR was closed unmerged back to `todo` with a note.
 
 ## Per-step loop
 

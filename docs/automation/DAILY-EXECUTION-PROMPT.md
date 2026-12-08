@@ -15,6 +15,15 @@ data), work it out from `date -u` instead: Pacific is UTC−7 from the second Su
 first Sunday of November, UTC−8 otherwise. If the Pacific hour is not `09`, reply only "Not 09:00 Pacific; skipping this
 fire." and stop: no fetch, no install, no other command.
 
+**Once per date.** A fire can start late, so both fires could see 09 Pacific. Right after the time
+check, and still before any install or test, claim today's Pacific date (`TZ=America/Los_Angeles
+date +%F`). Fetch only the state branch (`git fetch origin docs/product-audit-roadmap`, or the one
+step 0 names). If `docs/automation/RUN-STATE.json` there has `run_claim.date` equal to today, reply
+only "Already ran for <date>; skipping this fire." and stop. Otherwise set `run_claim` to
+`{"date": "<date>", "started_utc": "<now>"}`, commit only that change and `git push` (never
+force). If the push is rejected, fetch again and re-check `run_claim.date`: if it is now today,
+another fire claimed the date, so stop the same way; if not, retry once, then stop and report.
+
 **0. Locate the state branch.** Fetch `origin`. The *state branch* is
 `docs/product-audit-roadmap` while it exists on `origin` and its PR is open; otherwise use
 `origin/main` if it contains `docs/automation/AUTONOMOUS-AGENT.md`, and record new state on a new
@@ -59,7 +68,10 @@ and answer review comments on the same branch. Do not start more than 3 new step
 (`pr_stack` in `RUN-STATE.json` names each base): when a base branch gains commits, bring them
 into the stacked branch with `git merge` (never rebase or force-push a pushed branch), and never
 merge one PR into another on GitHub. CI runs only on PRs into `main`, so a stacked PR has no CI:
-run the full suite locally and say so in the PR. When its base PR has merged, retarget it with
+run the full suite locally, and open a second draft PR from the same branch into `main` titled
+`[CI only, do not merge] #<n>: …` so the required checks run on its head commit; link it from the
+stacked PR, and close it once the stacked PR is retargeted to `main`. These CI-only PRs do not count
+toward the 8-PR limit. When its base PR has merged, retarget it with
 `gh api -X PATCH repos/Sarishc/Heliox-AI/pulls/<n> -f base=main`, merge `origin/main` into the
 branch and push, so the required checks run before anyone merges it. If a required check fails
 on `main` itself (for example the Trivy base-image scan), do not paper over it: record it in the
@@ -82,8 +94,9 @@ if `git cat-file -e <commit>` fails, re-derive the fix from the finding instead.
 row of `docs/roadmap/20-DAY-EXECUTION-PLAN.md`, update `RUN-STATE.json` (including `last_run`), commit and push.
 
 **6. End-of-day report.** Write `docs/automation/reports/<YYYY-MM-DD>.md` on the state branch from
-`DAILY-REPORT-TEMPLATE.md`: a development summary, what was released (merged into `main`) versus
-what is only in review, the steps worked today with evidence and review outcome, the PR and
+`DAILY-REPORT-TEMPLATE.md`: a development summary; each step's stage kept apart (implementation
+complete on a branch, PR under review, merged into `main`, deployed to production as recorded by
+the owner; you never deploy); the steps worked today with commit hashes, test evidence and review outcome; the PR and
 required-CI status of every open automation PR, remaining blockers and owner decisions, and the
 plan for the next run. Commit and push, and end your reply with the same summary. Never describe something as
 working unless you ran it; say UNVERIFIED otherwise. Quality beats the 20-day target: one verified

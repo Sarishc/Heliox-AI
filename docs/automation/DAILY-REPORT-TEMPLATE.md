@@ -11,14 +11,16 @@
 Only code merged into `main` counts as released. Code on a branch or in an open PR is **in review**,
 however well tested.
 
-- **Released (merged into `main` since the last report):** HLX-NNN (#NN, merge `<sha>`), or "none"
-- **In review (open PRs, not released):** count, and the list below
+- **Deployed to production (owner-recorded):** HLX-NNN (owner's words, date), or "none recorded"
+- **Merged into `main` (released code, not necessarily deployed):** HLX-NNN (#NN, merge `<sha>`), or "none"
+- **Under review (open PRs, not released):** count, and the list below
+- **Implementation complete, no PR yet:** HLX-NNN on `feature/...` @ `<sha>`, or "none"
 
 ## Steps worked today
 
-| Step | Result | Branch / PR | Evidence | Review |
+| Step | Result | Branch / PR / commit | Evidence | Review |
 |---|---|---|---|---|
-| HLX-NNN | in_review / blocked / no-change-needed / failed | `feature/HLX-NNN-...` / #NN | `pytest ...: N passed, M skipped`; failing test before the fix | reviewer verdict; K findings, all fixed / which remain |
+| HLX-NNN | in_review / blocked / no-change-needed / failed | `feature/HLX-NNN-...` / #NN / `<sha>` | `pytest ...: N passed, M skipped`; failing test before the fix | reviewer verdict; K findings, all fixed / which remain |
 
 ## PR and CI status (all open automation PRs)
 

@@ -13,7 +13,8 @@
     "connectors": "none (clear_mcp_connections)",
     "authorized": "owner, 2026-12-07",
     "first_run_at": "2026-12-08T17:00Z (16:05Z fire skips)",
-    "dst_check": "simulated 2026-12-08..2027-11-08: one working fire per day (17Z in PST, 16Z in PDT)"
+    "dst_check": "simulated 2026-12-08..2027-11-08: one working fire per day (17Z in PST, 16Z in PDT)",
+    "double_run_guard": "run_claim: the first fire that sees 09 Pacific claims the Pacific date by pushing run_claim before any install; a later fire for the same date stops"
   },
   "current_step": null,
   "last_run": {
@@ -84,5 +85,11 @@
     "date": "2026-12-08",
     "trigger_id": "trig_01KraG3TZTqiubZT2ut5PLy4",
     "result": "clone, fetch, state-branch docs, PyPI/npm, git push (dry-run) OK; no PostgreSQL server (apt + root available); Python 3.13 not 3.11; gh pr/issue blocked (GraphQL), REST gh api works"
+  },
+  "run_claim": null,
+  "ci_only_prs": {
+    "32": 27,
+    "33": 28,
+    "34": 30
   }
 }

@@ -248,9 +248,8 @@ def check_domain_allowed(email: str, team: Team) -> bool:
     allowed = any(email_domain == domain.lower() for domain in team.allowed_email_domains)
 
     if not allowed:
-        logger.warning(
-            f"Email {email} domain not allowed for team {team.id}. " f"Allowed domains: {team.allowed_email_domains}"
-        )
+        # Domain and team only: the address itself is personal data.
+        logger.warning("SSO email domain %s not allowed for team %s", email_domain, team.id)
 
     return allowed
 

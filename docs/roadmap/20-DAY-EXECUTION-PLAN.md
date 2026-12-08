@@ -174,4 +174,5 @@ the next unblocked step by priority, then by day.
 
 | Step | Priority | Title | Status | Notes |
 |---|---|---|---|---|
-| HLX-066 | P1 | Upgrade next to >=16.4.5 | todo | Day 3 |
+| HLX-066 | P1 | Upgrade next to >=16.4.5 | in_review (PR #31) | Day 3 |
+| HLX-067 | P2 | Clear dev-only npm advisories in ESLint tooling | todo | Day 6 |

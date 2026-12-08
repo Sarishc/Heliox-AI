@@ -50,18 +50,32 @@
     27,
     28,
     29,
-    30
+    30,
+    31
   ],
   "pr_stack": {
     "26": "main",
     "27": "feature/HLX-011-postgres-api-utc-and-500s",
     "28": "feature/HLX-011-postgres-api-utc-and-500s",
     "29": "main",
-    "30": "feature/HLX-010-onboarding-existing-team"
+    "30": "feature/HLX-010-onboarding-existing-team",
+    "31": "main"
   },
   "open_owner_decisions": [
     "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",
     "PR #29: production REDIS_URL with a private CA needs REDIS_SSL_CA_CERTS; confirm no Google identity provisioning path is intended; whether to split SSO / Redis TLS / Sentry",
     "PR #30: what demo mode should show on Analytics and the top bar"
-  ]
+  ],
+  "ci_blockers": [
+    {
+      "check": "Build Docker Image (required) and Integration Tests (skipped after it)",
+      "cause": "Trivy: 7 HIGH CVEs in python:3.11-slim base (OpenSSL CVE-2026-107494/124709, zstd CVE-2026-124851)",
+      "fix": "PR #23 (owner's, green); after it merges, merge origin/main into each automation branch (no force-push)"
+    }
+  ],
+  "environment_check": {
+    "date": "2026-12-08",
+    "trigger_id": "trig_01KraG3TZTqiubZT2ut5PLy4",
+    "result": "clone, fetch, state-branch docs, PyPI/npm, git push (dry-run) OK; no PostgreSQL server (apt + root available); Python 3.13 not 3.11; gh pr/issue blocked (GraphQL), REST gh api works"
+  }
 }

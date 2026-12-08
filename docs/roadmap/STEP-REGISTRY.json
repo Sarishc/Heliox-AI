@@ -1324,11 +1324,35 @@
       "area": "frontend",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (found 2026-12-07 while building HLX-012)",
       "acceptance": "apps/app uses next >=16.4.5; pnpm --filter app build passes first time; pnpm audit shows no next advisory; unit tests pass",
+      "branch": "feature/HLX-066-next-security-upgrade",
+      "pr": 31,
+      "evidence": [
+        "pnpm audit --prod: no known vulnerabilities (next flagged on main)",
+        "pnpm build passes first time on 16.4.6 (no SecurityFatalError); tsc clean; 17 frontend unit tests pass",
+        "e2e Playwright specs not run: SSE/Set-Cookie passthrough on 16.4.6 UNVERIFIED at runtime"
+      ],
+      "review": "typescript-reviewer APPROVE; lockfile limited to next/@next/*/eslint-config-next"
+    },
+    {
+      "id": "HLX-067",
+      "title": "Clear dev-only npm advisories in ESLint tooling (cross-spawn, minimatch, brace-expansion, js-yaml, flatted, zod)",
+      "priority": "P2",
+      "day": 6,
+      "area": "frontend",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-066"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new (full pnpm audit 2026-12-08: 32 advisories, all dev-only)",
+      "acceptance": "full pnpm audit has no high/critical advisory, via eslint upgrade or pnpm overrides; lint, build and unit tests pass",
       "branch": null,
       "pr": null,
       "evidence": []

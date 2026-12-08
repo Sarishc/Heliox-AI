@@ -6,13 +6,14 @@
     "status": "ACTIVE",
     "trigger_id": "trig_01CUAqhx4kPx9b5QBrEW7FYx",
     "url": "https://claude.ai/code/routines/trig_01CUAqhx4kPx9b5QBrEW7FYx",
-    "cron_utc": "0 17 * * *",
-    "local_time": "09:00 America/Los_Angeles while on PST; 10:00 during PDT (from 2027-03-14) unless the cron is changed to 0 16 * * *",
+    "cron_utc": "0 16,17 * * *",
+    "local_time": "09:00 America/Los_Angeles all year: fires at 16:00 and 17:00 UTC and the prompt's time check skips the fire that is not 09 Pacific (scheduler is UTC-only; timezone fields are ignored)",
     "model": "claude-sonnet-5-5",
     "environment_id": "env_016sxJAAaGGcMrmVrGZftGoA",
     "connectors": "none (clear_mcp_connections)",
     "authorized": "owner, 2026-12-07",
-    "first_run_at": "2026-12-08T17:04:45Z"
+    "first_run_at": "2026-12-08T17:00Z (16:05Z fire skips)",
+    "dst_check": "simulated 2026-12-08..2027-11-08: one working fire per day (17Z in PST, 16Z in PDT)"
   },
   "current_step": null,
   "last_run": {

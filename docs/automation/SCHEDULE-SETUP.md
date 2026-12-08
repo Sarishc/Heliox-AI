@@ -11,8 +11,8 @@ environment check passed.
 | Field | Value |
 |---|---|
 | Scheduled task | `trig_01CUAqhx4kPx9b5QBrEW7FYx`, <https://claude.ai/code/routines/trig_01CUAqhx4kPx9b5QBrEW7FYx> |
-| Schedule | cron `0 17 * * *` (UTC) = **09:00 America/Los_Angeles while on PST**. From 2027-03-14 (PDT) it runs at 10:00 unless the cron is changed to `0 16 * * *`. |
-| First run | `2026-12-08T17:04:45Z` (09:04:45 PST; the scheduler adds a few minutes of jitter) |
+| Schedule | cron `0 16,17 * * *` (UTC). The scheduler is UTC-only (its API silently drops `timezone` fields), so it fires at both 16:00 and 17:00 UTC; the prompt's first step checks the America/Los_Angeles hour and stops at once unless it is 09. Result: exactly one working run at 09:00 Pacific every day, PST or PDT, with no change needed in March or November. The skipped fire does no work. |
+| First run | `2026-12-08T16:05Z` fire skips (08:05 PST); `2026-12-08T17:0xZ` fire works (09:0x PST). The scheduler adds a few minutes of jitter. |
 | Repository | `https://github.com/Sarishc/Heliox-AI` |
 | Environment | `env_016sxJAAaGGcMrmVrGZftGoA` (Anthropic cloud, "Default") |
 | Model | `claude-sonnet-5-5` |

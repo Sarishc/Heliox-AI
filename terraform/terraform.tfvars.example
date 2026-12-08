@@ -5,6 +5,7 @@
 aws_region  = "us-east-1"
 environment = "production"
 domain_name = "heliox.company.com"
+api_base_url = "https://api.heliox.company.com" # required: public https URL of the API
 
 # VPC Configuration
 vpc_cidr             = "10.0.0.0/16"

@@ -206,6 +206,8 @@ resource "aws_ecs_task_definition" "api" {
         { name = "DATABASE_URL", value = var.database_url },
         { name = "REDIS_URL", value = var.redis_url },
         { name = "FRONTEND_URL", value = var.frontend_url },
+        { name = "API_BASE_URL", value = var.api_base_url },
+        { name = "GOOGLE_REDIRECT_URI", value = "${trimsuffix(var.api_base_url, "/")}/api/v1/auth/google/callback" },
         { name = "CORS_ENABLED", value = "true" },
         { name = "CORS_ORIGINS", value = "[\"${var.frontend_url}\"]" }
       ]
@@ -266,7 +268,9 @@ resource "aws_ecs_task_definition" "worker" {
         { name = "ENV", value = "production" },
         { name = "DATABASE_URL", value = var.database_url },
         { name = "REDIS_URL", value = var.redis_url },
-        { name = "FRONTEND_URL", value = var.frontend_url }
+        { name = "FRONTEND_URL", value = var.frontend_url },
+        { name = "API_BASE_URL", value = var.api_base_url },
+        { name = "GOOGLE_REDIRECT_URI", value = "${trimsuffix(var.api_base_url, "/")}/api/v1/auth/google/callback" }
       ]
       
       secrets = [
@@ -315,7 +319,9 @@ resource "aws_ecs_task_definition" "beat" {
       environment = [
         { name = "ENV", value = "production" },
         { name = "DATABASE_URL", value = var.database_url },
-        { name = "REDIS_URL", value = var.redis_url }
+        { name = "REDIS_URL", value = var.redis_url },
+        { name = "FRONTEND_URL", value = var.frontend_url },
+        { name = "API_BASE_URL", value = var.api_base_url }
       ]
       
       secrets = [

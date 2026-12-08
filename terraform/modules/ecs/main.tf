@@ -315,7 +315,8 @@ resource "aws_ecs_task_definition" "beat" {
       environment = [
         { name = "ENV", value = "production" },
         { name = "DATABASE_URL", value = var.database_url },
-        { name = "REDIS_URL", value = var.redis_url }
+        { name = "REDIS_URL", value = var.redis_url },
+        { name = "FRONTEND_URL", value = var.frontend_url }
       ]
       
       secrets = [

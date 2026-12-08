@@ -1,10 +1,40 @@
 """Application configuration management using Pydantic Settings."""
 
+import ipaddress
 from functools import lru_cache
-from typing import List
+from typing import List, Optional
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_LOCAL_HOSTNAMES = {"localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback"}
+
+
+def _public_https_url_problem(url: str) -> Optional[str]:
+    """Return why ``url`` is not a public HTTPS URL, or None if it is."""
+    url = url or ""
+    if url != url.strip():
+        return "has surrounding whitespace"
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:
+        return "not a valid URL"
+    if parts.scheme != "https":
+        return "scheme must be https"
+    if not host:
+        return "missing host"
+    host = host.rstrip(".").lower()
+    if host in _LOCAL_HOSTNAMES or host.endswith(".localhost"):
+        return "points at localhost"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if address.is_loopback or address.is_unspecified:
+        return "points at a loopback or unspecified address"
+    return None
 
 
 class Settings(BaseSettings):
@@ -336,6 +366,15 @@ class Settings(BaseSettings):
                 raise ValueError(
                     f"CORS_ORIGINS cannot include localhost origins in production: {localhost_origins}. "
                     "Use production domain names only."
+                )
+
+            # FRONTEND_URL builds reset/verification/invite links and SSO redirects; its
+            # default points at localhost, so production must set a public HTTPS URL.
+            frontend_problem = _public_https_url_problem(self.FRONTEND_URL)
+            if frontend_problem:
+                raise ValueError(
+                    f"FRONTEND_URL must be the public HTTPS URL of the web app in production "
+                    f"({frontend_problem}). Set FRONTEND_URL, e.g. https://app.example.com."
                 )
 
         # Encryption key: required in production/staging; warn loudly in dev

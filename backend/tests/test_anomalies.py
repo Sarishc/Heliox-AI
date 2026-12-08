@@ -105,3 +105,64 @@ def test_a_spike_is_attributed_to_the_resource_that_caused_it(db_session):
     result = AnomalyDetectionService(db_session).detect(team_id=team.id, lookback_days=14)
 
     assert [(a["provider"], a["gpu_type"]) for a in result.anomalies if a["type"] == "spend_spike"] == [("gcp", "l4")]
+
+
+def test_dashboard_window_counts_today_as_day_one(db_session):
+    """lookback_days=N covers the last N days including today, not N+1."""
+    costs = {days_ago: 500 for days_ago in range(0, 40)}
+    costs[1] = 2000
+    team = _team_with_daily_cost(db_session, "Window Team", costs)
+    service = AnomalyDetectionService(db_session)
+
+    one_day = [a for a in service.detect(team_id=team.id, lookback_days=1).anomalies if a["type"] == "spend_spike"]
+    two_days = [a for a in service.detect(team_id=team.id, lookback_days=2).anomalies if a["type"] == "spend_spike"]
+
+    assert one_day == []
+    assert [a["date"] for a in two_days] == [str(date.today() - timedelta(days=1))]
+
+
+def test_alerts_report_a_spike_while_it_is_the_newest_data(db_session):
+    """Cost data often lands a day late: a spike on yesterday, with no row for today yet, alerts."""
+    costs = {days_ago: 500 for days_ago in range(2, 40)}
+    costs[1] = 2000
+    team = _team_with_daily_cost(db_session, "Late Data Team", costs)
+
+    spikes = [
+        a for a in AnomalyDetectionService(db_session).detect(team_id=team.id).anomalies if a["type"] == "spend_spike"
+    ]
+
+    assert [a["date"] for a in spikes] == [str(date.today() - timedelta(days=1))]
+
+
+def test_alerts_stop_once_a_newer_day_arrives(db_session):
+    """Once today's normal row lands, yesterday's spike is no longer re-sent."""
+    costs = {days_ago: 500 for days_ago in range(0, 40)}
+    costs[1] = 2000
+    team = _team_with_daily_cost(db_session, "Moved On Team", costs)
+
+    assert [
+        a for a in AnomalyDetectionService(db_session).detect(team_id=team.id).anomalies if a["type"] == "spend_spike"
+    ] == []
+
+
+def test_alerts_ignore_stale_data(db_session):
+    """If the newest data is days old, its spike was already alerted on (or is too old to matter)."""
+    costs = {days_ago: 500 for days_ago in range(4, 40)}
+    costs[3] = 2000
+    team = _team_with_daily_cost(db_session, "Stale Team", costs)
+
+    assert [
+        a for a in AnomalyDetectionService(db_session).detect(team_id=team.id).anomalies if a["type"] == "spend_spike"
+    ] == []
+
+
+def test_baseline_uses_calendar_days_not_rows(db_session):
+    """A resource back after weeks idle is not judged against stale history from before the gap."""
+    costs = {days_ago: 100 for days_ago in range(30, 44)}  # ran cheaply a month ago, then stopped
+    costs[0] = 400  # back today at a new, normal size
+    team = _team_with_daily_cost(db_session, "Gap Team", costs)
+
+    # The 14 rows before today are a month old (4x would look like a spike); the 14 calendar days
+    # before today hold no data, so there is no baseline to judge against.
+    result = AnomalyDetectionService(db_session).detect(team_id=team.id, lookback_days=30)
+    assert [a for a in result.anomalies if a["type"] == "spend_spike"] == []

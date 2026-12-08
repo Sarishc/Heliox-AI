@@ -33,21 +33,30 @@ class AnomalyDetectionService:
     # resource (zero variance) could never spike, and a noisy one would on ordinary variation.
     SPIKE_MIN_RATIO = 1.25
     SEVERE_RATIO = 3.0
-    ALERT_LOOKBACK_DAYS = 1
+    # Alerts judge only the newest day of data, and only if it is this recent: cost data can
+    # land a day late, so "newest" is today or yesterday. Older data is not alerted on.
+    ALERT_MAX_DATA_AGE_DAYS = 1
 
     def __init__(self, db: Session):
         self.db = db
 
-    def detect(self, *, team_id: UUID, lookback_days: int = ALERT_LOOKBACK_DAYS) -> AnomalyResult:
+    def detect(self, *, team_id: UUID, lookback_days: Optional[int] = None) -> AnomalyResult:
         """
-        Spikes in the last `lookback_days` days, each judged against the 14 days before it.
+        Spend and utilization spikes, each day judged against the 14 calendar days before it.
 
         Spend is checked per (provider, gpu_type) so a spike names the resource that caused it.
-        The default window is the one alerts use (the latest day or two); the dashboard asks
-        for a longer history.
+
+        - `lookback_days=None` (alerts, the default): only the newest day of each series, as
+          before, so a spike is reported while it is the latest data and not again once a newer
+          day arrives.
+        - `lookback_days=N` (dashboard): every day in the last N days, today included.
         """
         end_date = date.today()
-        since = end_date - timedelta(days=lookback_days)
+        alert_mode = lookback_days is None
+        if alert_mode:
+            since = end_date - timedelta(days=self.ALERT_MAX_DATA_AGE_DAYS)
+        else:
+            since = end_date - timedelta(days=max(lookback_days, 1) - 1)
         start_date = since - timedelta(days=self.BASELINE_DAYS)
 
         spend_series = self._daily_series(
@@ -69,8 +78,12 @@ class AnomalyDetectionService:
 
         anomalies: List[Dict] = []
         for (provider, gpu_type), series in self._daily_series_by_resource(team_id, start_date, end_date).items():
-            anomalies.extend(self._detect_spikes(series, "spend", since, provider=provider, gpu_type=gpu_type))
-        anomalies.extend(self._detect_spikes(usage_series, "utilization", since))
+            anomalies.extend(
+                self._detect_spikes(
+                    series, "spend", since, latest_only=alert_mode, provider=provider, gpu_type=gpu_type
+                )
+            )
+        anomalies.extend(self._detect_spikes(usage_series, "utilization", since, latest_only=alert_mode))
         anomalies.sort(key=lambda a: (a["date"], a.get("excess_usd", 0.0)), reverse=True)
 
         team = self.db.query(Team).filter(Team.id == team_id).first()
@@ -132,15 +145,22 @@ class AnomalyDetectionService:
         series: List[tuple[date, float]],
         label: str,
         since: date,
+        latest_only: bool = False,
         provider: Optional[str] = None,
         gpu_type: Optional[str] = None,
     ) -> List[Dict]:
-        """Days on or after `since` that sit well above the mean of the days before them."""
+        """
+        Days on or after `since` that sit well above the mean of the 14 calendar days before them.
+
+        Days with no row are left out of the baseline rather than counted as zero, so a resource
+        that runs only some days is compared with its active days.
+        """
         found: List[Dict] = []
         for index, (day, value) in enumerate(series):
-            if day < since:
+            if day < since or (latest_only and index != len(series) - 1):
                 continue
-            baseline = [v for _, v in series[max(0, index - self.BASELINE_DAYS) : index]]
+            window_start = day - timedelta(days=self.BASELINE_DAYS)
+            baseline = [v for d, v in series[:index] if d >= window_start]
             if len(baseline) < self.MIN_POINTS - 1:
                 continue
             mean = sum(baseline) / len(baseline)

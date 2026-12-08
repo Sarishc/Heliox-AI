@@ -82,10 +82,23 @@ async def test_required_resolution_refuses_inactive_user(db_session: Session):
     assert exc.value.status_code == 401
 
 
-async def test_optional_resolution_ignores_inactive_user(db_session: Session):
+async def test_optional_resolution_ignores_inactive_user(db_session: Session, monkeypatch):
+    from app.core.config import get_settings
+
+    # In dev the optional resolver returns None for "no valid identity"; in production it raises 401.
+    monkeypatch.setattr(get_settings(), "ENV", "dev")
     _, token = _member(db_session, active=False)
-    # dev/test env returns None instead of raising when there is no valid identity
     assert await get_team_api_key_or_session_optional(_request(token), db_session) is None
+
+
+async def test_optional_resolution_refuses_inactive_user_in_production(db_session: Session, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "ENV", "production")
+    _, token = _member(db_session, active=False)
+    with pytest.raises(HTTPException) as exc:
+        await get_team_api_key_or_session_optional(_request(token), db_session)
+    assert exc.value.status_code == 401
 
 
 async def test_optional_resolution_keeps_active_user(db_session: Session):

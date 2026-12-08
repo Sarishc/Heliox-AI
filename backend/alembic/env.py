@@ -81,6 +81,13 @@ def run_migrations_online() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        # Same UTC session zone as app.core.db.make_engine, so data migrations that cast or call
+        # now() do not depend on the server's default zone.
+        **(
+            {"connect_args": {"options": "-c timezone=utc"}}
+            if str(config.get_main_option("sqlalchemy.url") or "").startswith("postgresql")
+            else {}
+        ),
     )
 
     with connectable.connect() as connection:

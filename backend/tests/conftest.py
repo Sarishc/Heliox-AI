@@ -63,3 +63,76 @@ def db_session(db_engine):
         session.close()
         transaction.rollback()
         connection.close()
+
+
+# --- API tests on real PostgreSQL -------------------------------------------------------------
+# The fixtures above run on SQLite, which accepts things PostgreSQL rejects (unknown enum values,
+# naive/aware datetime mixes). API tests that must behave like production use these instead.
+# They need HELIOX_MIGRATION_TEST_SERVER_URL (a throwaway server) and a reachable REDIS_URL.
+
+
+@pytest.fixture(scope="session")
+def pg_api_engine():
+    from sqlalchemy import text
+
+    from postgres_scratch import SERVER_URL, alembic, scratch_database
+
+    if not SERVER_URL:
+        pytest.skip("HELIOX_MIGRATION_TEST_SERVER_URL not set")
+    from app.core.db import make_engine
+
+    with scratch_database("heliox_apitest") as url:
+        alembic(url, "upgrade", "head")
+        # A database whose default zone is not UTC: the app must not depend on the server's zone.
+        setup = create_engine(url, isolation_level="AUTOCOMMIT")
+        with setup.connect() as conn:
+            name = conn.execute(text("SELECT current_database()")).scalar()
+            conn.execute(text(f"ALTER DATABASE \"{name}\" SET timezone TO 'America/Los_Angeles'"))
+        setup.dispose()
+        engine = make_engine(url)
+        try:
+            yield engine
+        finally:
+            engine.dispose()
+
+
+@pytest.fixture
+def pg_api(pg_api_engine):
+    """Bind the app's own session factory to the scratch database and hand out signed-in clients."""
+    import uuid
+
+    from fastapi.testclient import TestClient
+
+    from app.core import db as core_db
+    from app.main import app
+
+    previous = core_db.SessionLocal.kw.get("bind")
+    core_db.SessionLocal.configure(bind=pg_api_engine)
+
+    class Api:
+        password = "Str0ng!Passw0rd#2026"
+
+        def anonymous(self) -> TestClient:
+            return TestClient(app, raise_server_exceptions=False)
+
+        def signed_in(self, label: str = "user") -> TestClient:
+            """Register and log in a new user; the client carries the session cookie."""
+            client = self.anonymous()
+            email = f"{label}-{uuid.uuid4().hex[:10]}@acme-ml.dev"
+            created = client.post(
+                "/api/v1/auth/register", json={"email": email, "password": self.password, "full_name": label.title()}
+            )
+            assert created.status_code == 201, created.text
+            logged_in = client.post("/api/v1/auth/login", data={"username": email, "password": self.password})
+            assert logged_in.status_code == 200, logged_in.text
+            client.email = email
+            client.team_id = client.get("/api/v1/me").json()["team_id"]
+            return client
+
+        def session(self):
+            return core_db.SessionLocal()
+
+    try:
+        yield Api()
+    finally:
+        core_db.SessionLocal.configure(bind=previous)

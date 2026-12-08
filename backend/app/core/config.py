@@ -386,6 +386,17 @@ class Settings(BaseSettings):
                     f"({api_base_problem}). Set API_BASE_URL, e.g. https://api.example.com."
                 )
 
+            # GOOGLE_REDIRECT_URI is the callback Google sends users back to; its default is
+            # localhost. Only enforced when Google sign-in is configured (it is optional).
+            if self.GOOGLE_CLIENT_ID and self.GOOGLE_CLIENT_SECRET:
+                google_problem = _public_https_url_problem(self.GOOGLE_REDIRECT_URI)
+                if google_problem:
+                    raise ValueError(
+                        f"GOOGLE_REDIRECT_URI must be a public HTTPS URL in production when Google "
+                        f"sign-in is enabled ({google_problem}). Set GOOGLE_REDIRECT_URI, e.g. "
+                        f"https://api.example.com/api/v1/auth/google/callback."
+                    )
+
         # Encryption key: required in production/staging; warn loudly in dev
         if self.ENV in ("production", "staging"):
             if not self.INTEGRATIONS_ENCRYPTION_KEY:

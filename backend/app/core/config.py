@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     API_BASE_URL: str = Field(
         default="http://localhost:8000",
-        description="Base URL of the API (for SAML ACS, OAuth callbacks). Set in production.",
+        description="Public base URL of the API, used for the SAML ACS URL and SP entity ID. Required in production.",
     )
 
     # Reports

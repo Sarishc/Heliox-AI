@@ -434,6 +434,10 @@ This guide walks you through deploying Heliox to production for real startup use
 ENV=production                    # Options: dev, staging, production
 LOG_LEVEL=INFO                    # Options: DEBUG, INFO, WARNING, ERROR
 PORT=8000                         # Railway sets this automatically
+# Public URLs (REQUIRED: the API refuses to start in production if either is
+# missing, not https, or points at localhost)
+FRONTEND_URL=https://app.yourdomain.com
+API_BASE_URL=https://api.yourdomain.com
 
 # Security (MUST CHANGE FROM DEFAULTS)
 SECRET_KEY=<openssl rand -base64 32>

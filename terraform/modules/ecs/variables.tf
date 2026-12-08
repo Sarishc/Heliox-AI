@@ -80,6 +80,11 @@ variable "frontend_url" {
   type        = string
 }
 
+variable "api_base_url" {
+  description = "Public HTTPS URL of the API (SAML ACS and SP entity ID). Required: the API refuses to start in production without it."
+  type        = string
+}
+
 variable "secret_key_arn" {
   description = "ARN of SSM parameter for SECRET_KEY"
   type        = string

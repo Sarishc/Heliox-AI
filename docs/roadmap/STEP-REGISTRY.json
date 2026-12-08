@@ -1428,14 +1428,21 @@
       "depends_on": [
         "HLX-001"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (HLX-002 review)",
       "acceptance": "Settings(ENV=production) with Google sign-in enabled and a localhost/http GOOGLE_REDIRECT_URI raises; tests",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-070-google-redirect-uri-guard",
+      "pr": 40,
+      "evidence": [
+        "pytest tests/test_google_redirect_uri_production_guard.py: 6 failed before, 9 passed after",
+        "full backend suite on Py3.11 + PG16(UTC) + Redis: 995 passed, 6 skipped",
+        "black --check and ruff check clean",
+        "commit 4e928c5; stacked on #36; CI-only PR #41 (required checks pending; Docker build fails until #23 merges)",
+        "terraform ECS change UNVERIFIED (no terraform available)"
+      ],
+      "review": "independent subagent (diff only): no correctness/security findings"
     },
     {
       "id": "HLX-071",

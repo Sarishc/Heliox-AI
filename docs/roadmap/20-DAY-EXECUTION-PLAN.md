@@ -178,7 +178,7 @@ the next unblocked step by priority, then by day.
 | HLX-067 | P2 | Clear dev-only npm advisories in ESLint tooling | todo | Day 6 |
 | HLX-068 | P2 | Fix the frontend lint script (`next lint` was removed in Next 16) | todo | Day 6; pre-existing on main |
 | HLX-069 | P2 | Fix pre-existing `terraform validate` and `fmt` failures | todo | Day 8; pre-existing on main |
-| HLX-070 | P1 | Production guard for GOOGLE_REDIRECT_URI | todo | Day 3; from HLX-002 review |
+| HLX-070 | P1 | Production guard for GOOGLE_REDIRECT_URI | in_review (PR #40, stacked on #36) | Day 3; from HLX-002 review |
 | HLX-071 | P3 | Normalise a trailing slash in API_BASE_URL | todo | Day 10; from HLX-002 review |
 | HLX-072 | P2 | Inactive users: 401 not 400 in get_current_active_user; invites check is_active | todo | Day 7; from HLX-021 review |
 | HLX-073 | P2 | Timezone-aware datetimes against timestamptz columns (naive utcnow audit) | todo | Day 7; from HLX-016 review |

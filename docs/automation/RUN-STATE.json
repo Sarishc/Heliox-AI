@@ -18,15 +18,12 @@
   },
   "current_step": null,
   "last_run": {
-    "date": "2026-12-07",
-    "kind": "manual (initial audit session, third pass)",
+    "date": "2026-12-08",
+    "kind": "scheduled",
     "steps_attempted": [
-      "HLX-002",
-      "HLX-018",
-      "HLX-021",
-      "HLX-016"
+      "HLX-070"
     ],
-    "notes": "HLX-021 -> PR #35, HLX-002 -> PR #36 (stacked on #25, CI via #37), HLX-018 -> PR #38; HLX-016 -> PR #39 (found and fixed a production 500 on public share links); all draft, under review, unmerged, undeployed. #25 gained 7893325 (beat task FRONTEND_URL). PR #23 still open (main 177ea6a), so no branch sync. New backlog: HLX-068..073."
+    "notes": "HLX-070 -> PR #40 (stacked on #36, CI via #41). No PR merged, main still 177ea6a, no review comments. Env: Py3.11, PG16 UTC, Redis. Stopped after one verified step."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -56,7 +53,8 @@
     35,
     36,
     38,
-    39
+    39,
+    40
   ],
   "pr_stack": {
     "26": "main",
@@ -68,7 +66,8 @@
     "35": "main",
     "36": "feature/HLX-001-frontend-url-production-guard",
     "38": "main",
-    "39": "main"
+    "39": "main",
+    "40": "feature/HLX-002-api-base-url-guard"
   },
   "open_owner_decisions": [
     "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",
@@ -95,6 +94,7 @@
     "32": 27,
     "33": 28,
     "34": 30,
-    "37": 36
+    "37": 36,
+    "41": 40
   }
 }

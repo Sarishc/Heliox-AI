@@ -9,10 +9,16 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+_LOCAL_HOSTNAMES = {"localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback"}
+
+
 def _public_https_url_problem(url: str) -> Optional[str]:
     """Return why ``url`` is not a public HTTPS URL, or None if it is."""
+    url = url or ""
+    if url != url.strip():
+        return "has surrounding whitespace"
     try:
-        parts = urlsplit((url or "").strip())
+        parts = urlsplit(url)
         host = parts.hostname
     except ValueError:
         return "not a valid URL"
@@ -21,7 +27,7 @@ def _public_https_url_problem(url: str) -> Optional[str]:
     if not host:
         return "missing host"
     host = host.rstrip(".").lower()
-    if host == "localhost" or host.endswith(".localhost"):
+    if host in _LOCAL_HOSTNAMES or host.endswith(".localhost"):
         return "points at localhost"
     try:
         address = ipaddress.ip_address(host)

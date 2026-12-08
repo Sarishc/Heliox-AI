@@ -46,6 +46,12 @@ def test_production_accepts_trailing_slash_and_path():
         "https://0.0.0.0",
         "https://[::1]:3000",
         "https://app.localhost",
+        "https://evil@localhost",
+        "https://LOCALHOST..",
+        "https://localhost.localdomain",
+        "https://ip6-localhost",
+        "https://[::]",
+        "https://[::ffff:127.0.0.1]",
     ],
 )
 def test_production_rejects_local_frontend_url(url):
@@ -61,6 +67,8 @@ def test_production_rejects_local_frontend_url(url):
         "https://",  # no host
         "",
         "javascript:alert(1)",
+        " https://app.heliox.example",  # whitespace would end up in every emailed link
+        "https://app.heliox.example\n",
     ],
 )
 def test_production_rejects_non_https_or_malformed_frontend_url(url):

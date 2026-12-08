@@ -33,7 +33,6 @@ import json
 import logging
 import time
 from typing import Any, AsyncGenerator, Optional
-from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -144,6 +143,7 @@ async def _redis_subscriber(
     Runs as a background asyncio task for the duration of the SSE connection.
     Uses redis.asyncio (bundled with redis-py 4.2+).
     """
+    from app.core.cache import redis_connection_options
     from app.core.config import get_settings
     import redis.asyncio as aioredis
 
@@ -152,15 +152,8 @@ async def _redis_subscriber(
     pubsub = None
 
     try:
-        connection_options = {
-            "decode_responses": True,
-            "socket_connect_timeout": 3,
-            "socket_timeout": 3,
-        }
-        if urlparse(settings.REDIS_URL).scheme == "rediss":
-            connection_options["ssl_cert_reqs"] = None
-
-        r = aioredis.from_url(settings.REDIS_URL, **connection_options)
+        # Verified TLS for rediss://; an unsafe TLS setting raises and the stream closes
+        r = aioredis.from_url(settings.REDIS_URL, **redis_connection_options(settings.REDIS_URL, timeout=3))
         pubsub = r.pubsub()
         await pubsub.subscribe(channel)
         logger.debug("SSE: subscribed to %s", channel)

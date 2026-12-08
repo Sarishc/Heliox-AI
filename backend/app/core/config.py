@@ -35,6 +35,14 @@ class Settings(BaseSettings):
             "Local dev: redis://localhost:6379/0"
         )
     )
+    REDIS_SSL_CA_CERTS: str = Field(
+        default="",
+        description=(
+            "Path to a PEM bundle of CA certificates for rediss:// connections, for providers "
+            "whose server certificate is not signed by a CA in the system trust store. Empty = "
+            "system trust store. Certificates and hostnames are always verified for rediss://."
+        ),
+    )
 
     # CORS
     CORS_ENABLED: bool = Field(default=True, description="Enable CORS")

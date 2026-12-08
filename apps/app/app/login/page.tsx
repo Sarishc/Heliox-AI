@@ -8,6 +8,7 @@ import { Loader2, LockKeyhole, Mail } from "lucide-react";
 import { AuthField, AuthShell } from "@/components/auth/AuthShell";
 import { fetchApi, fetchJson } from "@/lib/api";
 import { setDemoMode } from "@/lib/demoData";
+import { GOOGLE_START_FAILED_MESSAGE, ssoErrorMessage } from "@/lib/sso-errors";
 
 const HCAPTCHA_SITE_KEY =
   process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY ||
@@ -45,8 +46,9 @@ function LoginPageContent() {
   useEffect(() => {
     const kind = searchParams.get("error");
     const message = searchParams.get("message");
-    if (kind === "domain_not_allowed") setError("Your email domain is not permitted for this organization.");
-    if (kind === "oauth_failed") setError(`Google sign-in failed: ${message || "Please try again."}`);
+    // Google codes get fixed text only; ?message= is never shown for them
+    const googleMessage = ssoErrorMessage(kind);
+    if (googleMessage) setError(googleMessage);
     if (kind === "saml_failed") setError(`SSO sign-in failed: ${message || "Please try again."}`);
   }, [searchParams]);
 
@@ -106,7 +108,9 @@ function LoginPageContent() {
       });
       window.location.assign(result.auth_url);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to start SSO.");
+      // Google gets fixed text: the backend's error detail is not for display. SAML is unchanged here.
+      if (provider === "google") setError(GOOGLE_START_FAILED_MESSAGE);
+      else setError(caught instanceof Error ? caught.message : "Unable to start SSO.");
       setSsoLoading(null);
     }
   }

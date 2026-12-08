@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
 from app.core.db import get_db
 from app.core.security import verify_team_api_key
 from app.core.tenant import get_effective_team_id
@@ -291,7 +292,7 @@ def ingest_spans(
 )
 def list_models(
     db: Session = Depends(get_db),
-    api_key: TeamAPIKey = Depends(verify_team_api_key),
+    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
 ) -> Any:
     team_id: UUID = get_effective_team_id(api_key)
 
@@ -356,7 +357,7 @@ def get_summary(
     days: int = Query(default=7, ge=1, le=365, description="Lookback window in days"),
     granularity: str = Query(default="day", description="Aggregation: hour | day | week"),
     db: Session = Depends(get_db),
-    api_key: TeamAPIKey = Depends(verify_team_api_key),
+    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
 ) -> Any:
     team_id: UUID = get_effective_team_id(api_key)
 
@@ -413,7 +414,7 @@ def get_summary(
 def cost_per_request(
     days: int = Query(default=7, ge=1, le=90, description="Lookback window in days"),
     db: Session = Depends(get_db),
-    api_key: TeamAPIKey = Depends(verify_team_api_key),
+    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
 ) -> Any:
     team_id: UUID = get_effective_team_id(api_key)
 

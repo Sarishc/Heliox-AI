@@ -11,15 +11,29 @@
   "current_step": null,
   "last_run": {
     "date": "2026-12-07",
-    "kind": "manual (initial audit session)",
+    "kind": "manual (initial audit session, second pass)",
     "steps_attempted": [
-      "HLX-001"
+      "HLX-001",
+      "HLX-004",
+      "HLX-005",
+      "HLX-006",
+      "HLX-007",
+      "HLX-008",
+      "HLX-009",
+      "HLX-010",
+      "HLX-011",
+      "HLX-012",
+      "HLX-013"
     ],
-    "notes": "Audit docs in PR #24; HLX-001 implemented, reviewed, draft PR #25"
+    "notes": "PR #25 lint fixed (CI green). Ported fixes from local branches as stacked draft PRs: #26 (HLX-011/009/006/007/008, base main), #27 (HLX-005, base #26), #28 (HLX-010, base #26), #29 (HLX-004, base main), #30 (HLX-012/013, base #28). Each had an independent review; findings fixed or listed as owner decisions in the PR."
   },
   "owner_answers": {
     "HLX-003": null,
-    "HLX-004": null,
+    "HLX-004": {
+      "date": "2026-12-07",
+      "answer": "Reuse tested fixes from security/google-sso-hardening and fix/full-product-pass where appropriate; never overwrite or discard those branches",
+      "note": "Pushing the original branches to origin was refused by the session's permission classifier, so their commits are not on GitHub; ported copies are on feature/HLX-* branches (PRs #26-#30)"
+    },
     "HLX-019": null,
     "HLX-023": null,
     "HLX-032": null,
@@ -31,6 +45,23 @@
   },
   "open_automation_prs": [
     24,
-    25
+    25,
+    26,
+    27,
+    28,
+    29,
+    30
+  ],
+  "pr_stack": {
+    "26": "main",
+    "27": "feature/HLX-011-postgres-api-utc-and-500s",
+    "28": "feature/HLX-011-postgres-api-utc-and-500s",
+    "29": "main",
+    "30": "feature/HLX-010-onboarding-existing-team"
+  },
+  "open_owner_decisions": [
+    "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",
+    "PR #29: production REDIS_URL with a private CA needs REDIS_SSL_CA_CERTS; confirm no Google identity provisioning path is intended; whether to split SSO / Redis TLS / Sentry",
+    "PR #30: what demo mode should show on Analytics and the top bar"
   ]
 }

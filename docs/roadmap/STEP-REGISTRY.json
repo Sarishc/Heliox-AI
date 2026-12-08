@@ -86,14 +86,18 @@
         "F-05"
       ],
       "depends_on": [],
-      "status": "blocked",
-      "blocked_reason": "Local-only branch from another session; needs owner go-ahead",
+      "status": "in_review",
+      "blocked_reason": null,
       "owner_decision": "Owner OK to push the local branch ce6d985 and open a PR",
-      "source": "local:security/google-sso-hardening",
+      "source": "port:security/google-sso-hardening@ce6d985",
       "acceptance": "PR open from that branch; CI green; independent review recorded; an unverified Google email cannot sign in as an existing user (test)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-004-google-sso-hardening",
+      "pr": 29,
+      "evidence": [
+        "ported 7a05427 bff717a 72af399 abbaa00 ce6d985 with cherry-pick -x; original local branch untouched",
+        "full suite 1105 passed, 6 skipped; 145 SSO/OAuth tests pass after review fixes"
+      ],
+      "review": "security-reviewer REQUEST CHANGES; SSO logic sound; fixed PII log + Redis TLS docs; open owner decisions: Redis CA deploy note, no provisioning path, split into 3 PRs"
     },
     {
       "id": "HLX-005",
@@ -106,14 +110,18 @@
         "F-36"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@d66d3dd",
       "acceptance": "a session user gets 200 from /schedule/forecast; API key still works; test",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-005-session-dashboard-reads",
+      "pr": 27,
+      "evidence": [
+        "session reads assert 200; ingest-only key 403 on every read; session cannot POST /experiments (fails before review fix)",
+        "full suite 953 passed, 6 skipped before review fixes"
+      ],
+      "review": "fastapi-reviewer REQUEST CHANGES -> fixed (POST /experiments reverted to API-key only, 200 assertions, ingest-key test, generated reports removed)"
     },
     {
       "id": "HLX-006",
@@ -125,14 +133,17 @@
         "F-28"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@f834341",
       "acceptance": "PUT budget returns 200 and persists; regression test",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-011-postgres-api-utc-and-500s",
+      "pr": 26,
+      "evidence": [
+        "test_owner_can_set_the_team_budget on PostgreSQL 15"
+      ],
+      "review": "python-reviewer APPROVE with should-fixes; fixed Alembic UTC pin, 422 input echo, expired-link test; open: production SHOW timezone / backfill decision"
     },
     {
       "id": "HLX-007",
@@ -144,14 +155,17 @@
         "F-31"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@f834341",
       "acceptance": "valid link 200, expired 404; tests on PostgreSQL",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-011-postgres-api-utc-and-500s",
+      "pr": 26,
+      "evidence": [
+        "test_share_link_opens_without_a_session (200) and test_expired_share_link_is_404 on PostgreSQL 15"
+      ],
+      "review": "python-reviewer APPROVE with should-fixes; fixed Alembic UTC pin, 422 input echo, expired-link test; open: production SHOW timezone / backfill decision"
     },
     {
       "id": "HLX-008",
@@ -163,14 +177,17 @@
         "F-29"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@f834341",
       "acceptance": "POST /alerts/email with invalid input returns 422; test",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-011-postgres-api-utc-and-500s",
+      "pr": 26,
+      "evidence": [
+        "test_failed_field_validator_is_a_422_not_a_500; 422 no longer echoes input (test_validation_error_redaction fails before the fix)"
+      ],
+      "review": "python-reviewer APPROVE with should-fixes; fixed Alembic UTC pin, 422 input echo, expired-link test; open: production SHOW timezone / backfill decision"
     },
     {
       "id": "HLX-009",
@@ -182,14 +199,17 @@
         "F-32"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@085da4c",
       "acceptance": "endpoint returns 200 on PostgreSQL; PostgreSQL test",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-011-postgres-api-utc-and-500s",
+      "pr": 26,
+      "evidence": [
+        "test_billing_plan_loads_for_a_new_team on PostgreSQL 15"
+      ],
+      "review": "python-reviewer APPROVE with should-fixes; fixed Alembic UTC pin, 422 input echo, expired-link test; open: production SHOW timezone / backfill decision"
     },
     {
       "id": "HLX-010",
@@ -201,14 +221,19 @@
         "F-14"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@120af4c",
       "acceptance": "signup -> onboarding -> ingest with the key -> session dashboard shows the data (API test)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-010-onboarding-existing-team",
+      "pr": 28,
+      "evidence": [
+        "signup->onboarding->ingest->session sees data (API test on PostgreSQL)",
+        "concurrency test: 3/3 fail without the row lock, 3/3 pass with it",
+        "full suite 953 passed, 6 skipped before review fixes"
+      ],
+      "review": "fastapi-reviewer REQUEST CHANGES -> fixed (row lock, IntegrityError 400, RBAC/rename/409/race tests)"
     },
     {
       "id": "HLX-011",
@@ -220,14 +245,18 @@
         "F-20"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@5a426bf",
       "acceptance": "TZ=America/Los_Angeles test run: a 22:00Z job round-trips as 22:00Z",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-011-postgres-api-utc-and-500s",
+      "pr": 26,
+      "evidence": [
+        "UTC session pin (sync, async, Alembic); test_job_times_are_stored_in_utc_whatever_the_database_zone fails with an LA database zone before the fix",
+        "full suite 951 passed, 6 skipped on the ported commits"
+      ],
+      "review": "python-reviewer APPROVE with should-fixes; fixed Alembic UTC pin, 422 input echo, expired-link test; open: production SHOW timezone / backfill decision"
     },
     {
       "id": "HLX-012",
@@ -239,14 +268,17 @@
         "F-22"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@e8e7bb9",
       "acceptance": "empty account sees no invented numbers; build passes; screenshot",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-012-013-analytics-real-data",
+      "pr": 30,
+      "evidence": [
+        "/costs/resources hand-calculation test on PostgreSQL; pnpm build passes (retry after Next SecurityFatalError, see HLX-066); 21 frontend unit tests incl. CSV escaping"
+      ],
+      "review": "react-reviewer REQUEST CHANGES -> fixed (backend e702b01 included, CSV injection, stale filter, range-keyed results); open: demo-mode behaviour"
     },
     {
       "id": "HLX-013",
@@ -258,14 +290,17 @@
         "F-23"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@e8e7bb9",
       "acceptance": "top bar renders the /me team name",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-012-013-analytics-real-data",
+      "pr": 30,
+      "evidence": [
+        "Topbar reads the team name; demo-mode behaviour left as an owner decision in PR #30"
+      ],
+      "review": "react-reviewer REQUEST CHANGES -> fixed (backend e702b01 included, CSV injection, stale filter, range-keyed results); open: demo-mode behaviour"
     },
     {
       "id": "HLX-014",
@@ -1277,6 +1312,23 @@
       "owner_decision": "Explicit approval required before any 6G work",
       "source": "new",
       "acceptance": "written proposal awaiting approval; no 6G code",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-066",
+      "title": "Upgrade next to >=16.4.5 (moderate advisories in 16.3.0-16.4.4; next build raises SecurityFatalError)",
+      "priority": "P1",
+      "day": 3,
+      "area": "frontend",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "new (found 2026-12-07 while building HLX-012)",
+      "acceptance": "apps/app uses next >=16.4.5; pnpm --filter app build passes first time; pnpm audit shows no next advisory; unit tests pass",
       "branch": null,
       "pr": null,
       "evidence": []

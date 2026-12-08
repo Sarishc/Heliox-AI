@@ -11,31 +11,31 @@ the next unblocked step by priority, then by day.
 | HLX-001 | P0 | Refuse to start in production when FRONTEND_URL is localhost or not HTTPS | in_review (PR #25) |  |
 | HLX-002 | P1 | Apply the same production guard to API_BASE_URL (SAML ACS / OAuth callbacks) | todo |  |
 | HLX-003 | P0 | Record where production runs and whether Railway auto-deploys from main | blocked | Needs Railway access or an owner statement |
-| HLX-004 | P0 | Open a reviewed PR for security/google-sso-hardening (verified email, no open auto-join, redirect lock-down, Redis state) | blocked | Local-only branch from another session; needs owner go-ahead |
+| HLX-004 | P0 | Open a reviewed PR for security/google-sso-hardening (verified email, no open auto-join, redirect lock-down, Redis state) | in_review (PR #29) |  |
 
 ## Day 2
 
 | Step | P | Title | Status | Blocked on / owner decision |
 |---|---|---|---|---|
-| HLX-005 | P0 | Accept sessions on /schedule/forecast and /assistant/query (stop the /forecast logout) | todo |  |
-| HLX-006 | P1 | Fix PUT /teams/{id}/budget 500 (dict passed to crud.update) | todo |  |
-| HLX-007 | P1 | Fix /share/{token} 500 (naive vs aware datetime) | todo |  |
-| HLX-008 | P1 | Make the 422 handler serialise custom-validator errors (no 500) | todo |  |
+| HLX-005 | P0 | Accept sessions on /schedule/forecast and /assistant/query (stop the /forecast logout) | in_review (PR #27) |  |
+| HLX-006 | P1 | Fix PUT /teams/{id}/budget 500 (dict passed to crud.update) | in_review (PR #26) |  |
+| HLX-007 | P1 | Fix /share/{token} 500 (naive vs aware datetime) | in_review (PR #26) |  |
+| HLX-008 | P1 | Make the 422 handler serialise custom-validator errors (no 500) | in_review (PR #26) |  |
 
 ## Day 3
 
 | Step | P | Title | Status | Blocked on / owner decision |
 |---|---|---|---|---|
-| HLX-009 | P0 | Fix GET /billing/plan 500 on PostgreSQL (status 'deleted' not in enum) | todo |  |
-| HLX-010 | P0 | Onboarding puts the API key in the user's existing team (no orphan team) | todo |  |
-| HLX-011 | P1 | Store and return UTC timestamps regardless of server time zone | todo |  |
+| HLX-009 | P0 | Fix GET /billing/plan 500 on PostgreSQL (status 'deleted' not in enum) | in_review (PR #26) |  |
+| HLX-010 | P0 | Onboarding puts the API key in the user's existing team (no orphan team) | in_review (PR #28) |  |
+| HLX-011 | P1 | Store and return UTC timestamps regardless of server time zone | in_review (PR #26) |  |
 
 ## Day 4
 
 | Step | P | Title | Status | Blocked on / owner decision |
 |---|---|---|---|---|
-| HLX-012 | P1 | Replace Analytics page mock data with live data and empty states | todo |  |
-| HLX-013 | P2 | Top bar shows the real team name, not 'Demo Team' | todo |  |
+| HLX-012 | P1 | Replace Analytics page mock data with live data and empty states | in_review (PR #30) |  |
+| HLX-013 | P2 | Top bar shows the real team name, not 'Demo Team' | in_review (PR #30) |  |
 | HLX-014 | P2 | GET /me returns 401 to anonymous callers | todo |  |
 | HLX-015 | P2 | Assistant stops returning raw exception text | todo |  |
 
@@ -168,3 +168,10 @@ the next unblocked step by priority, then by day.
 |---|---|---|---|---|
 | HLX-064 | P0 | Launch go/no-go review against LAUNCH-CRITERIA.md | blocked | Needs owner |
 | HLX-065 | P2 | Cost ledger Step 6G proposal (cutover plan only, no code) | blocked | Step 6G needs explicit approval |
+
+
+## Added during execution
+
+| Step | Priority | Title | Status | Notes |
+|---|---|---|---|---|
+| HLX-066 | P1 | Upgrade next to >=16.4.5 | todo | Day 3 |

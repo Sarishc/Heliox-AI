@@ -481,7 +481,7 @@ function ConnectionCard({
 
 export default function IntegrationsPage() {
   return (
-    <EnterpriseLayout teamName="Demo Team">
+    <EnterpriseLayout>
       <IntegrationsContent />
     </EnterpriseLayout>
   );

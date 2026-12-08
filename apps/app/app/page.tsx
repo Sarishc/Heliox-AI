@@ -47,10 +47,12 @@ interface ModelData {
   id: string;
   model: string;
   provider: string;
-  instances: number;
-  hours: number;
+  daysWithSpend: number;
+  /** Allocated GPU-hours from the agent; null when no usage data was reported. */
+  hours: number | null;
   cost: number;
-  utilizationPercent: number;
+  /** Busy / allocated from the agent; null when not measured. */
+  utilizationPercent: number | null;
 }
 
 interface IdleJobData {
@@ -249,19 +251,19 @@ function DashboardContent() {
       ),
     },
     {
-      key: "instances",
-      label: "Instances",
+      key: "daysWithSpend",
+      label: "Days with spend",
       align: "right",
       width: "15%",
       className: "font-mono-tabular",
     },
     {
       key: "hours",
-      label: "Hours",
+      label: "GPU-hours",
       align: "right",
       width: "15%",
       className: "font-mono-tabular",
-      render: (item) => item.hours.toLocaleString(),
+      render: (item) => (item.hours === null ? "Not measured" : item.hours.toLocaleString()),
     },
     {
       key: "cost",
@@ -276,20 +278,23 @@ function DashboardContent() {
       label: "Utilization",
       align: "center",
       width: "25%",
-      render: (item) => (
-        <div className="flex items-center justify-center gap-2">
-          <div
-            className="w-20 h-1.5 rounded-full overflow-hidden"
-            style={{ background: "var(--muted)" }}
-          >
+      render: (item) =>
+        item.utilizationPercent === null ? (
+          <span className="text-xs text-heliox-text-muted">Not measured</span>
+        ) : (
+          <div className="flex items-center justify-center gap-2">
             <div
-              className="h-full rounded-full"
-              style={{ width: `${item.utilizationPercent}%`, background: "#8b5cf6" }}
-            />
+              className="w-20 h-1.5 rounded-full overflow-hidden"
+              style={{ background: "var(--muted)" }}
+            >
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${item.utilizationPercent}%`, background: "#8b5cf6" }}
+              />
+            </div>
+            <span className="text-xs font-mono-tabular">{item.utilizationPercent}%</span>
           </div>
-          <span className="text-xs font-mono-tabular">{item.utilizationPercent}%</span>
-        </div>
-      ),
+        ),
     },
   ];
 
@@ -692,7 +697,7 @@ function DashboardContent() {
 
 export default function DashboardPage() {
   return (
-    <EnterpriseLayout teamName="Demo Team">
+    <EnterpriseLayout>
       <DashboardContent />
     </EnterpriseLayout>
   );

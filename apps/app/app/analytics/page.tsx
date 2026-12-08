@@ -5,17 +5,18 @@
  * Detailed cost breakdowns and insights
  */
 
-import { useState } from "react";
-import { 
-  Download, 
-  Filter, 
-  TrendingUp, 
+import { useEffect, useMemo, useState } from "react";
+import {
+  Download,
+  Filter,
+  TrendingUp,
   DollarSign,
   Zap,
-  Users,
+  Clock,
   Calendar,
 } from "lucide-react";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
+import { toCsv } from "@/lib/analytics-csv";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { KPI, KPIGrid } from "@/components/ui/KPI";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
@@ -25,82 +26,184 @@ import { Dropdown, DropdownItem, DropdownDivider, DropdownLabel } from "@/compon
 import { DataTable, Column } from "@/components/ui/DataTable";
 import { useDashboardFilters } from "@/components/DashboardFiltersContext";
 import { useToast } from "@/components/ui/Toast";
+import { fetchJson } from "@/lib/api";
 
 // Existing chart components
 import CostByModelChart from "@/components/CostByModelChart";
 import CostByTeamChart from "@/components/CostByTeamChart";
 import UtilizationHeatmap from "@/components/UtilizationHeatmap";
 
-interface CostBreakdown {
+/** One (provider, GPU type) row from GET /api/v1/costs/resources. */
+interface ResourceRow {
   id: string;
-  resource: string;
   provider: string;
-  cost: number;
-  usage: number;
-  trend: number;
-  team: string;
+  gpu_type: string;
+  cost_usd: number;
+  previous_cost_usd: number;
+  change_percent: number | null;
+  allocated_gpu_hours: number | null;
+  busy_gpu_hours: number | null;
+  utilization_percent: number | null;
+  idle_waste_usd: number;
+  days_with_spend: number;
+  days_with_agent_data: number;
 }
+
+interface ResourceBreakdown {
+  start_date: string;
+  end_date: string;
+  summary: {
+    total_cost_usd: number;
+    previous_total_cost_usd: number;
+    change_percent: number | null;
+    cost_per_allocated_gpu_hour_usd: number | null;
+    allocated_gpu_hours: number | null;
+    resource_count: number;
+  };
+  resources: ResourceRow[];
+}
+
+type SortKey = "spend" | "usage" | "trend";
+
+const usd = (value: number, digits = 0) =>
+  value.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+
+const NOT_MEASURED = "Not measured";
 
 function AnalyticsContent() {
   const { startDate, endDate } = useDashboardFilters();
-  const { showSuccess } = useToast();
-  const [sortBy, setSortBy] = useState("spend");
+  const { showSuccess, showError } = useToast();
+  const [sortBy, setSortBy] = useState<SortKey>("spend");
   const [filterProvider, setFilterProvider] = useState("all");
+  // The response is stored with the range it answers, so a new range reads as loading (and
+  // the previous range's numbers are not shown) until its own response arrives.
+  const rangeKey = `${startDate}|${endDate}`;
+  const [result, setResult] = useState<{
+    key: string;
+    data: ResourceBreakdown | null;
+    error: string | null;
+  } | null>(null);
+  const current = result?.key === rangeKey ? result : null;
+  const breakdown = current?.data ?? null;
+  const loadError = current?.error ?? null;
+  const loading = current === null;
 
-  // Mock data for demonstration
-  const mockData: CostBreakdown[] = [
-    { id: "1", resource: "A100-80GB", provider: "AWS", cost: 12450, usage: 720, trend: 12.5, team: "ML Research" },
-    { id: "2", resource: "V100-32GB", provider: "GCP", cost: 8900, usage: 480, trend: -5.2, team: "Training" },
-    { id: "3", resource: "H100-80GB", provider: "AWS", cost: 15600, usage: 360, trend: 24.8, team: "ML Research" },
-    { id: "4", resource: "A100-40GB", provider: "Azure", cost: 9200, usage: 600, trend: 8.1, team: "Inference" },
-    { id: "5", resource: "T4", provider: "GCP", cost: 2100, usage: 1440, trend: -2.3, team: "Dev" },
-  ];
+  useEffect(() => {
+    let cancelled = false;
+    fetchJson<ResourceBreakdown>(
+      `/api/v1/costs/resources?start_date=${startDate}&end_date=${endDate}`
+    )
+      .then((data) => {
+        if (!cancelled) setResult({ key: `${startDate}|${endDate}`, data, error: null });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setResult({
+          key: `${startDate}|${endDate}`,
+          data: null,
+          error: err instanceof Error ? err.message : "Could not load analytics",
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [startDate, endDate]);
 
-  const tableColumns: Column<CostBreakdown>[] = [
+  const providers = useMemo(
+    () => Array.from(new Set((breakdown?.resources ?? []).map((r) => r.provider))).sort(),
+    [breakdown]
+  );
+
+  const rows = useMemo(() => {
+    const all = breakdown?.resources ?? [];
+    // A provider picked for an earlier date range may not appear in this one: show everything.
+    const provider = providers.includes(filterProvider) ? filterProvider : "all";
+    const filtered = provider === "all" ? all : all.filter((r) => r.provider === provider);
+    const value = (r: ResourceRow) =>
+      sortBy === "spend"
+        ? r.cost_usd
+        : sortBy === "usage"
+          ? (r.allocated_gpu_hours ?? -1)
+          : (r.change_percent ?? -Infinity);
+    return [...filtered].sort((a, b) => value(b) - value(a));
+  }, [breakdown, providers, filterProvider, sortBy]);
+
+  const tableColumns: Column<ResourceRow>[] = [
     {
-      key: "resource",
-      label: "Resource",
-      render: (item) => (
-        <div>
-          <div className="font-medium">{item.resource}</div>
-          <div className="text-xs text-muted-foreground">{item.team}</div>
-        </div>
-      ),
+      key: "gpu_type",
+      label: "GPU type",
+      render: (item) => <span className="font-medium">{item.gpu_type.toUpperCase()}</span>,
     },
     {
       key: "provider",
       label: "Provider",
-      render: (item) => <Badge variant="default" size="sm">{item.provider}</Badge>,
-    },
-    {
-      key: "cost",
-      label: "Cost",
       render: (item) => (
-        <span className="font-semibold">${item.cost.toLocaleString()}</span>
-      ),
-    },
-    {
-      key: "usage",
-      label: "Usage (hrs)",
-      render: (item) => item.usage.toLocaleString(),
-    },
-    {
-      key: "trend",
-      label: "Trend",
-      render: (item) => (
-        <Badge
-          variant={item.trend > 0 ? "danger" : "success"}
-          size="sm"
-        >
-          {item.trend > 0 ? "+" : ""}{item.trend}%
+        <Badge variant="default" size="sm">
+          {item.provider.toUpperCase()}
         </Badge>
       ),
+    },
+    {
+      key: "cost_usd",
+      label: "Cost",
+      render: (item) => <span className="font-semibold">{usd(item.cost_usd)}</span>,
+    },
+    {
+      key: "allocated_gpu_hours",
+      label: "Allocated GPU-hours",
+      render: (item) =>
+        item.allocated_gpu_hours === null ? (
+          <span className="text-muted-foreground">{NOT_MEASURED}</span>
+        ) : (
+          item.allocated_gpu_hours.toLocaleString()
+        ),
+    },
+    {
+      key: "utilization_percent",
+      label: "Utilization",
+      render: (item) =>
+        item.utilization_percent === null ? (
+          <span className="text-muted-foreground">{NOT_MEASURED}</span>
+        ) : (
+          `${item.utilization_percent}%`
+        ),
+    },
+    {
+      key: "change_percent",
+      label: "vs previous period",
+      render: (item) =>
+        item.change_percent === null ? (
+          <span className="text-muted-foreground">New</span>
+        ) : (
+          <Badge variant={item.change_percent > 0 ? "danger" : "success"} size="sm">
+            {item.change_percent > 0 ? "+" : ""}
+            {item.change_percent}%
+          </Badge>
+        ),
     },
   ];
 
   const handleExport = () => {
-    showSuccess("Report exported", "Your analytics report has been downloaded");
+    if (rows.length === 0) {
+      showError("Nothing to export", "There is no cost data in the selected period.");
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([toCsv(rows)], { type: "text/csv" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `heliox-resources-${startDate}-to-${endDate}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    showSuccess("Export downloaded", `${rows.length} resources, ${startDate} to ${endDate}`);
   };
+
+  const summary = breakdown?.summary;
+  const hasData = (summary?.resource_count ?? 0) > 0;
 
   return (
     <>
@@ -122,70 +225,78 @@ function AnalyticsContent() {
               }
             >
               <DropdownLabel>Sort By</DropdownLabel>
-              <DropdownItem onClick={() => setSortBy("spend")}>
-                Highest Spend
-              </DropdownItem>
-              <DropdownItem onClick={() => setSortBy("usage")}>
-                Most Usage
-              </DropdownItem>
-              <DropdownItem onClick={() => setSortBy("trend")}>
-                Highest Trend
-              </DropdownItem>
+              <DropdownItem onClick={() => setSortBy("spend")}>Highest Spend</DropdownItem>
+              <DropdownItem onClick={() => setSortBy("usage")}>Most GPU-hours</DropdownItem>
+              <DropdownItem onClick={() => setSortBy("trend")}>Largest Increase</DropdownItem>
               <DropdownDivider />
               <DropdownLabel>Provider</DropdownLabel>
-              <DropdownItem onClick={() => setFilterProvider("all")}>
-                All Providers
-              </DropdownItem>
-              <DropdownItem onClick={() => setFilterProvider("aws")}>
-                AWS
-              </DropdownItem>
-              <DropdownItem onClick={() => setFilterProvider("gcp")}>
-                GCP
-              </DropdownItem>
-              <DropdownItem onClick={() => setFilterProvider("azure")}>
-                Azure
-              </DropdownItem>
+              <DropdownItem onClick={() => setFilterProvider("all")}>All Providers</DropdownItem>
+              {providers.map((provider) => (
+                <DropdownItem key={provider} onClick={() => setFilterProvider(provider)}>
+                  {provider.toUpperCase()}
+                </DropdownItem>
+              ))}
             </Dropdown>
-            <Button 
-              variant="primary" 
-              size="sm" 
+            <Button
+              variant="primary"
+              size="sm"
               icon={<Download className="w-4 h-4" />}
               onClick={handleExport}
+              disabled={!hasData}
             >
-              Export
+              Export CSV
             </Button>
           </>
         }
       />
 
+      {loadError && (
+        <div
+          role="alert"
+          className="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+        >
+          Could not load analytics: {loadError}
+        </div>
+      )}
+
       {/* KPIs */}
       <KPIGrid columns={4} className="mb-8">
         <KPI
           label="Total Spend"
-          value="$48,250"
-          change={9.2}
-          changeLabel="vs last period"
+          value={summary ? usd(summary.total_cost_usd) : "—"}
+          change={summary?.change_percent ?? undefined}
+          changeLabel="vs previous period"
+          loading={loading}
           icon={<DollarSign className="w-5 h-5" />}
         />
         <KPI
-          label="Avg Cost/Hour"
-          value="$18.50"
-          change={-4.1}
-          changeLabel="vs last period"
+          label="Cost per GPU-hour"
+          value={
+            summary?.cost_per_allocated_gpu_hour_usd != null
+              ? usd(summary.cost_per_allocated_gpu_hour_usd, 2)
+              : "—"
+          }
+          changeLabel={
+            summary?.cost_per_allocated_gpu_hour_usd != null
+              ? "measured spend / allocated hours"
+              : "needs agent usage data"
+          }
+          loading={loading}
           icon={<Zap className="w-5 h-5" />}
         />
         <KPI
-          label="Active Resources"
-          value="156"
-          change={12.3}
-          changeLabel="vs last period"
-          icon={<TrendingUp className="w-5 h-5" />}
+          label="Allocated GPU-hours"
+          value={summary?.allocated_gpu_hours != null ? summary.allocated_gpu_hours.toLocaleString() : "—"}
+          changeLabel={summary?.allocated_gpu_hours != null ? "reported by the agent" : "needs agent usage data"}
+          loading={loading}
+          icon={<Clock className="w-5 h-5" />}
         />
         <KPI
-          label="Teams"
-          value="8"
-          changeLabel="total teams"
-          icon={<Users className="w-5 h-5" />}
+          label="GPU Types"
+          value={summary ? String(summary.resource_count) : "—"}
+          changeLabel="provider and GPU type pairs with spend"
+          loading={loading}
+          icon={<TrendingUp className="w-5 h-5" />}
         />
       </KPIGrid>
 
@@ -233,16 +344,21 @@ function AnalyticsContent() {
             </div>
             <Badge variant="info" size="sm">
               <Calendar className="w-3 h-3 mr-1" />
-              Last 30 days
+              {startDate} to {endDate}
             </Badge>
           </div>
         </CardHeader>
         <CardContent>
           <DataTable
-            data={mockData}
+            data={rows}
             columns={tableColumns}
             searchPlaceholder="Search resources..."
-            pageSize={5}
+            pageSize={10}
+            emptyMessage={
+              loading
+                ? "Loading…"
+                : "No cost data in this period. Connect a cloud provider or send cost data to see resources here."
+            }
           />
         </CardContent>
       </Card>
@@ -252,7 +368,7 @@ function AnalyticsContent() {
 
 export default function AnalyticsPage() {
   return (
-    <EnterpriseLayout teamName="Demo Team">
+    <EnterpriseLayout>
       <AnalyticsContent />
     </EnterpriseLayout>
   );

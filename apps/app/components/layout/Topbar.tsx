@@ -5,7 +5,7 @@
  * Stripe / Linear / Vercel inspired
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Search, ChevronDown, Moon, Sun, Menu, LogOut, Clock3 } from "lucide-react";
 import { fetchJson } from "@/lib/api";
 import { Button } from "../ui/Button";
@@ -18,7 +18,29 @@ interface TopbarProps {
   onMenuClick?: () => void;
 }
 
-export function Topbar({ teamName = "Demo Team", onMenuClick }: TopbarProps) {
+export function Topbar({ teamName: teamNameProp, onMenuClick }: TopbarProps) {
+  // The signed-in user's real team; a prop overrides it (e.g. the hosted demo tenant)
+  const [loadedTeamName, setLoadedTeamName] = useState<string | null>(null);
+  useEffect(() => {
+    if (teamNameProp) return;
+    let cancelled = false;
+    fetchJson<{ team_id: string }>("/api/v1/me", { skipAuthRedirect: true })
+      .then((me) =>
+        me.team_id
+          ? fetchJson<{ name: string }>(`/api/v1/teams/${me.team_id}`, { skipAuthRedirect: true })
+          : null
+      )
+      .then((team) => {
+        if (!cancelled && team?.name) setLoadedTeamName(team.name);
+      })
+      .catch(() => {
+        // Keep the neutral label; the page's own requests report auth or network problems
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [teamNameProp]);
+  const teamName = teamNameProp ?? loadedTeamName ?? "Workspace";
   const [darkMode, setDarkMode] = useState(true);
   const [userOpen, setUserOpen] = useState(false);
   const { setStartDate, setEndDate } = useDashboardFilters();

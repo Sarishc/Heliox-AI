@@ -15,6 +15,7 @@ from app.crud import cost_snapshot as crud_cost
 from app.models.cost import CostSnapshot as CostSnapshotModel
 from app.models.team_api_key import TeamAPIKey
 from app.schemas.cost import CostSnapshot, CostSnapshotCreate
+from app.services.gpu_cost_attribution import measure_idle_waste
 
 router = APIRouter()
 
@@ -29,7 +30,8 @@ def get_cost_kpis(
     today = date.today()
     month_start = today.replace(day=1)
     last_month_start = (month_start - timedelta(days=1)).replace(day=1)
-    last_month_end = month_start - timedelta(days=1)
+    # Compare like with like: the same number of days into last month, not the whole month
+    last_month_end = min(month_start - timedelta(days=1), last_month_start + (today - month_start))
 
     mtd = (
         db.query(func.coalesce(func.sum(CostSnapshotModel.cost_usd), 0))
@@ -85,7 +87,7 @@ def get_cost_kpis(
             "value": mtd_float,
             "format": "currency",
             "change": round(change, 1),
-            "changeLabel": "vs last month",
+            "changeLabel": "vs same days last month",
         },
         {
             "label": "Active GPU Types",
@@ -104,44 +106,90 @@ def get_cost_kpis(
     ]
 
 
-@router.get("/top-models", summary="Get top models by cost")
+def _resource_breakdown(db: Session, team_id: UUID, start: date_type, end: date_type) -> dict:
+    """
+    Spend and measured utilisation per (provider, gpu_type), against the previous period of the
+    same length. Built on the shared attribution service, so the figures agree with the
+    idle-waste and recommendation endpoints.
+    """
+    days = (end - start).days + 1
+    current = measure_idle_waste(db, team_id, start, end)
+    previous = measure_idle_waste(db, team_id, start - timedelta(days=days), start - timedelta(days=1))
+    previous_cost = {(g.provider, g.gpu_type): g.cost_usd for g in previous.groups}
+
+    rows = []
+    for group in current.groups:
+        before = previous_cost.get((group.provider, group.gpu_type), 0.0)
+        measured = group.allocated_hours > 0
+        rows.append(
+            {
+                "id": f"{group.provider}-{group.gpu_type}",
+                "provider": group.provider,
+                "gpu_type": group.gpu_type,
+                "cost_usd": round(group.cost_usd, 2),
+                "previous_cost_usd": round(before, 2),
+                # No earlier spend means there is nothing to compare with
+                "change_percent": round((group.cost_usd - before) / before * 100, 1) if before > 0 else None,
+                # Hours and utilisation come from the agent; without it they are unknown
+                "allocated_gpu_hours": round(group.allocated_hours, 2) if measured else None,
+                "busy_gpu_hours": round(group.busy_hours, 2) if measured else None,
+                "utilization_percent": round(group.utilization * 100, 1) if measured else None,
+                "idle_waste_usd": round(group.idle_waste_usd, 2),
+                "days_with_spend": group.days,
+                "days_with_agent_data": group.measured_days,
+            }
+        )
+
+    total, previous_total, allocated = current.total_cost_usd, previous.total_cost_usd, current.allocated_hours
+    return {
+        "start_date": start,
+        "end_date": end,
+        "summary": {
+            "total_cost_usd": round(total, 2),
+            "previous_total_cost_usd": round(previous_total, 2),
+            "change_percent": round((total - previous_total) / previous_total * 100, 1) if previous_total > 0 else None,
+            "cost_per_allocated_gpu_hour_usd": (
+                round(current.measured_cost_usd / allocated, 2) if allocated > 0 else None
+            ),
+            "allocated_gpu_hours": round(allocated, 2) if allocated > 0 else None,
+            "resource_count": len(rows),
+        },
+        "resources": rows,
+    }
+
+
+@router.get("/resources", summary="Spend and utilisation by provider and GPU type")
+def get_resource_breakdown(
+    db: Session = Depends(get_db),
+    start_date: date_type = Query(..., description="Start date (inclusive)"),
+    end_date: date_type = Query(..., description="End date (inclusive)"),
+    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
+) -> Any:
+    """Per (provider, GPU type): spend, change against the previous period, hours, utilisation, idle waste."""
+    if end_date < start_date:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="end_date must be >= start_date")
+    return _resource_breakdown(db, get_effective_team_id(api_key), start_date, end_date)
+
+
+@router.get("/top-models", summary="Get top GPU types by cost")
 def get_top_models(
     db: Session = Depends(get_db),
     api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
 ) -> Any:
-    """Top GPU types by cost (last 30 days)."""
+    """Top GPU types by cost (last 30 days), with agent-measured hours and utilisation."""
     team_id = get_effective_team_id(api_key)
-    since = date.today() - timedelta(days=30)
-
-    rows = (
-        db.query(
-            CostSnapshotModel.provider,
-            CostSnapshotModel.gpu_type,
-            func.sum(CostSnapshotModel.cost_usd).label("total_cost"),
-            func.count(CostSnapshotModel.id).label("snapshot_count"),
-        )
-        .filter(CostSnapshotModel.team_id == team_id, CostSnapshotModel.date >= since)
-        .group_by(CostSnapshotModel.provider, CostSnapshotModel.gpu_type)
-        .order_by(func.sum(CostSnapshotModel.cost_usd).desc())
-        .limit(10)
-        .all()
-    )
-
-    if not rows:
-        return []
-
-    max_cost = float(rows[0].total_cost) if rows else 1
+    today = date.today()
     return [
         {
-            "id": f"{row.provider}-{row.gpu_type}",
-            "model": row.gpu_type,
-            "provider": row.provider,
-            "instances": row.snapshot_count,
-            "hours": row.snapshot_count * 24,
-            "cost": float(row.total_cost),
-            "utilizationPercent": round(float(row.total_cost) / max_cost * 100, 1),
+            "id": row["id"],
+            "model": row["gpu_type"],
+            "provider": row["provider"],
+            "daysWithSpend": row["days_with_spend"],
+            "hours": row["allocated_gpu_hours"],
+            "cost": row["cost_usd"],
+            "utilizationPercent": row["utilization_percent"],
         }
-        for row in rows
+        for row in _resource_breakdown(db, team_id, today - timedelta(days=30), today)["resources"][:10]
     ]
 
 

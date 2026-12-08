@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
 from app.core.db import get_db
+from app.core.security import get_team_api_key_optional
 from app.core.tenant import get_effective_team_id
 from app.core.usage_tracking import record_api_usage
 from app.models.experiment import Experiment
@@ -25,7 +26,7 @@ router = APIRouter()
 def create_experiment(
     payload: ExperimentCreate,
     db: Session = Depends(get_db),
-    team_api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
+    team_api_key: TeamAPIKey | None = Depends(get_team_api_key_optional),  # write: no session access
 ) -> Any:
     if payload.end_date < payload.start_date:
         raise HTTPException(status_code=400, detail="end_date must be >= start_date")

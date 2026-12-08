@@ -109,7 +109,10 @@ def get_usage_summary(
 
 @router.get("/{snapshot_id}", response_model=UsageSnapshot, summary="Get a usage snapshot by ID")
 def read_usage_snapshot(
-    *, db: Session = Depends(get_db), snapshot_id: UUID, api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session)
+    *,
+    db: Session = Depends(get_db),
+    snapshot_id: UUID,
+    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
 ) -> Any:
     """
     Get usage snapshot by ID. Scoped by team at DB level.

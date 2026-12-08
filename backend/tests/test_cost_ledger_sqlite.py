@@ -47,6 +47,8 @@ def test_all_ledger_tables_are_created(db_engine):
 
 
 def test_partial_indexes_keep_their_predicates(db_engine):
+    if db_engine.dialect.name != "sqlite":
+        pytest.skip("reads sqlite_master; the app tests are on PostgreSQL in this run")
     with db_engine.connect() as conn:
         rows = dict(
             conn.execute(text("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql LIKE '%WHERE%'")).all()

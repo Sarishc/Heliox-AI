@@ -1,7 +1,7 @@
 """Public share link endpoint."""
 
 import hashlib
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -18,12 +18,16 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _as_utc(value: datetime) -> datetime:
+    # PostgreSQL returns expires_at (timestamptz) timezone-aware; SQLite returns it naive.
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 @router.get("/share/{token}", response_model=PublicReportResponse, tags=["Public"])
 def get_shared_report(token: str, db: Session = Depends(get_db)) -> PublicReportResponse:
     token_hash = _hash_token(token)
     link = db.query(ReportShareLink).filter(ReportShareLink.token_hash == token_hash).first()
-    now = datetime.utcnow()
-    if not link or link.revoked_at or link.expires_at <= now:
+    if not link or link.revoked_at or _as_utc(link.expires_at) <= datetime.now(timezone.utc):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Share link not found")
     report = db.query(SavedReport).filter(SavedReport.id == link.report_id).first()
     if not report:

@@ -1,12 +1,18 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-07",
+  "updated": "2026-12-08",
   "baseline_commit": "177ea6a897c2265a5d055956bc32df74354da807",
   "schedule": {
-    "status": "BLOCKED",
-    "reason": "Cloud scheduled-task API reachable (list returned HTTP 200, 0 tasks); creation awaits the owner's explicit authorization",
-    "target": "daily 09:00 America/Los_Angeles",
-    "trigger_id": null
+    "status": "ACTIVE",
+    "trigger_id": "trig_01CUAqhx4kPx9b5QBrEW7FYx",
+    "url": "https://claude.ai/code/routines/trig_01CUAqhx4kPx9b5QBrEW7FYx",
+    "cron_utc": "0 17 * * *",
+    "local_time": "09:00 America/Los_Angeles while on PST; 10:00 during PDT (from 2027-03-14) unless the cron is changed to 0 16 * * *",
+    "model": "claude-sonnet-5-5",
+    "environment_id": "env_016sxJAAaGGcMrmVrGZftGoA",
+    "connectors": "none (clear_mcp_connections)",
+    "authorized": "owner, 2026-12-07",
+    "first_run_at": "2026-12-08T17:04:45Z"
   },
   "current_step": null,
   "last_run": {

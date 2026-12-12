@@ -40,7 +40,14 @@ NOT_TENANT_SCOPED = (
 
 
 def _is_tenant_scoped(path: str) -> bool:
-    return not any(path == p or (p.endswith("/") and path.startswith(p)) or path.startswith(p + "/") for p in NOT_TENANT_SCOPED if p != "/") and path != "/"
+    return (
+        not any(
+            path == p or (p.endswith("/") and path.startswith(p)) or path.startswith(p + "/")
+            for p in NOT_TENANT_SCOPED
+            if p != "/"
+        )
+        and path != "/"
+    )
 
 
 def _own_everything(pg_api, client):
@@ -55,33 +62,80 @@ def _own_everything(pg_api, client):
     day = date.today() - timedelta(days=1)
     ok = (200, 201, 202)
 
-    welcome = client.post("/api/v1/onboarding/welcome", json={"team_name": f"{MARKER}-{uuid.uuid4().hex[:6]}", "api_key_name": MARKER})
+    welcome = client.post(
+        "/api/v1/onboarding/welcome", json={"team_name": f"{MARKER}-{uuid.uuid4().hex[:6]}", "api_key_name": MARKER}
+    )
     assert welcome.status_code in ok, welcome.text
     key = {"X-API-Key": welcome.json()["api_key"]}
     anon = pg_api.anonymous()
-    assert anon.post("/api/v1/ingest/cost", headers=key, json={"records": [{"date": str(day), "provider": "aws", "gpu_type": MARKER, "cost_usd": 4321.5}]}).status_code in ok
-    assert anon.post(
-        "/api/v1/ingest/usage",
-        headers=key,
-        json={"metrics": [{"timestamp": f"{day}T12:00:00Z", "provider": "aws", "gpu_type": MARKER, "gpu_hours": 5, "allocated_gpu_hours": 10}]},
-    ).status_code in ok
+    assert (
+        anon.post(
+            "/api/v1/ingest/cost",
+            headers=key,
+            json={"records": [{"date": str(day), "provider": "aws", "gpu_type": MARKER, "cost_usd": 4321.5}]},
+        ).status_code
+        in ok
+    )
+    assert (
+        anon.post(
+            "/api/v1/ingest/usage",
+            headers=key,
+            json={
+                "metrics": [
+                    {
+                        "timestamp": f"{day}T12:00:00Z",
+                        "provider": "aws",
+                        "gpu_type": MARKER,
+                        "gpu_hours": 5,
+                        "allocated_gpu_hours": 10,
+                    }
+                ]
+            },
+        ).status_code
+        in ok
+    )
 
     job = client.post(
         "/api/v1/jobs/",
-        json={"job_id": MARKER, "model_name": MARKER, "team_id": team_id, "provider": "aws", "gpu_type": MARKER,
-              "start_time": f"{day}T01:00:00Z", "end_time": f"{day}T05:00:00Z", "status": "completed"},
+        json={
+            "job_id": MARKER,
+            "model_name": MARKER,
+            "team_id": team_id,
+            "provider": "aws",
+            "gpu_type": MARKER,
+            "start_time": f"{day}T01:00:00Z",
+            "end_time": f"{day}T05:00:00Z",
+            "status": "completed",
+        },
     )
     assert job.status_code in ok, job.text
-    budget = client.post("/api/v1/budgets", json={"environment": "prod", "project": MARKER, "monthly_budget_usd": 777, "alert_thresholds": [1.0], "is_enabled": True})
+    budget = client.post(
+        "/api/v1/budgets",
+        json={
+            "environment": "prod",
+            "project": MARKER,
+            "monthly_budget_usd": 777,
+            "alert_thresholds": [1.0],
+            "is_enabled": True,
+        },
+    )
     assert budget.status_code in ok, budget.text
-    report = client.post("/api/v1/reports", json={"name": MARKER, "config": {"start_date": str(day), "end_date": str(day)}})
+    report = client.post(
+        "/api/v1/reports", json={"name": MARKER, "config": {"start_date": str(day), "end_date": str(day)}}
+    )
     assert report.status_code in ok, report.text
     run = client.post(f"/api/v1/reports/{report.json()['id']}/run", json={"file_type": "csv"})
     assert run.status_code in ok, run.text
     invite = client.post(f"/api/v1/teams/{team_id}/invites", json={"email": f"{MARKER}@acme-ml.dev", "role": "viewer"})
     assert invite.status_code in ok, invite.text
     assert client.put(f"/api/v1/teams/{team_id}/budget", json={"monthly_budget_usd": 12345}).status_code in ok
-    assert client.post("/api/v1/alerts/webhook", json={"team_id": team_id, "slack_webhook_url": "https://hooks.slack.com/services/T0/B0/tenantA"}).status_code in ok
+    assert (
+        client.post(
+            "/api/v1/alerts/webhook",
+            json={"team_id": team_id, "slack_webhook_url": "https://hooks.slack.com/services/T0/B0/tenantA"},
+        ).status_code
+        in ok
+    )
     keys = client.get(f"/api/v1/teams/{team_id}/api-keys").json()
 
     with pg_api.session() as db:
@@ -116,15 +170,38 @@ def _state(pg_api, team_id):
     """A fingerprint of everything team A owns."""
     from sqlalchemy import text
 
-    tables = ("jobs", "cost_snapshots", "usage_snapshots", "team_api_keys", "team_invites", "budget_policies",
-              "saved_reports", "report_runs", "integration_connections", "team_members", "alert_settings")
+    tables = (
+        "jobs",
+        "cost_snapshots",
+        "usage_snapshots",
+        "team_api_keys",
+        "team_invites",
+        "budget_policies",
+        "saved_reports",
+        "report_runs",
+        "integration_connections",
+        "team_members",
+        "alert_settings",
+    )
     with pg_api.session() as db:
-        counts = {t: db.execute(text(f"SELECT count(*) FROM {t} WHERE team_id = :t"), {"t": team_id}).scalar() for t in tables}
+        counts = {
+            t: db.execute(text(f"SELECT count(*) FROM {t} WHERE team_id = :t"), {"t": team_id}).scalar() for t in tables
+        }
         team = db.execute(text("SELECT name, monthly_budget_usd FROM teams WHERE id = :t"), {"t": team_id}).one()
-        active_keys = db.execute(text("SELECT count(*) FROM team_api_keys WHERE team_id = :t AND is_active"), {"t": team_id}).scalar()
-        budget = db.execute(text("SELECT monthly_budget_usd, is_enabled FROM budget_policies WHERE team_id = :t"), {"t": team_id}).all()
+        active_keys = db.execute(
+            text("SELECT count(*) FROM team_api_keys WHERE team_id = :t AND is_active"), {"t": team_id}
+        ).scalar()
+        budget = db.execute(
+            text("SELECT monthly_budget_usd, is_enabled FROM budget_policies WHERE team_id = :t"), {"t": team_id}
+        ).all()
         job = db.execute(text("SELECT model_name, status FROM jobs WHERE team_id = :t"), {"t": team_id}).all()
-    return {"counts": counts, "team": tuple(team), "active_keys": active_keys, "budget": [tuple(b) for b in budget], "job": [tuple(j) for j in job]}
+    return {
+        "counts": counts,
+        "team": tuple(team),
+        "active_keys": active_keys,
+        "budget": [tuple(b) for b in budget],
+        "job": [tuple(j) for j in job],
+    }
 
 
 def _value_for(name: str, schema: dict, ids: dict):
@@ -220,10 +297,14 @@ def test_no_operation_serves_or_changes_another_teams_data(pg_api, monkeypatch):
                 # 503 is the deliberate "billing is not configured" answer, not a crash
                 leaks.append((method.upper(), path, response.status_code, "server error", text[:150]))
             elif names_a_resource and response.status_code < 400:
-                leaks.append((method.upper(), path, response.status_code, "succeeded against team A's resource", text[:150]))
+                leaks.append(
+                    (method.upper(), path, response.status_code, "succeeded against team A's resource", text[:150])
+                )
             elif response.status_code < 400 and (MARKER in text or ids["team_id"] in text):
                 # (error responses may echo the request, which itself names team A)
-                leaks.append((method.upper(), path, response.status_code, "response contains team A's data", text[:150]))
+                leaks.append(
+                    (method.upper(), path, response.status_code, "response contains team A's data", text[:150])
+                )
 
     assert swept > 100, f"only {swept} operations were swept; the route table may have moved"
     assert leaks == [], "\n".join(map(str, leaks))

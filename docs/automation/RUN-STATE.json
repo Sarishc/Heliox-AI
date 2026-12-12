@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-11",
+  "baseline_commit": "177ea6a897c2265a5d055956bc32df74354da807",
+  "schedule": {
+    "status": "ACTIVE",
+    "trigger_id": "trig_01CUAqhx4kPx9b5QBrEW7FYx",
+    "url": "https://claude.ai/code/routines/trig_01CUAqhx4kPx9b5QBrEW7FYx",
+    "cron_utc": "0 16,17 * * *",
+    "local_time": "09:00 America/Los_Angeles all year: fires at 16:00 and 17:00 UTC and the prompt's time check skips the fire that is not 09 Pacific (scheduler is UTC-only; timezone fields are ignored)",
+    "model": "claude-sonnet-5-5",
+    "environment_id": "env_016sxJAAaGGcMrmVrGZftGoA",
+    "connectors": "none (clear_mcp_connections)",
+    "authorized": "owner, 2026-12-07",
+    "first_run_at": "2026-12-08T17:00Z (16:05Z fire skips)",
+    "dst_check": "simulated 2026-12-08..2027-11-08: one working fire per day (17Z in PST, 16Z in PDT)",
+    "double_run_guard": "run_claim: the first fire that sees 09 Pacific claims the Pacific date by pushing run_claim before any install; a later fire for the same date stops"
+  },
+  "current_step": null,
+  "last_run": {
+    "date": "2026-12-11",
+    "kind": "manual",
+    "steps_attempted": [
+      "HLX-025",
+      "HLX-024",
+      "HLX-022"
+    ],
+    "notes": "Manual run on the owner's instruction relayed by session: three P1 security steps implemented, tested, independently reviewed; draft PRs #44, #45, #42 (CI-only #46, #47, #43). Nothing merged or deployed."
+  },
+  "owner_answers": {
+    "HLX-003": null,
+    "HLX-004": {
+      "date": "2026-12-07",
+      "answer": "Reuse tested fixes from security/google-sso-hardening and fix/full-product-pass where appropriate; never overwrite or discard those branches",
+      "note": "Pushing the original branches to origin was refused by the session's permission classifier, so their commits are not on GitHub; ported copies are on feature/HLX-* branches (PRs #26-#30)"
+    },
+    "HLX-019": null,
+    "HLX-023": null,
+    "HLX-032": null,
+    "HLX-037": null,
+    "HLX-056": null,
+    "HLX-059": null,
+    "HLX-061": null,
+    "HLX-065": null
+  },
+  "open_automation_prs": [
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    35,
+    36,
+    38,
+    39,
+    40,
+    42,
+    44,
+    45
+  ],
+  "pr_stack": {
+    "26": "main",
+    "27": "feature/HLX-011-postgres-api-utc-and-500s",
+    "28": "feature/HLX-011-postgres-api-utc-and-500s",
+    "29": "main",
+    "30": "feature/HLX-010-onboarding-existing-team",
+    "31": "main",
+    "35": "main",
+    "36": "feature/HLX-001-frontend-url-production-guard",
+    "38": "main",
+    "39": "main",
+    "40": "feature/HLX-002-api-base-url-guard",
+    "42": "feature/HLX-021-inactive-user-team-paths",
+    "44": "feature/HLX-010-onboarding-existing-team",
+    "45": "feature/HLX-025-wrong-tenant-sweep"
+  },
+  "open_owner_decisions": [
+    "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",
+    "PR #29: production REDIS_URL with a private CA needs REDIS_SSL_CA_CERTS; confirm no Google identity provisioning path is intended; whether to split SSO / Redis TLS / Sentry",
+    "PR #30: what demo mode should show on Analytics and the top bar"
+  ],
+  "ci_blockers": [
+    {
+      "check": "Build Docker Image (required) and Integration Tests (skipped after it)",
+      "cause": "Trivy: 7 HIGH CVEs in python:3.11-slim base (OpenSSL CVE-2026-107494/124709, zstd CVE-2026-124851)",
+      "fix": "PR #23 (owner's, green); after it merges, merge origin/main into each automation branch (no force-push)"
+    }
+  ],
+  "environment_check": {
+    "date": "2026-12-08",
+    "trigger_id": "trig_01KraG3TZTqiubZT2ut5PLy4",
+    "result": "clone, fetch, state-branch docs, PyPI/npm, git push (dry-run) OK; no PostgreSQL server (apt + root available); Python 3.13 not 3.11; gh pr/issue blocked (GraphQL), REST gh api works"
+  },
+  "run_claim": {
+    "date": "2026-12-11",
+    "started_utc": "2026-12-11T17:09:00Z"
+  },
+  "ci_only_prs": {
+    "32": 27,
+    "33": 28,
+    "34": 30,
+    "37": 36,
+    "41": 40,
+    "43": 42,
+    "46": 44,
+    "47": 45
+  }
+}

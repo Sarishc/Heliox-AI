@@ -14,13 +14,13 @@ from app.services.reports import ReportService
 router = APIRouter()
 
 
+def _as_utc(value: datetime) -> datetime:
+    """PostgreSQL returns timestamptz values aware; SQLite returns them naive (stored as UTC)."""
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-
-def _as_utc(value: datetime) -> datetime:
-    # PostgreSQL returns expires_at (timestamptz) timezone-aware; SQLite returns it naive.
-    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
 @router.get("/share/{token}", response_model=PublicReportResponse, tags=["Public"])

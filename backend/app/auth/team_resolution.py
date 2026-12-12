@@ -22,6 +22,31 @@ class TeamContext:
     team_id: UUID
 
 
+def select_session_team(db: Session, user, requested: str | None) -> UUID | None:
+    """The team a signed-in user's request acts on.
+
+    X-Team-Id picks one of the user's own teams (403 if the user is not a member of it). Without
+    it, the team the user joined first, so a user in several teams always gets the same one.
+    Returns None when the user belongs to no team.
+    """
+    if requested:
+        try:
+            team_id = UUID(requested)
+        except ValueError:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid X-Team-Id format")
+        member = db.query(TeamMember).filter(TeamMember.user_id == user.id, TeamMember.team_id == team_id).first()
+        if member is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this team")
+        return team_id
+    first = (
+        db.query(TeamMember)
+        .filter(TeamMember.user_id == user.id)
+        .order_by(TeamMember.created_at, TeamMember.id)
+        .first()
+    )
+    return first.team_id if first else None
+
+
 async def verify_team_api_key_or_session(
     request: Request,
     db: Session = Depends(get_db),
@@ -60,12 +85,15 @@ async def verify_team_api_key_or_session(
                 from app.crud import user as crud_user
 
                 user = crud_user.get_by_email(db, email=email)
-                if user:
-                    membership = db.query(TeamMember).filter(TeamMember.user_id == user.id).first()
-                    if membership:
-                        ctx = TeamContext(team_id=membership.team_id)
+                # A token issued before deactivation stays valid until it expires.
+                if user and user.is_active:
+                    team_id = select_session_team(db, user, request.headers.get("X-Team-Id"))
+                    if team_id:
+                        ctx = TeamContext(team_id=team_id)
                         request.state.tenant_id = ctx.team_id
                         return ctx
+        except HTTPException:
+            raise  # a team the user is not a member of, or a malformed X-Team-Id
         except Exception:
             pass
 
@@ -112,10 +140,12 @@ async def get_team_api_key_or_session_optional(
                 from app.crud import user as crud_user
 
                 user = crud_user.get_by_email(db, email=email)
-                if user:
-                    membership = db.query(TeamMember).filter(TeamMember.user_id == user.id).first()
-                    if membership:
-                        return TeamContext(team_id=membership.team_id)
+                if user and user.is_active:
+                    team_id = select_session_team(db, user, request.headers.get("X-Team-Id"))
+                    if team_id:
+                        return TeamContext(team_id=team_id)
+        except HTTPException:
+            raise  # a team the user is not a member of, or a malformed X-Team-Id
         except Exception:
             pass
 

@@ -86,3 +86,6 @@ Thumbs.db
 Desktop.ini
 
 .claude/
+
+# Report files generated at runtime (and by the test suite); they hold team data
+backend/app/data/reports/

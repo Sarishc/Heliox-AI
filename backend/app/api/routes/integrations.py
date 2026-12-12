@@ -227,14 +227,20 @@ def create_integration_connection(
         db.query(IntegrationConnection)
         .filter(
             IntegrationConnection.team_id == auth_ctx.team_id,
-            IntegrationConnection.status != "deleted",
+            IntegrationConnection.deleted_at.is_(None),
         )
         .count()
     )
     check_team_limit(db, auth_ctx.team_id, "max_clusters", current_integration_count)
 
     # Check if provider is supported
-    provider = IntegrationProvider(connection_create.provider)
+    try:
+        provider = IntegrationProvider(connection_create.provider)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unknown integration provider: {connection_create.provider}",
+        )
     integration_class = integration_registry.get(provider)
 
     if not integration_class:

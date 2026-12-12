@@ -14,6 +14,8 @@ from datetime import date, datetime, timedelta, timezone
 from app.main import app
 
 MARKER = "tenant-a-marker"
+# Team A's cost amount: an aggregate that ignores the tenant filter shows it without the marker
+A_COST = "4321.5"
 
 # Operations with no tenant to cross: public by design, authenticated by something other than a
 # user session, or acting only on the caller's own identity.
@@ -72,7 +74,7 @@ def _own_everything(pg_api, client):
         anon.post(
             "/api/v1/ingest/cost",
             headers=key,
-            json={"records": [{"date": str(day), "provider": "aws", "gpu_type": MARKER, "cost_usd": 4321.5}]},
+            json={"records": [{"date": str(day), "provider": "aws", "gpu_type": MARKER, "cost_usd": float(A_COST)}]},
         ).status_code
         in ok
     )
@@ -286,27 +288,29 @@ def test_no_operation_serves_or_changes_another_teams_data(pg_api, monkeypatch):
         if not _is_tenant_scoped(path):
             continue
         for method, operation in operations.items():
-            url, params, body = _request_for(spec, path, method, operation, ids)
-            response = intruder.request(method.upper(), url, params=params, json=body)
-            swept += 1
-            text = response.text
-            # experiment_id and event_id are random: they fill the path but belong to nobody
-            a_values = [value for name, value in ids.items() if name not in ("experiment_id", "event_id")]
-            names_a_resource = any(value in url for value in a_values) or params.get("team_id") == ids["team_id"]
-            if response.status_code >= 500 and response.status_code != 503:
-                # 503 is the deliberate "billing is not configured" answer, not a crash
-                leaks.append((method.upper(), path, response.status_code, "server error", text[:150]))
-            elif names_a_resource and response.status_code < 400:
-                leaks.append(
-                    (method.upper(), path, response.status_code, "succeeded against team A's resource", text[:150])
-                )
-            elif response.status_code < 400 and (MARKER in text or ids["team_id"] in text):
-                # (error responses may echo the request, which itself names team A)
-                leaks.append(
-                    (method.upper(), path, response.status_code, "response contains team A's data", text[:150])
-                )
+            # Twice: once as plain team B, once also asking for team A by X-Team-Id.
+            for headers in ({}, {"X-Team-Id": ids["team_id"]}):
+                url, params, body = _request_for(spec, path, method, operation, ids)
+                response = intruder.request(method.upper(), url, params=params, json=body, headers=headers)
+                swept += 1
+                text = response.text
+                # experiment_id and event_id are random: they fill the path but belong to nobody
+                a_values = [value for name, value in ids.items() if name not in ("experiment_id", "event_id")]
+                names_a_resource = any(value in url for value in a_values) or params.get("team_id") == ids["team_id"]
+                if response.status_code >= 500 and response.status_code != 503:
+                    # 503 is the deliberate "billing is not configured" answer, not a crash
+                    leaks.append((method.upper(), path, response.status_code, "server error", text[:150]))
+                elif names_a_resource and response.status_code < 400:
+                    leaks.append(
+                        (method.upper(), path, response.status_code, "succeeded against team A's resource", text[:150])
+                    )
+                elif response.status_code < 400 and (MARKER in text or ids["team_id"] in text or A_COST in text):
+                    # (error responses may echo the request, which itself names team A)
+                    leaks.append(
+                        (method.upper(), path, response.status_code, "response contains team A's data", text[:150])
+                    )
 
-    assert swept > 100, f"only {swept} operations were swept; the route table may have moved"
+    assert swept > 200, f"only {swept} operations were swept; the route table may have moved"
     assert leaks == [], "\n".join(map(str, leaks))
     assert _state(pg_api, ids["team_id"]) == before, "team A's data changed during the sweep"
 
@@ -324,3 +328,11 @@ def test_platform_admin_operations_reject_an_ordinary_user(pg_api):
             if response.status_code not in (401, 403):
                 allowed.append((method.upper(), path, response.status_code))
     assert allowed == []
+
+
+def test_a_duplicate_cost_snapshot_is_a_conflict_not_a_crash(pg_api):
+    client = pg_api.signed_in("dup-cost")
+    snapshot = {"date": "2026-12-01", "provider": "aws", "gpu_type": "a100", "cost_usd": 1.0}
+    assert client.post("/api/v1/costs/", json=snapshot).status_code == 201
+    again = client.post("/api/v1/costs/", json=snapshot)
+    assert again.status_code == 409, again.text

@@ -191,7 +191,12 @@ def _request_for(spec: dict, path: str, method: str, operation: dict, ids: dict)
     return url, params, body
 
 
-def test_no_operation_serves_or_changes_another_teams_data(pg_api):
+def test_no_operation_serves_or_changes_another_teams_data(pg_api, monkeypatch):
+    # Stay offline: with CI's dummy Stripe key the billing routes would call Stripe for real.
+    # Without a key they answer the deliberate 503 that the 5xx check below allows.
+    from app.api.routes import billing
+
+    monkeypatch.setattr(billing.settings, "STRIPE_SECRET_KEY", "")
     owner = pg_api.signed_in("tenant-a")
     ids = _own_everything(pg_api, owner)
     before = _state(pg_api, ids["team_id"])

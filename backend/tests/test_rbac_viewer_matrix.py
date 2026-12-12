@@ -23,6 +23,16 @@ VIEWER_MAY_CALL: dict[tuple[str, str], str] = {
 }
 
 
+# Bodies the generated one does not satisfy: the handler checks the role inline, after body validation.
+VALID_BODIES = {
+    ("POST", "/api/v1/alerts/email"): lambda ids: {
+        "team_id": ids["team_id"],
+        "enable_email": True,
+        "email_recipients": "viewer-matrix@example.com",
+    },
+}
+
+
 def _fingerprint(pg_api, team_id):
     """Team A's data, minus the report runs a viewer may add by running a report."""
     state = _state(pg_api, team_id)
@@ -64,9 +74,14 @@ def test_a_viewer_cannot_change_anything_in_the_team(pg_api, monkeypatch):
             if method not in MUTATING:
                 continue
             url, params, body = _request_for(spec, path, method, operation, ids)
+            if (method.upper(), path) in VALID_BODIES:
+                body = VALID_BODIES[(method.upper(), path)](ids)
             response = viewer.request(method.upper(), url, params=params, json=body)
             checked += 1
-            if response.status_code < 400 and (method.upper(), path) not in VIEWER_MAY_CALL:
+            if (method.upper(), path) in VIEWER_MAY_CALL:
+                pass
+            elif response.status_code not in (401, 403, 404):
+                # A 422 would mean the body was refused before any role check ran: that proves nothing.
                 allowed.append((method.upper(), path, response.status_code, response.text[:120]))
             elif response.status_code >= 500 and response.status_code != 503:
                 allowed.append((method.upper(), path, response.status_code, "server error"))
@@ -98,9 +113,15 @@ def test_the_owner_and_an_api_key_keep_the_writes_a_viewer_lost(pg_api):
 
     raw_key = TeamAPIKey.generate_key()
     with pg_api.session() as db:
-        db.add(TeamAPIKey(team_id=ids["team_id"], key_name="writer", key_hash=TeamAPIKey.hash_key(raw_key), is_active=True))
+        db.add(
+            TeamAPIKey(team_id=ids["team_id"], key_name="writer", key_hash=TeamAPIKey.hash_key(raw_key), is_active=True)
+        )
         db.commit()
     by_key = pg_api.anonymous()
     by_key.headers["X-API-Key"] = raw_key
-    assert by_key.post("/api/v1/costs/", json=snapshot).status_code == 201
+    by_key_created = by_key.post("/api/v1/costs/", json={**snapshot, "gpu_type": "h100"})
+    assert by_key_created.status_code == 201, by_key_created.text
+    assert by_key.delete(f"/api/v1/costs/{by_key_created.json()['id']}").status_code == 204
+    by_key_share = by_key.post(f"/api/v1/reports/{ids['report_id']}/share", json={"expires_in_days": 1})
+    assert by_key_share.status_code == 201, by_key_share.text
     assert by_key.post("/api/v1/analytics/business-metrics", json={"metrics": []}).status_code == 200

@@ -130,6 +130,15 @@ jobs:
             --cov-report=term-missing:skip-covered \
             -q
 
+      # Same suite with the app tests on a throwaway PostgreSQL database (production's engine),
+      # so SQLite-only behaviour cannot hide a bug. conftest creates and drops the database.
+      - name: Run tests on PostgreSQL
+        env:
+          HELIOX_TEST_POSTGRES_SERVER_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/postgres
+        run: |
+          cd backend
+          python -m pytest tests/ -q -p no:cacheprovider
+
       - name: Upload coverage
         uses: codecov/codecov-action@v4
         with:

@@ -1,6 +1,7 @@
 """Pytest fixtures for database sessions."""
 
 import os
+import uuid
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -33,15 +34,46 @@ SQLiteTypeCompiler.visit_ARRAY = _sqlite_visit_array  # type: ignore[attr-define
 SQLiteTypeCompiler.visit_JSONB = _sqlite_visit_JSONB  # type: ignore[attr-defined]
 
 
+# Set to a PostgreSQL server URL (any database on it) to run the app tests on a
+# throwaway PostgreSQL database instead of in-memory SQLite. CI runs both.
+TEST_POSTGRES_SERVER_URL = os.environ.get("HELIOX_TEST_POSTGRES_SERVER_URL")
+
+
+def _postgres_engine(server_url):
+    """Create a fresh database on the server, yield an engine for it, then drop it."""
+    from sqlalchemy import text
+    from sqlalchemy.engine import make_url
+
+    name = f"heliox_apitest_{uuid.uuid4().hex[:12]}"
+    admin = create_engine(server_url, isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as conn:
+            conn.execute(text(f'CREATE DATABASE "{name}"'))
+        engine = create_engine(make_url(server_url).set(database=name))
+        try:
+            Base.metadata.create_all(bind=engine)
+            yield engine
+        finally:
+            engine.dispose()
+            # WITH (FORCE) needs PostgreSQL 13+
+            with admin.connect() as conn:
+                conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+    finally:
+        admin.dispose()
+
+
 @pytest.fixture(scope="session")
 def db_engine():
+    if TEST_POSTGRES_SERVER_URL:
+        yield from _postgres_engine(TEST_POSTGRES_SERVER_URL)
+        return
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
     Base.metadata.create_all(bind=engine)
-    return engine
+    yield engine
 
 
 @pytest.fixture

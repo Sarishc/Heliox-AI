@@ -9,6 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.auth.rbac import require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
 from app.core.db import get_db
 from app.core.tenant import get_effective_team_id
@@ -196,7 +197,7 @@ def create_cost_snapshot(
     *,
     db: Session = Depends(get_db),
     snapshot_in: CostSnapshotCreate,
-    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
+    api_key: TeamAPIKey | TeamContext = Depends(require_team_admin_or_api_key),
 ) -> Any:
     """
     Create new cost snapshot.
@@ -255,7 +256,7 @@ def delete_cost_snapshot(
     *,
     db: Session = Depends(get_db),
     snapshot_id: UUID,
-    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
+    api_key: TeamAPIKey | TeamContext = Depends(require_team_admin_or_api_key),
 ) -> None:
     """
     Delete a cost snapshot. Scoped by team at DB level.

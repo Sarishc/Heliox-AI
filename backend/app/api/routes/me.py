@@ -2,10 +2,11 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_user_optional
+from app.auth.team_resolution import select_session_team
 from app.core.db import get_db
 from app.core.security import get_team_api_key_if_present
 from app.core.tenant import get_effective_team_id
@@ -24,6 +25,7 @@ def get_me(
     db: Session = Depends(get_db),
     api_key: TeamAPIKey | None = Depends(get_team_api_key_if_present),
     current_user: User | None = Depends(get_current_user_optional),
+    x_team_id: str | None = Header(None, alias="X-Team-Id"),
 ) -> Any:
     if api_key:
         team_id = get_effective_team_id(api_key)
@@ -34,7 +36,12 @@ def get_me(
         )
 
     if current_user:
-        membership = db.query(TeamMember).filter(TeamMember.user_id == current_user.id).first()
+        team_id = select_session_team(db, current_user, x_team_id)
+        membership = (
+            db.query(TeamMember).filter(TeamMember.user_id == current_user.id, TeamMember.team_id == team_id).first()
+            if team_id
+            else None
+        )
         if membership:
             return MeResponse(
                 team_id=str(membership.team_id),

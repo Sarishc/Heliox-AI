@@ -97,3 +97,11 @@ def test_the_role_follows_the_selected_team(client, two_teams):
     # handed a dict. PR #26 fixes that; this test only asserts the role gate.)
     as_owner = client.put(f"/api/v1/teams/{ids['A']}/budget", json=budget, headers={**auth, "X-Team-Id": ids["A"]})
     assert as_owner.status_code not in (401, 403), as_owner.text
+
+
+def test_onboarding_status_reports_the_selected_team(client, two_teams):
+    ids, auth = two_teams
+    assert client.get("/api/v1/onboarding/status", headers=auth).json()["role"] == "owner"
+    selected = client.get("/api/v1/onboarding/status", headers={**auth, "X-Team-Id": ids["B"]}).json()
+    assert (selected["role"], selected["can_manage"]) == ("viewer", False)
+    assert client.get("/api/v1/onboarding/status", headers={**auth, "X-Team-Id": ids["C"]}).status_code == 403

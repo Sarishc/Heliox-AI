@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-11",
+  "updated": "2026-12-12",
   "baseline_commit": "177ea6a897c2265a5d055956bc32df74354da807",
   "schedule": {
     "status": "ACTIVE",
@@ -18,14 +18,13 @@
   },
   "current_step": null,
   "last_run": {
-    "date": "2026-12-11",
-    "kind": "manual",
+    "date": "2026-12-12",
+    "kind": "scheduled",
     "steps_attempted": [
-      "HLX-025",
-      "HLX-024",
-      "HLX-022"
+      "HLX-026",
+      "HLX-029"
     ],
-    "notes": "Manual run on the owner's instruction relayed by session: three P1 security steps implemented, tested, independently reviewed; draft PRs #44, #45, #42 (CI-only #46, #47, #43). Nothing merged or deployed."
+    "notes": "Two steps implemented, tested, independently reviewed; draft PRs #48, #49 (both based on main). Nothing merged or deployed. HLX-031 next."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -59,7 +58,9 @@
     40,
     42,
     44,
-    45
+    45,
+    48,
+    49
   ],
   "pr_stack": {
     "26": "main",
@@ -75,7 +76,9 @@
     "40": "feature/HLX-002-api-base-url-guard",
     "42": "feature/HLX-021-inactive-user-team-paths",
     "44": "feature/HLX-010-onboarding-existing-team",
-    "45": "feature/HLX-025-wrong-tenant-sweep"
+    "45": "feature/HLX-025-wrong-tenant-sweep",
+    "48": "main",
+    "49": "main"
   },
   "open_owner_decisions": [
     "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",

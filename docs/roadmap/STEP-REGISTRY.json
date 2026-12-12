@@ -599,14 +599,19 @@
         "F-28"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@2c3df4c",
       "acceptance": "hand-calculated budget equals the API figure (test)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-026-budget-gpu-pricing",
+      "pr": 48,
+      "evidence": [
+        "new tests fail on main (200.0 vs 300.0 hand-calculated), 6 pass in tests/test_budgets.py",
+        "full backend suite on Python 3.11 + PostgreSQL 16 (UTC) + Redis: 949 passed, 6 skipped; black/ruff clean",
+        "CI on PR #48: pending at record time"
+      ],
+      "review": "independent subagent: 1 HIGH + 1 MEDIUM fixed in 56956ce; project-scope/multi-day/API-route tests not added"
     },
     {
       "id": "HLX-027",
@@ -656,14 +661,20 @@
         "F-17"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@ae9a27c",
       "acceptance": "documented Azure response parses to the right totals; test",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-029-azure-parser-by-column-name",
+      "pr": 49,
+      "evidence": [
+        "3 of 5 new tests fail on main; tests/test_azure_integration.py 16 passed; e2e cloud integration tests pass",
+        "full backend suite 949 passed, 6 skipped before the last two tests were added; black/ruff clean",
+        "UNVERIFIED against a live Azure tenant (response shape from documentation); request body 'Date' grouping untouched",
+        "CI on PR #49: pending at record time"
+      ],
+      "review": "independent subagent: no correctness bug; stray dump.rdb removed before push; mixed-currency and no-cost-column tests added"
     },
     {
       "id": "HLX-030",

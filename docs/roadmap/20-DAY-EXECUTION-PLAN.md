@@ -68,7 +68,7 @@ the next unblocked step by priority, then by day.
 | Step | P | Title | Status | Blocked on / owner decision |
 |---|---|---|---|---|
 | HLX-025 | P1 | Add the wrong-tenant sweep over all operations to CI | in_review | #44 |
-| HLX-026 | P1 | Price scoped budgets by GPU type | todo |  |
+| HLX-026 | P1 | Price scoped budgets by GPU type | in_review | #48 |
 | HLX-027 | P2 | Forecast response reports the model that actually ran | todo |  |
 | HLX-028 | P2 | Fix /costs/top-teams always empty | todo |  |
 
@@ -76,7 +76,7 @@ the next unblocked step by priority, then by day.
 
 | Step | P | Title | Status | Blocked on / owner decision |
 |---|---|---|---|---|
-| HLX-029 | P1 | Azure parser reads cost/date/currency columns by name | todo |  |
+| HLX-029 | P1 | Azure parser reads cost/date/currency columns by name | in_review | #49 |
 | HLX-030 | P2 | Show sync state when no worker picks up a queued sync | todo |  |
 | HLX-031 | P1 | Dev mail outbox so verification and reset can be tested locally | todo |  |
 | HLX-032 | P2 | Decide whether unverified users may log in | blocked | Needs owner decision |

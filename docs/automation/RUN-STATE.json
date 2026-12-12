@@ -19,9 +19,13 @@
   "current_step": null,
   "last_run": {
     "date": "2026-12-11",
-    "kind": "scheduled",
-    "steps_attempted": [],
-    "notes": "No change: main still 177ea6a, #23 unmerged, no reviews or owner comments since 2026-12-08; 13 automation PRs (>8) so no new steps. Report written; no tests run."
+    "kind": "manual",
+    "steps_attempted": [
+      "HLX-025",
+      "HLX-024",
+      "HLX-022"
+    ],
+    "notes": "Manual run on the owner's instruction relayed by session: three P1 security steps implemented, tested, independently reviewed; draft PRs #44, #45, #42 (CI-only #46, #47, #43). Nothing merged or deployed."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -52,7 +56,10 @@
     36,
     38,
     39,
-    40
+    40,
+    42,
+    44,
+    45
   ],
   "pr_stack": {
     "26": "main",
@@ -65,7 +72,10 @@
     "36": "feature/HLX-001-frontend-url-production-guard",
     "38": "main",
     "39": "main",
-    "40": "feature/HLX-002-api-base-url-guard"
+    "40": "feature/HLX-002-api-base-url-guard",
+    "42": "feature/HLX-021-inactive-user-team-paths",
+    "44": "feature/HLX-010-onboarding-existing-team",
+    "45": "feature/HLX-025-wrong-tenant-sweep"
   },
   "open_owner_decisions": [
     "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",
@@ -93,6 +103,9 @@
     "33": 28,
     "34": 30,
     "37": 36,
-    "41": 40
+    "41": 40,
+    "43": 42,
+    "46": 44,
+    "47": 45
   }
 }

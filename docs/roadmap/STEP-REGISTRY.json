@@ -498,14 +498,20 @@
       "depends_on": [
         "HLX-021"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "a user in teams A and B sees only the selected team; test",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-022-active-team-selection",
+      "pr": 42,
+      "evidence": [
+        "commits 5700936, 230df51 (on HLX-021 #35)",
+        "select_session_team: X-Team-Id must be one of the user's teams (403 other, 400 malformed); default = earliest-joined membership; used by all session resolvers, /me, /onboarding/status",
+        "tests: 3 of 5 fail on the HLX-021 base, all pass after; costs list returns only the selected team's rows",
+        "5700936: full suite 960 passed, 6 skipped; black + ruff clean; 230df51 targeted 11 passed; CI via #43",
+        "independent security review: APPROVE; applied onboarding status follow-up"
+      ]
     },
     {
       "id": "HLX-023",
@@ -537,15 +543,23 @@
       "matrix_ids": [
         "F-11"
       ],
-      "depends_on": [],
-      "status": "todo",
+      "depends_on": [
+        "HLX-025"
+      ],
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "generated test over the router table passes",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-024-viewer-rbac-matrix",
+      "pr": 45,
+      "evidence": [
+        "commits 4aa2792, 1342393 (on HLX-025)",
+        "before (HLX-025 d006332 + test): viewer could POST /costs/, DELETE /costs/{id}, POST /analytics/business-metrics, POST /reports/{id}/share; after: all four owner/admin or API key",
+        "refusals must be 401/403/404 (422 does not count); owner session and API key keep create/delete/share/metrics",
+        "final head 1342393: full suite 963 passed, 6 skipped; black + ruff clean; CI via #47",
+        "independent security review: APPROVE; applied strict refusal codes + valid /alerts/email body"
+      ]
     },
     {
       "id": "HLX-025",
@@ -557,16 +571,23 @@
         "F-08"
       ],
       "depends_on": [
-        "HLX-016"
+        "HLX-011",
+        "HLX-010"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@d78bdc4",
       "acceptance": "sweep runs in CI and passes",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-025-wrong-tenant-sweep",
+      "pr": 44,
+      "evidence": [
+        "commits 670e4d0 (cherry-pick -x d78bdc4, without generated report files), 0027aff, d006332 (cherry-pick -x e02455e), 2714b1c, d793cb6",
+        "sweep: team B calls every tenant-scoped OpenAPI operation with team A's ids, plain and with X-Team-Id: A; fails on 2xx against A's resource, A's marker/team id/cost in a response, 5xx other than 503, or any change to A's data",
+        "fixes: /admin/demo/status requires admin; duplicate POST /costs/ 500 -> 409; unknown integration provider 500 -> 400; recommendations apply/dismiss body 500 -> validated; billing usage string event types; forecast OSError",
+        "final head d793cb6: full suite 961 passed, 6 skipped (PostgreSQL 15 + Redis); black + ruff clean; CI via #46",
+        "independent security review: APPROVE; applied X-Team-Id pass and value-based leak check; follow-ups: optional body ids, skipped-route snapshot"
+      ]
     },
     {
       "id": "HLX-026",
@@ -1497,6 +1518,23 @@
       "owner_decision": null,
       "source": "new (HLX-016 review)",
       "acceptance": "reports.py share-link creation, security.py last_used_at, oauth_google.py and saml.py login/token timestamps, usage_tasks.py and inference_cost_attribution.py filters use datetime.now(timezone.utc); auth.py:399 works on SQLite; tests on both engines",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-074",
+      "title": "Billing routes: map Stripe errors to 502 instead of an unhandled 500",
+      "priority": "P2",
+      "day": null,
+      "area": "billing",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "found by HLX-025 sweep",
+      "acceptance": "with an invalid Stripe key, GET /billing/subscription and POST /billing/upgrade answer 502 with a clear message; test",
       "branch": null,
       "pr": null,
       "evidence": []

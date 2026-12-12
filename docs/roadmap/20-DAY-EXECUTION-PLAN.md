@@ -59,15 +59,15 @@ the next unblocked step by priority, then by day.
 
 | Step | P | Title | Status | Blocked on / owner decision |
 |---|---|---|---|---|
-| HLX-022 | P1 | Explicit active-team selection for multi-team users | todo |  |
+| HLX-022 | P1 | Explicit active-team selection for multi-team users | in_review | #42 |
 | HLX-023 | P2 | Define the API-key lifecycle when a member is removed or disabled | blocked | Needs owner decision |
-| HLX-024 | P1 | RBAC matrix test: every mutating team endpoint refuses VIEWER | todo |  |
+| HLX-024 | P1 | RBAC matrix test: every mutating team endpoint refuses VIEWER | in_review | #45 |
 
 ## Day 8
 
 | Step | P | Title | Status | Blocked on / owner decision |
 |---|---|---|---|---|
-| HLX-025 | P1 | Add the wrong-tenant sweep over all operations to CI | todo |  |
+| HLX-025 | P1 | Add the wrong-tenant sweep over all operations to CI | in_review | #44 |
 | HLX-026 | P1 | Price scoped budgets by GPU type | todo |  |
 | HLX-027 | P2 | Forecast response reports the model that actually ran | todo |  |
 | HLX-028 | P2 | Fix /costs/top-teams always empty | todo |  |
@@ -182,3 +182,4 @@ the next unblocked step by priority, then by day.
 | HLX-071 | P3 | Normalise a trailing slash in API_BASE_URL | todo | Day 10; from HLX-002 review |
 | HLX-072 | P2 | Inactive users: 401 not 400 in get_current_active_user; invites check is_active | todo | Day 7; from HLX-021 review |
 | HLX-073 | P2 | Timezone-aware datetimes against timestamptz columns (naive utcnow audit) | todo | Day 7; from HLX-016 review |
+| HLX-074 | P2 | Billing routes: map Stripe errors to 502 instead of an unhandled 500 | todo | Found by the HLX-025 sweep |

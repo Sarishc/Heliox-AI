@@ -64,8 +64,11 @@ export default function OnboardingPage() {
     try {
       const data = await fetchJson<OnboardingStatus>("/api/v1/onboarding/status");
       setStatus(data);
-      // If user already has team, skip to connect step or complete
-      if (data.has_team) {
+      // Signup creates the team, so "has a team" is not "set up": the workspace step is done
+      // only once the team has its first API key. Members who cannot manage skip setup.
+      if (data.has_team && !data.can_manage) {
+        setStepIndex(4);
+      } else if (data.has_team && data.has_api_key) {
         if (!data.has_integration && data.can_manage) setStepIndex(2);
         else if (!data.has_slack_webhook && data.can_manage) setStepIndex(3);
         else setStepIndex(4);
@@ -104,7 +107,7 @@ export default function OnboardingPage() {
         router.push("/");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create team");
+      setError(err instanceof Error ? err.message : "Could not set up the workspace");
     } finally {
       setSubmitting(false);
     }
@@ -149,7 +152,7 @@ export default function OnboardingPage() {
         <div className="mb-8 flex items-center justify-between gap-2">
           {STEPS.map((s, i) => {
             const Icon = s.icon;
-            const done = i < stepIndex || (i === 1 && status?.has_team);
+            const done = i < stepIndex || (i === 1 && status?.has_api_key);
             const active = i === stepIndex;
             return (
               <div
@@ -222,9 +225,10 @@ export default function OnboardingPage() {
           {currentStep.id === "team" && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-xl font-semibold text-slate-900">Create your team</h2>
+                <h2 className="text-xl font-semibold text-slate-900">Set up your workspace</h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Your team is the workspace for cost data, API keys, and integrations.
+                  Name the team that owns your cost data, and create the API key your agent or SDK
+                  will send data with.
                 </p>
               </div>
               <div className="space-y-4">
@@ -288,7 +292,7 @@ export default function OnboardingPage() {
                     </>
                   ) : (
                     <>
-                      Create team
+                      Save and create key
                       <ArrowRight className="h-4 w-4" />
                     </>
                   )}

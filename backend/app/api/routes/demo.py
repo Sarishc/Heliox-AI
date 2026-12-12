@@ -652,8 +652,8 @@ def reset_demo_data(
     "/status",
     summary="Get demo data counts (admin)",
 )
-def get_admin_demo_status(db: Session = Depends(get_db)) -> Any:
-    """Data counts for monitoring / CI assertions."""
+def get_admin_demo_status(db: Session = Depends(get_db), _: Any = Depends(require_admin)) -> Any:
+    """Platform-wide data counts for monitoring / CI assertions. Admin only: the counts span every tenant."""
     from sqlalchemy import func, select
 
     return {

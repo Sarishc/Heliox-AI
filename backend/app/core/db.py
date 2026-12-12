@@ -18,17 +18,38 @@ logger = logging.getLogger(__name__)
 SLOW_SQL_THRESHOLD_MS = 200
 
 
-# Create engine with connection pooling (optimized for 100 concurrent users)
-# pool_size=20 + max_overflow=30 = 50 max connections per worker
-engine = create_engine(
-    settings.DATABASE_URL,
-    poolclass=QueuePool,
-    pool_size=20,
-    max_overflow=30,
-    pool_pre_ping=True,  # Verify connections before using them
-    pool_recycle=3600,  # Recycle connections after 1 hour
-    echo=settings.LOG_LEVEL == "DEBUG",  # Log SQL queries in debug mode
-)
+def make_engine(url: str):
+    """Create an engine with the application's pool settings (optimized for 100 concurrent users).
+
+    pool_size=20 + max_overflow=30 = 50 max connections per worker.
+    """
+    options = {}
+    if url.startswith("postgresql"):
+        # Timestamps are written as naive UTC and read back as UTC. Pin the session zone so that
+        # holds whatever the server's or database's default zone is: without it an aware value
+        # sent to a `timestamp` column is shifted into the server's local time.
+        options["connect_args"] = {"options": "-c timezone=utc"}
+    return create_engine(
+        url,
+        poolclass=QueuePool,
+        **options,
+        pool_size=20,
+        max_overflow=30,
+        pool_pre_ping=True,  # Verify connections before using them
+        pool_recycle=3600,  # Recycle connections after 1 hour
+        echo=settings.LOG_LEVEL == "DEBUG",  # Log SQL queries in debug mode
+    )
+
+
+def make_async_engine(url: str):
+    """Async (asyncpg) engine for the job ingestion service, with the same UTC session zone."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    async_url = url.replace("postgresql+psycopg2://", "postgresql+asyncpg://")
+    return create_async_engine(async_url, echo=False, connect_args={"server_settings": {"timezone": "UTC"}})
+
+
+engine = make_engine(settings.DATABASE_URL)
 
 
 # Slow query profiling: log SQL exceeding 200ms

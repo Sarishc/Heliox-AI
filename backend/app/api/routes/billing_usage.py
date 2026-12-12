@@ -263,7 +263,7 @@ def get_recent_usage_events(
         "events": [
             {
                 "id": str(event.id),
-                "event_type": event.event_type.value,
+                "event_type": getattr(event.event_type, "value", event.event_type),
                 "quantity": event.quantity,
                 "metadata": event.event_metadata,
                 "created_at": event.created_at.isoformat(),

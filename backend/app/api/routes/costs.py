@@ -6,6 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
@@ -201,7 +202,14 @@ def create_cost_snapshot(
     Create new cost snapshot.
     """
     team_id = get_effective_team_id(api_key)
-    snapshot = crud_cost.create(db, obj_in=snapshot_in.model_copy(update={"team_id": team_id}))
+    try:
+        snapshot = crud_cost.create(db, obj_in=snapshot_in.model_copy(update={"team_id": team_id}))
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A cost snapshot for this date, provider and GPU type already exists",
+        )
     return snapshot
 
 

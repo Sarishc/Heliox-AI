@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-12",
+  "updated": "2026-12-13",
   "baseline_commit": "177ea6a897c2265a5d055956bc32df74354da807",
   "schedule": {
     "status": "ACTIVE",
@@ -18,13 +18,14 @@
   },
   "current_step": null,
   "last_run": {
-    "date": "2026-12-12",
-    "kind": "scheduled",
+    "date": "2026-12-13",
+    "kind": "manual",
     "steps_attempted": [
-      "HLX-026",
-      "HLX-029"
+      "HLX-031",
+      "HLX-053",
+      "HLX-049"
     ],
-    "notes": "Two steps implemented, tested, independently reviewed; draft PRs #48, #49 (both based on main). Nothing merged or deployed. HLX-031 next."
+    "notes": "Three P1 steps (HLX-031 #50, HLX-053 #51, HLX-049 #53) plus HLX-035 in progress; market-readiness roadmap written (HLX-075..117). Next: HLX-107 webhook SSRF, then the roadmap order."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -54,13 +55,15 @@
     35,
     36,
     38,
-    39,
     40,
     42,
     44,
     45,
     48,
-    49
+    49,
+    50,
+    51,
+    53
   ],
   "pr_stack": {
     "26": "main",
@@ -72,13 +75,15 @@
     "35": "main",
     "36": "feature/HLX-001-frontend-url-production-guard",
     "38": "main",
-    "39": "main",
     "40": "feature/HLX-002-api-base-url-guard",
     "42": "feature/HLX-021-inactive-user-team-paths",
     "44": "feature/HLX-010-onboarding-existing-team",
     "45": "feature/HLX-025-wrong-tenant-sweep",
     "48": "main",
-    "49": "main"
+    "49": "main",
+    "50": "main",
+    "51": "feature/HLX-024-viewer-rbac-matrix",
+    "53": "feature/HLX-010-onboarding-existing-team"
   },
   "open_owner_decisions": [
     "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",
@@ -87,9 +92,9 @@
   ],
   "ci_blockers": [
     {
-      "check": "Build Docker Image (required) and Integration Tests (skipped after it)",
-      "cause": "Trivy: 7 HIGH CVEs in python:3.11-slim base (OpenSSL CVE-2026-107494/124709, zstd CVE-2026-124851)",
-      "fix": "PR #23 (owner's, green); after it merges, merge origin/main into each automation branch (no force-push)"
+      "check": "Build Docker Image",
+      "cause": "base-image HIGH CVEs on branches built before 412e950",
+      "fix": "merge origin/main into the branch (done for #50; stacked branches need their bases updated first)"
     }
   ],
   "environment_check": {
@@ -109,6 +114,31 @@
     "41": 40,
     "43": 42,
     "46": 44,
-    "47": 45
+    "47": 45,
+    "52": 51,
+    "54": 53
+  },
+  "merged": [
+    {
+      "pr": 39,
+      "step": "HLX-016",
+      "commit": "412e950",
+      "date": "2026-12-13",
+      "by": "owner request",
+      "note": "also carried the Docker apt-get upgrade fix; PRs built on the old main still fail Build Docker Image until main is merged in (no rebase, no force-push)"
+    }
+  ],
+  "market_readiness_roadmap": {
+    "doc": "docs/roadmap/MARKET-READINESS-ROADMAP.md",
+    "items": "HLX-075..HLX-117",
+    "order": [
+      "HLX-107",
+      "HLX-075",
+      "HLX-088",
+      "HLX-089",
+      "HLX-084",
+      "HLX-079",
+      "HLX-101"
+    ]
   }
 }

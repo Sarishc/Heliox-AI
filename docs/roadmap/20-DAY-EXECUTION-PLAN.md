@@ -43,7 +43,7 @@ the next unblocked step by priority, then by day.
 
 | Step | P | Title | Status | Blocked on / owner decision |
 |---|---|---|---|---|
-| HLX-016 | P1 | Run the API test suite on PostgreSQL in CI (not only SQLite) | in_review (PR #39) | Found and fixed a production 500 on share links |
+| HLX-016 | P1 | Run the API test suite on PostgreSQL in CI (not only SQLite) | done (merged #39, 412e950) | Found and fixed a production 500 on share links |
 | HLX-017 | P2 | Migration 039: DB defaults for experiment and business-metric timestamps | todo |  |
 | HLX-018 | P1 | Anomaly detector reports a planted 4x spike | in_review (PR #38) |  |
 
@@ -78,7 +78,7 @@ the next unblocked step by priority, then by day.
 |---|---|---|---|---|
 | HLX-029 | P1 | Azure parser reads cost/date/currency columns by name | in_review | #49 |
 | HLX-030 | P2 | Show sync state when no worker picks up a queued sync | todo |  |
-| HLX-031 | P1 | Dev mail outbox so verification and reset can be tested locally | todo |  |
+| HLX-031 | P1 | Dev mail outbox so verification and reset can be tested locally | in_review | #50 |
 | HLX-032 | P2 | Decide whether unverified users may log in | blocked | Needs owner decision |
 
 ## Day 10
@@ -126,7 +126,7 @@ the next unblocked step by priority, then by day.
 
 | Step | P | Title | Status | Blocked on / owner decision |
 |---|---|---|---|---|
-| HLX-049 | P1 | Golden-path Playwright test: signup -> key -> ingest -> dashboard -> forecast | todo |  |
+| HLX-049 | P1 | Golden-path Playwright test: signup -> key -> ingest -> dashboard -> forecast | in_review | #53 |
 | HLX-050 | P2 | Fix the frontend lint script (next lint was removed in Next 16) | todo |  |
 | HLX-051 | P3 | Burn down ESLint errors (82 reported) | todo |  |
 
@@ -135,7 +135,7 @@ the next unblocked step by priority, then by day.
 | Step | P | Title | Status | Blocked on / owner decision |
 |---|---|---|---|---|
 | HLX-052 | P2 | Share-link revocation endpoint and UI | todo |  |
-| HLX-053 | P1 | Team member list and remove endpoints | todo |  |
+| HLX-053 | P1 | Team member list and remove endpoints | in_review | #51 |
 | HLX-054 | P2 | Team names unique per owner, not globally (no cross-tenant name oracle) | todo |  |
 
 ## Day 17

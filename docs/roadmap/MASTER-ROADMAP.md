@@ -36,6 +36,10 @@ and the SSO fix is on the **local** branch `security/google-sso-hardening`. None
 | D | 15–18 | quality gates, team management, hygiene → **L4** candidate | HLX-049…060 |
 | E | 19–20 | pricing, legal, re-audit, go/no-go → **L5/L6** decision | HLX-061…065 |
 
+## Market readiness (customer value)
+
+The steps here make the product safe and correct. What a customer needs to adopt it and see measurable value (time to first insight, trusted numbers, realized savings, alerts, teams, docs, reliability) is in [MARKET-READINESS-ROADMAP.md](MARKET-READINESS-ROADMAP.md), items HLX-075 to HLX-117.
+
 ## Owner decisions needed (blocking)
 
 | Decision | Step |

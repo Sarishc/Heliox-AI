@@ -1762,16 +1762,22 @@
       "area": "connecting",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "Customers can fix their own pipeline without a support ticket",
       "acceptance": "A bad ingest appears in the log with its reason; another team cannot see it (test)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-083-ingestion-error-log",
+      "pr": 67,
+      "evidence": [
+        "commit 9bebf9d on feature/HLX-083-ingestion-error-log, stacked on #64 (migration 040 follows 039); CI-only PR #68 into main",
+        "11 tests in test_ingestion_error_log.py, written first (failed at collection); also fixes 500 on negative cost_usd/gpu_hours (now 422)",
+        "full suite 9bebf9d: SQLite 1098 passed 6 skipped; PostgreSQL 16 UTC 1098 passed 6 skipped (Python 3.13 locally, CI uses 3.11)",
+        "black, ruff clean"
+      ],
+      "review": "independent reviewer: CHANGES REQUESTED, no HIGH; threadpool, Python-side created_at, extra tests applied; session-based read and MEMBER denial untested"
     },
     {
       "id": "HLX-084",

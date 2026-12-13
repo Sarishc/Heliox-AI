@@ -19,17 +19,11 @@
   "current_step": "HLX-077",
   "last_run": {
     "date": "2026-12-13",
-    "kind": "manual",
+    "kind": "scheduled",
     "steps_attempted": [
-      "HLX-031",
-      "HLX-053",
-      "HLX-049",
-      "HLX-035",
-      "HLX-107",
-      "HLX-075",
-      "HLX-088"
+      "HLX-083"
     ],
-    "notes": "HLX-031 #50, HLX-053 #51, HLX-049 #53, HLX-035 #55, HLX-107 #57, HLX-075 #58, HLX-088 #59 in review. Next: HLX-088 full suite, CI on #57/#59/#58's CI-only PR; then HLX-089, 084, 079, 101."
+    "notes": "HLX-083 #67 (stacked on #64) + CI-only #68. Merged main into #25,#29,#31,#35,#38,#48,#49,#26 branches and #66. Fixed #25 outbox test (HLX-001 guard). #35 CI: test_rate_limit_identity failed in CI, passes locally (UNVERIFIED cause). Next: HLX-077, 081, 086; check CI of merged-main pushes."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -69,7 +63,8 @@
     63,
     64,
     65,
-    66
+    66,
+    67
   ],
   "pr_stack": {
     "26": "main",
@@ -89,7 +84,8 @@
     "49": "main",
     "51": "feature/HLX-024-viewer-rbac-matrix",
     "59": "main",
-    "63": "main"
+    "63": "main",
+    "67": "feature/HLX-084-bill-reconciliation"
   },
   "open_owner_decisions": [
     "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",
@@ -121,7 +117,8 @@
     "43": 42,
     "46": 44,
     "47": 45,
-    "52": 51
+    "52": 51,
+    "68": 67
   },
   "merged": [
     {

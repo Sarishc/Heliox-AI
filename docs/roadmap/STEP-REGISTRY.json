@@ -706,7 +706,7 @@
         "F-04"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@d7ff41d",
@@ -719,7 +719,8 @@
         "fixes POST /auth/reset-password 500 on SQLite (naive expires_at read as UTC)",
         "tests/test_dev_mail_outbox.py: 6 original tests fail on main; 11 pass; full suite at d0fba09 957 passed, 6 skipped; black/ruff clean",
         "security review REQUEST_CHANGES -> applied (allow-list ENV, file modes, email_delivery, precedence/ENV tests)",
-        "CI on #50: first run Unit Tests failed (production-refusal test hit the localhost REDIS_URL check first); fixed in e469457, rerun pending"
+        "CI on #50: first run Unit Tests failed (production-refusal test hit the localhost REDIS_URL check first); fixed in e469457, rerun pending",
+        "merged into main by owner as ba37c70 (#50), 2026-12-13"
       ]
     },
     {
@@ -800,9 +801,12 @@
       "owner_decision": null,
       "source": "new",
       "acceptance": "an over-budget event produces exactly one Slack payload and one email in the sink",
-      "branch": "feature/HLX-035-alert-delivery-sink",
-      "pr": 55,
-      "evidence": "2 of 3 new sink tests failed before the fix (3 Slack payloads for one jump to 140%); full suite SQLite 960 passed, PostgreSQL 959 passed; review APPROVE; CI-only #56"
+      "branch": "feature/HLX-035-onto-main",
+      "pr": 63,
+      "evidence": [
+        "2 of 3 new sink tests failed before the fix (3 Slack payloads for one jump to 140%); full suite SQLite 960 passed, PostgreSQL 959 passed; review APPROVE; CI-only #56",
+        "#55 merged into the HLX-031 branch 34 s after #50 squashed it into main, so it missed main; #63 cherry-picks it onto main plus a sink-test fix for HLX-107's webhook policy (3 tests would fail otherwise); #56 closed"
+      ]
     },
     {
       "id": "HLX-036",
@@ -1086,7 +1090,8 @@
         "new CI job E2E Golden Path (uvicorn + migrated PostgreSQL + Redis behind next start); no Docker image or secrets needed",
         "local: passed 3/3; same spec on unmodified main fails at onboarding (no Get started step)",
         "e2e review REQUEST_CHANGES -> applied (report upload, exact spend, precise waits, data-testid)",
-        "CI-only PR #54: pending"
+        "CI-only PR #54: pending",
+        "#53 merged by owner into feature/HLX-010-onboarding-existing-team (not main); reaches main with #28/#26; CI-only #54 closed (#33 covers)"
       ]
     },
     {
@@ -1590,7 +1595,10 @@
       "acceptance": "API test: status shows no data, then ingest, then `first_data_at` is set; e2e: the wizard tick appears within 10 s of the ingest",
       "branch": "feature/HLX-075-onboarding-data-received",
       "pr": 58,
-      "evidence": "4 PostgreSQL API tests (fail without change); full suite SQLite 962/PostgreSQL 962 passed at 34bdde1; review APPROVE, fixes applied"
+      "evidence": [
+        "4 PostgreSQL API tests (fail without change); full suite SQLite 962/PostgreSQL 962 passed at 34bdde1; review APPROVE, fixes applied",
+        "#58 merged by owner into feature/HLX-010-onboarding-existing-team (not main); CI-only #60 closed (#33 covers)"
+      ]
     },
     {
       "id": "HLX-076",
@@ -1768,16 +1776,20 @@
       "area": "numbers",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "The single most important trust signal for a finance buyer",
       "acceptance": "Seeded data with a known gap shows the exact difference and flag; no flag inside tolerance (test)",
-      "branch": null,
+      "branch": "feature/HLX-084-bill-reconciliation",
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "commits dc0ed2a, 11a0902; migration 039 invoice_totals; GET /api/v1/reconciliation, PUT/DELETE /invoices; Bill Reconciliation page",
+        "25 tests in test_bill_reconciliation.py (known gap -4.76% flagged, 0.50% not, exactly 1.00% not, 1.01% flagged, audit trail, ingest-only key refused)",
+        "review APPROVE with medium findings (boundary tests, audit trail, timezone-free CHECK) -> applied"
+      ]
     },
     {
       "id": "HLX-085",
@@ -1857,7 +1869,10 @@
       "acceptance": "API returns evidence fields; hand-computed $ matches for each recommendation type (test)",
       "branch": "feature/HLX-088-recommendation-evidence",
       "pr": 59,
-      "evidence": "13 hand-computed tests (8 failed on main); 47 related tests pass; review REQUEST_CHANGES, all applied in d3fc510; full suite not yet run on final commit"
+      "evidence": [
+        "13 hand-computed tests (8 failed on main); 47 related tests pass; review REQUEST_CHANGES, all applied in d3fc510; full suite not yet run on final commit",
+        "full suite d3fc510: SQLite 957 passed, PostgreSQL 954 passed; the 1+3 failures were the scratch server's PST timezone (61/61 pass in UTC); CI #59 green; now also carries HLX-089 (#61 merged into this branch)"
+      ]
     },
     {
       "id": "HLX-089",
@@ -1869,16 +1884,21 @@
       "depends_on": [
         "HLX-088"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "L",
       "impact": "**Proves Heliox's ROI** in the customer's own numbers: the renewal argument",
-      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual \u00d7 days (test); no saving when cost did not drop; per-team isolation (test)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual × days (test); no saving when cost did not drop; per-team isolation (test)",
+      "branch": "feature/HLX-089-realized-savings",
+      "pr": 61,
+      "evidence": [
+        "commits 72e443a, 2ff848f; 17 hand-computed tests in test_realized_savings.py",
+        "review REQUEST_CHANGES (baseline lost on dismiss; overlapping recommendations double-counted; shut-down groups undercounted; viewers locked out) -> all applied",
+        "full suite 2ff848f: SQLite 975 passed, PostgreSQL 974 passed",
+        "#61 merged by owner into feature/HLX-088-recommendation-evidence; reaches main with #59"
+      ]
     },
     {
       "id": "HLX-090",
@@ -2240,7 +2260,7 @@
       "area": "security",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2249,7 +2269,10 @@
       "acceptance": "Internal, metadata and http URLs refused on save and at send; hooks.slack.com accepted; a localhost sink works only when ENV=dev (tests)",
       "branch": "feature/HLX-107-webhook-url-ssrf",
       "pr": 57,
-      "evidence": "74 policy/API/send-time tests (68 failed on main); full suite SQLite 1020 passed, PostgreSQL 1019 passed at 9c9c7fc; security review APPROVE (~300 parser-differential URLs, no bypass), findings applied"
+      "evidence": [
+        "74 policy/API/send-time tests (68 failed on main); full suite SQLite 1020 passed, PostgreSQL 1019 passed at 9c9c7fc; security review APPROVE (~300 parser-differential URLs, no bypass), findings applied",
+        "merged into main by owner as 46b5643 (#57), 2026-12-13"
+      ]
     },
     {
       "id": "HLX-108",

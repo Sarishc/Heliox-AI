@@ -16,7 +16,7 @@
     "dst_check": "simulated 2026-12-08..2027-11-08: one working fire per day (17Z in PST, 16Z in PDT)",
     "double_run_guard": "run_claim: the first fire that sees 09 Pacific claims the Pacific date by pushing run_claim before any install; a later fire for the same date stops"
   },
-  "current_step": null,
+  "current_step": "HLX-084",
   "last_run": {
     "date": "2026-12-13",
     "kind": "manual",
@@ -65,13 +65,9 @@
     45,
     48,
     49,
-    50,
     51,
-    53,
-    55,
-    57,
-    58,
-    59
+    59,
+    63
   ],
   "pr_stack": {
     "26": "main",
@@ -89,13 +85,9 @@
     "45": "feature/HLX-025-wrong-tenant-sweep",
     "48": "main",
     "49": "main",
-    "50": "main",
     "51": "feature/HLX-024-viewer-rbac-matrix",
-    "53": "feature/HLX-010-onboarding-existing-team",
-    "55": "feature/HLX-031-dev-mail-outbox",
-    "57": "main",
-    "58": "feature/HLX-010-onboarding-existing-team",
-    "59": "main"
+    "59": "main",
+    "63": "main"
   },
   "open_owner_decisions": [
     "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",
@@ -106,7 +98,7 @@
     {
       "check": "Build Docker Image",
       "cause": "base-image HIGH CVEs in CI runs whose merge commit predates 412e950",
-      "fix": "any new push to the CI-only branch rebuilds against current main (reruns do not); PRs pushed since 412e950 (#50, #54, #56) pass. Older CI-only PRs (#32,#33,#34,#37,#41,#43,#46,#47,#52) need a fresh push - owner's call"
+      "fix": "any new push to the CI-only branch rebuilds against current main (reruns do not). Older CI-only PRs (#32,#33,#34,#37,#41,#43,#46,#47,#52) need a fresh push - owner's call"
     }
   ],
   "environment_check": {
@@ -127,9 +119,7 @@
     "43": 42,
     "46": 44,
     "47": 45,
-    "52": 51,
-    "54": 53,
-    "56": 55
+    "52": 51
   },
   "merged": [
     {
@@ -139,6 +129,49 @@
       "date": "2026-12-13",
       "by": "owner request",
       "note": "also carried the Docker apt-get upgrade fix; PRs built on the old main still fail Build Docker Image until main is merged in (no rebase, no force-push)"
+    },
+    {
+      "pr": 50,
+      "step": "HLX-031",
+      "commit": "ba37c70",
+      "date": "2026-12-13",
+      "by": "owner"
+    },
+    {
+      "pr": 57,
+      "step": "HLX-107",
+      "commit": "46b5643",
+      "date": "2026-12-13",
+      "by": "owner"
+    },
+    {
+      "pr": 55,
+      "step": "HLX-035",
+      "into": "feature/HLX-031-dev-mail-outbox",
+      "date": "2026-12-13",
+      "by": "owner",
+      "note": "after #50 was squashed, so it missed main; re-landed as #63"
+    },
+    {
+      "pr": 53,
+      "step": "HLX-049",
+      "into": "feature/HLX-010-onboarding-existing-team",
+      "date": "2026-12-13",
+      "by": "owner"
+    },
+    {
+      "pr": 58,
+      "step": "HLX-075",
+      "into": "feature/HLX-010-onboarding-existing-team",
+      "date": "2026-12-13",
+      "by": "owner"
+    },
+    {
+      "pr": 61,
+      "step": "HLX-089",
+      "into": "feature/HLX-088-recommendation-evidence",
+      "date": "2026-12-13",
+      "by": "owner"
     }
   ],
   "market_readiness_roadmap": {

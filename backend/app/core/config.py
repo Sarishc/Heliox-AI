@@ -225,6 +225,10 @@ class Settings(BaseSettings):
 
     # Slack Notifications
     SLACK_WEBHOOK_URL: str = Field(default="", description="Slack Incoming Webhook URL for alerts")
+    SLACK_WEBHOOK_ALLOWED_HOSTS: str = Field(
+        default="hooks.slack.com",
+        description="Comma-separated hosts that team webhook URLs may point at (https only); see webhook_url_policy",
+    )
 
     # Email Notifications (Resend)
     RESEND_API_KEY: str = Field(

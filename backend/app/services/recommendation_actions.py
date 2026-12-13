@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+from datetime import date
 from typing import Any, Optional
 from uuid import UUID
 
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models.recommendation_action import RecommendationAction
 from app.schemas.recommendation import Recommendation
+from app.services.realized_savings import capture_baseline
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +76,7 @@ def apply_recommendation(
     recommendation: Recommendation | dict,
     status: str,  # "applied" | "dismissed"
     user_id: Optional[UUID] = None,
+    applied_on: Optional[date] = None,
 ) -> tuple[RecommendationAction | None, bool]:
     """
     Record apply or dismiss action. Idempotent: same fingerprint updates status.
@@ -103,6 +106,12 @@ def apply_recommendation(
         "type": rec.type.value if hasattr(rec.type, "value") else str(rec.type),
         "estimated_savings_usd": rec.estimated_savings_usd,
     }
+    if status == "applied":
+        # HLX-089: keep the first baseline; clicking Apply again must not move the goalposts
+        previous = (existing.recommendation_snapshot or {}).get("baseline") if existing else None
+        baseline = previous or capture_baseline(db, team_id, provider, gpu_type, applied_on or date.today())
+        if baseline:
+            snapshot["baseline"] = baseline
     if existing:
         existing.status = status
         existing.estimated_savings_usd = rec.estimated_savings_usd

@@ -23,6 +23,7 @@ from app.schemas.recommendation import (
     RecommendationType,
 )
 from app.services.recommendations import RecommendationEngine
+from app.services.realized_savings import realized_savings
 from app.services.recommendation_actions import (
     apply_recommendation,
     get_action_status,
@@ -296,6 +297,25 @@ def get_recommendation_actions(
         }
         for a in actions
     ]
+
+
+@router.get(
+    "/savings",
+    status_code=status.HTTP_200_OK,
+    summary="Realized savings from applied recommendations",
+    description=(
+        "For each applied recommendation: the affected GPU group's baseline daily cost before applying, "
+        "its average since, and the realized saving over up to 30 days. Requires team admin or API key."
+    ),
+)
+def get_realized_savings(
+    db: Session = Depends(get_db),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
+) -> Any:
+    team_id = get_team_id_from_context(auth_ctx)
+    result = realized_savings(db, team_id)
+    record_api_usage(db, team_id=team_id, endpoint="recommendations_savings")
+    return result
 
 
 @router.get(

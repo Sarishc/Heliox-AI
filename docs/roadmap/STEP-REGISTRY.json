@@ -1867,7 +1867,7 @@
       "area": "savings",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1878,7 +1878,8 @@
       "pr": 59,
       "evidence": [
         "13 hand-computed tests (8 failed on main); 47 related tests pass; review REQUEST_CHANGES, all applied in d3fc510; full suite not yet run on final commit",
-        "full suite d3fc510: SQLite 957 passed, PostgreSQL 954 passed; the 1+3 failures were the scratch server's PST timezone (61/61 pass in UTC); CI #59 green; now also carries HLX-089 (#61 merged into this branch)"
+        "full suite d3fc510: SQLite 957 passed, PostgreSQL 954 passed; the 1+3 failures were the scratch server's PST timezone (61/61 pass in UTC); CI #59 green; now also carries HLX-089 (#61 merged into this branch)",
+        "merged to main by the owner via #59 (8729863)"
       ]
     },
     {
@@ -1891,7 +1892,7 @@
       "depends_on": [
         "HLX-088"
       ],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1904,7 +1905,8 @@
         "commits 72e443a, 2ff848f; 17 hand-computed tests in test_realized_savings.py",
         "review REQUEST_CHANGES (baseline lost on dismiss; overlapping recommendations double-counted; shut-down groups undercounted; viewers locked out) -> all applied",
         "full suite 2ff848f: SQLite 975 passed, PostgreSQL 974 passed",
-        "#61 merged by owner into feature/HLX-088-recommendation-evidence; reaches main with #59"
+        "#61 merged by owner into feature/HLX-088-recommendation-evidence; reaches main with #59",
+        "merged to main by the owner via #59 (8729863)"
       ]
     },
     {
@@ -2145,7 +2147,7 @@
       "depends_on": [
         "HLX-049"
       ],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2153,10 +2155,12 @@
       "impact": "New users and evaluators succeed without a call",
       "acceptance": "Every command in the quickstart runs in CI (doc test); the root has only current docs",
       "branch": "feature/HLX-101-quickstart",
-      "pr": null,
+      "pr": 66,
       "evidence": [
         "commit 75fab46: docs/QUICKSTART.md rewritten; scripts/doc_test_quickstart.py runs every bash block and checks expected outputs; CI job 'Quickstart Doc Test'; 66 root docs moved to docs/archive/",
-        "doc test passes on fresh PostgreSQL (6 blocks, 6 outputs); fails with exit 1 when an expected value is wrong"
+        "doc test passes on fresh PostgreSQL (6 blocks, 6 outputs); fails with exit 1 when an expected value is wrong",
+        "commit 54a0da2: review REQUEST_CHANGES (HIGH: missing backend/.env step; MEDIUM: session cookie committable, pip inside the timed agent window, agent data not checked) -> all applied",
+        "doc test on fresh PostgreSQL: 9 blocks ran, 8 expected outputs matched (incl. mock-gpu usage landing); draft PR #66"
       ]
     },
     {

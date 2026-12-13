@@ -16,7 +16,7 @@
     "dst_check": "simulated 2026-12-08..2027-11-08: one working fire per day (17Z in PST, 16Z in PDT)",
     "double_run_guard": "run_claim: the first fire that sees 09 Pacific claims the Pacific date by pushing run_claim before any install; a later fire for the same date stops"
   },
-  "current_step": "HLX-084",
+  "current_step": "HLX-101",
   "last_run": {
     "date": "2026-12-13",
     "kind": "manual",
@@ -67,7 +67,9 @@
     49,
     51,
     59,
-    63
+    63,
+    64,
+    65
   ],
   "pr_stack": {
     "26": "main",

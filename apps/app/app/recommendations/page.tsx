@@ -131,17 +131,28 @@ function RecommendationsContent() {
       .catch(() => setTeamId(null));
   }, []);
 
-  const loadRealized = (team: string) =>
-    fetchJson<{ total_realized_usd: number; items: { status: string }[]; method: string }>(
-      "/api/v1/recommendations/savings",
-      { headers: { "X-Team-Id": team } }
-    )
-      .then(setRealized)
-      .catch(() => setRealized(null)); // viewers and older APIs: just hide the figure
+  const [realizedVersion, setRealizedVersion] = useState(0);
+  const refreshRealized = () => setRealizedVersion((v) => v + 1);
 
   useEffect(() => {
-    if (teamId) loadRealized(teamId);
-  }, [teamId]);
+    if (!teamId) return;
+    let cancelled = false; // a late answer for a previous team must not land here
+    fetchJson<{ total_realized_usd: number; items: { status: string }[]; method: string }>(
+      "/api/v1/recommendations/savings",
+      { headers: { "X-Team-Id": teamId } }
+    )
+      .then((data) => {
+        if (!cancelled) setRealized(data);
+      })
+      .catch(() => {
+        // keep the last figure on a transient error; it simply stays hidden if it never loaded
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [teamId, realizedVersion]);
+
+  const hasMeasuredSavings = !!realized?.items.some((i) => i.status !== "no_baseline");
 
   // Filters
   const [selectedSeverity, setSelectedSeverity] = useState<Severity | "all">(
@@ -309,7 +320,7 @@ function RecommendationsContent() {
         )
       );
       fetchRecommendations();
-      loadRealized(teamId);
+      refreshRealized();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to apply recommendation"
@@ -334,6 +345,7 @@ function RecommendationsContent() {
         )
       );
       fetchRecommendations();
+      refreshRealized();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to dismiss recommendation"
@@ -393,7 +405,7 @@ function RecommendationsContent() {
                 <p className="text-xs text-gray-500">
                   Based on filtered recommendations
                 </p>
-                {realized && realized.items.length > 0 && (
+                {realized && hasMeasuredSavings && (
                   <p
                     className="mt-2 text-sm font-medium text-emerald-700"
                     title={realized.method}

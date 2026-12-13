@@ -230,7 +230,7 @@ def test_the_savings_endpoint_reports_only_the_callers_team(db_session, team):
 
     from app.auth.deps import get_current_user_optional
     from app.auth.rbac import require_team_admin_or_api_key
-    from app.auth.team_resolution import TeamContext
+    from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
     from app.core.db import get_db
     from app.main import app
 
@@ -246,6 +246,8 @@ def test_the_savings_endpoint_reports_only_the_callers_team(db_session, team):
 
     app.dependency_overrides[get_db] = _get_db
     app.dependency_overrides[require_team_admin_or_api_key] = lambda: TeamContext(team_id=caller["team_id"])
+    # GET /savings is open to any member (viewers included), POST /apply needs admin or a key
+    app.dependency_overrides[verify_team_api_key_or_session] = lambda: TeamContext(team_id=caller["team_id"])
     app.dependency_overrides[get_current_user_optional] = lambda: None
     try:
         client = TestClient(app)
@@ -262,5 +264,65 @@ def test_the_savings_endpoint_reports_only_the_callers_team(db_session, team):
         caller["team_id"] = other.id
         assert client.get("/api/v1/recommendations/savings").json()["items"] == []
     finally:
-        for dep in (get_db, require_team_admin_or_api_key, get_current_user_optional):
+        for dep in (get_db, require_team_admin_or_api_key, verify_team_api_key_or_session, get_current_user_optional):
             app.dependency_overrides.pop(dep, None)
+
+
+def test_dismiss_then_reapply_keeps_the_original_baseline(db_session, team):
+    # A re-captured baseline over days 6-19 would mostly be post-saving ($600) and erase the saving
+    _before(db_session, team, daily=1000)
+    _apply(db_session, team)
+    _after(db_session, team, days=20, daily=600)
+    apply_recommendation(db_session, team.id, _rec(), status="dismissed", applied_on=APPLIED_ON + timedelta(days=10))
+    action = _apply(db_session, team, applied_on=APPLIED_ON + timedelta(days=20))
+
+    assert action.recommendation_snapshot["baseline"]["daily_cost_usd"] == 1000.0
+    [item] = realized_savings(db_session, team.id, today=_today(20)).items
+    assert item.realized_savings_usd == 8000.00  # $400 x 20
+
+
+def test_two_recommendations_on_the_same_gpus_are_counted_once(db_session, team):
+    _before(db_session, team, daily=1000)
+    _apply(db_session, team, rec=_rec(estimated=5000.0))
+    long_job = Recommendation(
+        type=RecommendationType.LONG_RUNNING_JOB,
+        title="Long-running job",
+        description="Long job",
+        severity=RecommendationSeverity.LOW,
+        estimated_savings_usd=250.0,
+        evidence=RecommendationEvidence(provider="aws", gpu_type="a100", job_id="job-1"),
+    )
+    _apply(db_session, team, rec=long_job)
+    _after(db_session, team, days=10, daily=600)
+
+    result = realized_savings(db_session, team.id, today=_today(10))
+
+    assert len(result.items) == 2
+    assert all(i.realized_savings_usd == 4000.00 for i in result.items)
+    assert result.total_realized_usd == 4000.00  # the same $400/day drop, once
+    assert sum(i.counted_in_total for i in result.items) == 1
+
+
+def test_a_group_shut_down_while_other_data_arrives_saved_its_whole_baseline(db_session, team):
+    # a100 rows stop after applying, but the team's h100 data keeps arriving: a100 cost $0 those days
+    _before(db_session, team, daily=1000)
+    _apply(db_session, team)
+    _after(db_session, team, days=10, daily=300, gpu_type="h100")
+
+    [item] = realized_savings(db_session, team.id, today=_today(10)).items
+
+    assert item.days_observed == 10
+    assert item.actual_daily_cost_usd == 0.0
+    assert item.realized_savings_usd == 10000.00
+
+
+def test_an_ingestion_outage_is_not_a_saving(db_session, team):
+    # No data at all from the team after applying: nothing observed, nothing claimed
+    _before(db_session, team, daily=1000)
+    _apply(db_session, team)
+
+    [item] = realized_savings(db_session, team.id, today=_today(10)).items
+
+    assert item.days_observed == 0
+    assert item.realized_savings_usd == 0.0
+    assert item.status == "measuring"

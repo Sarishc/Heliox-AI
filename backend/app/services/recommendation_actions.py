@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models.recommendation_action import RecommendationAction
 from app.schemas.recommendation import Recommendation
-from app.services.realized_savings import capture_baseline
+from app.services.realized_savings import capture_baseline, utc_today
 
 logger = logging.getLogger(__name__)
 
@@ -106,12 +106,14 @@ def apply_recommendation(
         "type": rec.type.value if hasattr(rec.type, "value") else str(rec.type),
         "estimated_savings_usd": rec.estimated_savings_usd,
     }
-    if status == "applied":
-        # HLX-089: keep the first baseline; clicking Apply again must not move the goalposts
-        previous = (existing.recommendation_snapshot or {}).get("baseline") if existing else None
-        baseline = previous or capture_baseline(db, team_id, provider, gpu_type, applied_on or date.today())
-        if baseline:
-            snapshot["baseline"] = baseline
+    # HLX-089: the first baseline sticks through dismiss and re-apply. Re-capturing later would
+    # measure against costs that already include the saving and erase it.
+    previous = (existing.recommendation_snapshot or {}).get("baseline") if existing else None
+    baseline = previous
+    if baseline is None and status == "applied":
+        baseline = capture_baseline(db, team_id, provider, gpu_type, applied_on or utc_today())
+    if baseline:
+        snapshot["baseline"] = baseline
     if existing:
         existing.status = status
         existing.estimated_savings_usd = rec.estimated_savings_usd

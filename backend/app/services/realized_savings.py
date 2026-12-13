@@ -5,14 +5,17 @@ cost over the BASELINE_DAYS before the apply day. Afterwards:
 
     realized = max(0, (baseline - average actual daily cost) x days observed)
 
-over at most WINDOW_DAYS finished days after the apply day. Only days with cost data count, on
-both sides, so a gap in ingestion neither inflates nor hides savings. "Today" is excluded because
-its data is still arriving.
+over at most WINDOW_DAYS finished days after the apply day. A day counts only if the team sent
+any cost data that day (ingestion was alive): then a group with no rows cost $0 (it was shut
+down, the best case for idle GPUs). Days with no team data at all are skipped on both sides, so an
+ingestion outage can neither fake nor hide savings. "Today" (UTC) is excluded: its data is still
+arriving. Recommendations on the same provider/GPU group overlap, so the total counts each group
+once (its largest realized figure).
 """
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import List, Literal, Optional
 from uuid import UUID
 
@@ -48,7 +51,20 @@ def _daily_costs(db: Session, team_id: UUID, provider: str, gpu_type: str, start
         day, cost = row[0], row[1]
         if isinstance(day, date) and cost is not None:
             out[day] = float(cost)
+    # Days the team sent data for other groups but not this one: the group cost nothing
+    live_days = db.execute(
+        select(CostSnapshot.date)
+        .where(CostSnapshot.team_id == team_id, CostSnapshot.date >= start, CostSnapshot.date <= end)
+        .distinct()
+    ).all()
+    for row in live_days:
+        if isinstance(row[0], date):
+            out.setdefault(row[0], 0.0)
     return out
+
+
+def utc_today() -> date:
+    return datetime.now(timezone.utc).date()
 
 
 def capture_baseline(
@@ -86,6 +102,7 @@ class RealizedSavingsItem(BaseModel):
     realized_7d_usd: Optional[float] = None
     realized_30d_usd: Optional[float] = None
     status: Literal["measuring", "realized", "no_saving", "no_baseline"]
+    counted_in_total: bool = False  # False when another applied recommendation on the same group is counted
 
 
 class RealizedSavingsResponse(BaseModel):
@@ -103,7 +120,7 @@ def _saving(baseline: float, costs: List[float]) -> float:
 
 
 def realized_savings(db: Session, team_id: UUID, today: Optional[date] = None) -> RealizedSavingsResponse:
-    today = today or date.today()
+    today = today or utc_today()
     actions = (
         db.query(RecommendationAction)
         .filter(RecommendationAction.team_id == team_id, RecommendationAction.status == "applied")
@@ -151,7 +168,17 @@ def realized_savings(db: Session, team_id: UUID, today: Optional[date] = None) -
                 status=status,
             )
         )
+    # One figure per provider/GPU group: two recommendations on the same GPUs measure the same drop
+    best: dict = {}
+    for item in items:
+        if item.status == "no_baseline":
+            continue
+        key = ((item.provider or "").lower().strip(), (item.gpu_type or "").lower().strip())
+        if key not in best or item.realized_savings_usd > best[key].realized_savings_usd:
+            best[key] = item
+    for item in best.values():
+        item.counted_in_total = True
     return RealizedSavingsResponse(
-        total_realized_usd=round(sum(i.realized_savings_usd for i in items), 2),
+        total_realized_usd=round(sum(i.realized_savings_usd for i in best.values()), 2),
         items=items,
     )

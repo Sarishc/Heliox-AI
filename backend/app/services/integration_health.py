@@ -33,6 +33,7 @@ _DETAIL_MAX = 300
 
 # (pattern, plain message). First match wins; patterns are matched case-insensitively.
 _EXPLANATIONS: List[tuple[str, str]] = [
+    (r"decrypt", "Heliox couldn't read this connection's saved credentials. Re-enter them."),
     (
         r"ExpiredToken|InvalidClientTokenId|SignatureDoesNotMatch|UnrecognizedClientException"
         r"|security token .* (expired|invalid)",
@@ -67,15 +68,37 @@ _EXPLANATIONS: List[tuple[str, str]] = [
         "The provider didn't respond in time. Heliox retries on the next sync; if this keeps happening, check "
         "the provider's status page.",
     ),
-    (r"decrypt", "Heliox couldn't read this connection's saved credentials. Re-enter them."),
 ]
 
 
+# Provider errors can echo credentials. The detail is shown to every team member, so these are
+# removed before it is shortened (shortening first could cut a secret in half and slip past).
+_SECRETS: List[tuple[str, str]] = [
+    (r"\b(AKIA|ASIA)[A-Z0-9]{16}\b", "[redacted key id]"),
+    (r"(?i)\bBearer\s+[^\s'\"]+", "Bearer [redacted]"),
+    (r"(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|$)", "[redacted private key]"),
+    (r"://[^/\s:@]+:[^/\s@]+@", "://[redacted]@"),
+    (r"(https?://[^\s?'\"]+)\?[^\s'\"]+", r"\1?[redacted]"),
+    (
+        r"(?i)\b([\w-]*(secret|token|password|passwd|signature|sig|api[_-]?key|access[_-]?key|credential)[\w-]*)"
+        r"(\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|[^\s&,;'\"]+)",
+        r"\1\3[redacted]",
+    ),
+]
+
+
+def redact(text: str) -> str:
+    for pattern, replacement in _SECRETS:
+        text = re.sub(pattern, replacement, text, flags=re.DOTALL)
+    return text
+
+
 def plain_error(raw: Optional[str]) -> Optional[Dict[str, str]]:
-    """{'message': plain words, 'detail': the (shortened) technical error}, or None when there is none."""
+    """{'message': plain words, 'detail': the redacted, shortened technical error}, or None."""
     if not raw:
         return None
-    detail = raw if len(raw) <= _DETAIL_MAX else raw[: _DETAIL_MAX - 1] + "…"
+    clean = redact(raw)
+    detail = clean if len(clean) <= _DETAIL_MAX else clean[: _DETAIL_MAX - 1] + "…"
     for pattern, message in _EXPLANATIONS:
         if re.search(pattern, raw, flags=re.IGNORECASE):
             return {"message": message, "detail": detail}
@@ -176,13 +199,15 @@ def _episode(connection: IntegrationConnection) -> str:
     return last_ok.isoformat() if last_ok else "never"
 
 
-def _already_alerted(db: Session, connection: IntegrationConnection) -> bool:
-    episode, cid = _episode(connection), str(connection.id)
-    markers = db.query(AuditLog).filter(AuditLog.team_id == connection.team_id, AuditLog.action == ALERT_ACTION).all()
-    return any(
-        (m.event_metadata or {}).get("connection_id") == cid and (m.event_metadata or {}).get("episode") == episode
-        for m in markers
-    )
+def _alerted_episodes(db: Session, team_id: UUID) -> set[tuple[str, str]]:
+    """(connection_id, episode) pairs already alerted for a team; read once per team per run."""
+    rows = db.query(AuditLog.event_metadata).filter(AuditLog.team_id == team_id, AuditLog.action == ALERT_ACTION)
+    return {(str((m or {}).get("connection_id")), str((m or {}).get("episode"))) for (m,) in rows}
+
+
+def _slack_escape(text: str) -> str:
+    # Slack mrkdwn: a connection named "<!channel>" must not ping anyone or render a link
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 async def _deliver(db: Session, team_id: UUID, subject: str, lines: List[str]) -> bool:
@@ -200,8 +225,11 @@ async def _deliver(db: Session, team_id: UUID, subject: str, lines: List[str]) -
     recipients, email_enabled = _get_team_email_config(db, team_id)
     delivered = False
     if slack_enabled and webhook_url:
-        text = subject + "\n" + "\n".join(lines)
-        blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": f"*{subject}*\n" + "\n".join(lines)}}]
+        safe_subject, safe_lines = _slack_escape(subject), [_slack_escape(line) for line in lines]
+        text = safe_subject + "\n" + "\n".join(safe_lines)
+        blocks = [
+            {"type": "section", "text": {"type": "mrkdwn", "text": f"*{safe_subject}*\n" + "\n".join(safe_lines)}}
+        ]
         slack_ok = await SlackNotificationService(webhook_url=webhook_url)._send_slack_message(blocks, text)
         delivered = delivered or bool(slack_ok)
     if email_enabled and recipients:
@@ -215,9 +243,14 @@ async def alert_stale_integrations(db: Session, now: Optional[datetime] = None) 
     """Alert once per stale episode, across all teams. Returns how many alerts were delivered."""
     now = now or datetime.now(timezone.utc)
     delivered = 0
+    alerted: Dict[UUID, set[tuple[str, str]]] = {}
     for connection in _live_connections(db):
         health = _assess(db, connection, now)
-        if not health.stale or _already_alerted(db, connection):
+        if not health.stale:
+            continue
+        if connection.team_id not in alerted:
+            alerted[connection.team_id] = _alerted_episodes(db, connection.team_id)
+        if (str(connection.id), _episode(connection)) in alerted[connection.team_id]:
             continue
         since = (
             f"since {health.last_successful_sync_at:%Y-%m-%d %H:%M} UTC"
@@ -247,5 +280,6 @@ async def alert_stale_integrations(db: Session, now: Optional[datetime] = None) 
             action=ALERT_ACTION,
             metadata={"connection_id": str(connection.id), "episode": _episode(connection)},
         )
+        alerted[connection.team_id].add((str(connection.id), _episode(connection)))
         delivered += 1
     return delivered

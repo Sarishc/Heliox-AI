@@ -302,3 +302,117 @@ def test_the_health_summary_endpoint_is_team_scoped(db_session, team):
     assert item["stale"] is True
     assert "bucket" in item["error"]["message"]
     assert resp.json()["stale_after_hours"] == 36
+
+
+# ── Review follow-ups ────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "secret_text, secret",
+    [
+        ("The AWS Access Key Id AKIAIOSFODNN7EXAMPLE you provided does not exist", "AKIAIOSFODNN7EXAMPLE"),
+        (
+            "GET https://bucket.s3.amazonaws.com/cur.csv?X-Amz-Signature=abc123def&X-Amz-Credential=AKIA failed",
+            "abc123def",
+        ),
+        ("Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig was rejected", "eyJhbGciOiJIUzI1NiJ9"),
+        ("POST https://user:hunter2@example.com/token failed", "hunter2"),
+        ("invalid_client: client_secret=s3cr3t-value-123 is wrong", "s3cr3t-value-123"),
+        ('{"private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\n-----END PRIVATE KEY-----"}', "MIIEvQIBADANBg"),
+    ],
+)
+def test_secrets_never_reach_the_shown_detail(secret_text, secret):
+    explained = plain_error(secret_text)
+    assert secret not in explained["detail"]
+    assert "redacted" in explained["detail"]
+
+
+def test_a_secret_near_the_cut_off_is_removed_before_shortening():
+    raw = "x" * 290 + " AKIAIOSFODNN7EXAMPLE"
+    detail = plain_error(raw)["detail"]
+    assert "AKIAIOSF" not in detail
+
+
+def test_a_decrypt_failure_is_explained_as_one_even_if_it_mentions_a_timeout():
+    assert "saved credentials" in plain_error("Could not decrypt config after timeout")["message"]
+
+
+def test_rows_imported_counts_a_partial_sync(db_session, team):
+    c = _connection(db_session, team, last_ok=NOW - timedelta(hours=1))
+    _run(db_session, c, finished=NOW - timedelta(hours=1), status=SyncStatus.PARTIAL, saved=77)
+    [item] = health_summary(db_session, team.id, now=NOW)
+    assert item.rows_imported_last_sync == 77
+
+
+@pytest.mark.asyncio
+async def test_the_slack_message_cannot_ping_the_channel(db_session, team, monkeypatch):
+    from app.services import slack_notifications
+
+    posted = []
+
+    class FakeSlack:
+        def __init__(self, webhook_url):
+            pass
+
+        async def _send_slack_message(self, blocks, text):
+            posted.append((blocks, text))
+            return True
+
+    monkeypatch.setattr(slack_notifications, "SlackNotificationService", FakeSlack)
+    monkeypatch.setattr(
+        slack_notifications, "_get_team_slack_config", lambda db, t: ("https://hooks.slack.com/x", 0.0, True)
+    )
+    monkeypatch.setattr(slack_notifications, "_get_team_email_config", lambda db, t: ([], False))
+    c = _connection(db_session, team, last_ok=NOW - timedelta(hours=40))
+    c.name = "<!channel> <https://evil.example|click>"
+    db_session.commit()
+
+    assert await alert_stale_integrations(db_session, now=NOW) == 1
+    [(blocks, text)] = posted
+    assert "<!channel>" not in text and "<https://evil" not in text
+    assert "&lt;!channel&gt;" in blocks[0]["text"]["text"]
+
+
+def test_an_ingest_only_key_cannot_read_integration_health(db_session, team):
+    from fastapi.testclient import TestClient
+
+    from app.core.db import get_db
+    from app.main import app
+    from app.models.team_api_key import TeamAPIKey
+
+    raw = TeamAPIKey.generate_key()
+    db_session.add(TeamAPIKey(team_id=team.id, key_name="ingest", key_hash=TeamAPIKey.hash_key(raw), scope="ingest"))
+    db_session.commit()
+
+    def _get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _get_db
+    try:
+        resp = TestClient(app).get("/api/v1/integrations/health-summary", headers={"X-API-Key": raw})
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+    assert resp.status_code == 403
+
+
+def test_overlapping_stale_checks_do_not_both_run(monkeypatch):
+    from app.tasks import integration_tasks
+
+    class FakeRedis:
+        def __init__(self):
+            self.keys = {}
+
+        def set(self, key, value, nx=False, ex=None):
+            if nx and key in self.keys:
+                return None
+            self.keys[key] = value
+            return True
+
+        def delete(self, key):
+            self.keys.pop(key, None)
+
+    fake = FakeRedis()
+    fake.set("heliox:lock:integration-stale-check", "1", nx=True)  # another run holds the lock
+    monkeypatch.setattr("app.core.cache.get_redis", lambda: fake)
+
+    assert integration_tasks.check_stale_integrations_task.run() == {"alerts_sent": 0, "skipped": True}

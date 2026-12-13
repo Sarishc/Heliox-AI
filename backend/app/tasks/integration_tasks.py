@@ -249,6 +249,15 @@ def check_stale_integrations_task(self):
     from app.core.db import SessionLocal
     from app.services.integration_health import alert_stale_integrations
 
+    from app.core.cache import get_redis
+
+    # One run at a time: two overlapping runs could both alert before either records it
+    redis_client = get_redis()
+    lock_key = "heliox:lock:integration-stale-check"
+    if redis_client is not None and not redis_client.set(lock_key, "1", nx=True, ex=600):
+        logger.info("Stale-integration check already running; skipping this tick")
+        return {"alerts_sent": 0, "skipped": True}
+
     db = SessionLocal()
     try:
         sent = asyncio.run(alert_stale_integrations(db))
@@ -256,6 +265,8 @@ def check_stale_integrations_task(self):
         return {"alerts_sent": sent}
     except Exception as e:
         logger.error(f"Stale-integration check failed: {e}", exc_info=True)
-        raise self.retry(exc=e)
+        raise self.retry(exc=e, countdown=300)
     finally:
         db.close()
+        if redis_client is not None:
+            redis_client.delete(lock_key)

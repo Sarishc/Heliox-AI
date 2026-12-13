@@ -5,7 +5,7 @@
  * Cloud provider integrations management
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Plus,
   RefreshCw,
@@ -74,6 +74,7 @@ function IntegrationsContent() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState<Record<string, boolean>>({});
   const [health, setHealth] = useState<Record<string, ConnectionHealth>>({});
+  const healthRequest = useRef(0); // only the newest health response may land
   const [showAWSForm, setShowAWSForm] = useState(false);
   const [showAzureForm, setShowAzureForm] = useState(false);
   const [showGCPForm, setShowGCPForm] = useState(false);
@@ -95,9 +96,16 @@ function IntegrationsContent() {
       setAvailable(availableData);
       setConnections(connectionsResponse?.connections ?? []);
       // Health is extra detail: if it can't load, the cards still show the basic status
+      const request = ++healthRequest.current;
       fetchJson<{ connections: ConnectionHealth[] }>("/api/v1/integrations/health-summary")
-        .then((res) => setHealth(Object.fromEntries(res.connections.map((h) => [h.connection_id, h]))))
-        .catch(() => setHealth({}));
+        .then((res) => {
+          if (request === healthRequest.current) {
+            setHealth(Object.fromEntries(res.connections.map((h) => [h.connection_id, h])));
+          }
+        })
+        .catch(() => {
+          if (request === healthRequest.current) setHealth({});
+        });
     } catch (err: any) {
       console.error("Failed to load integrations:", err);
       if (!isDemoMode()) showError("Failed to load", err.message || "Could not load integrations");

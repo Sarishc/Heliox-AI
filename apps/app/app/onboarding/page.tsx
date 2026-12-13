@@ -449,7 +449,10 @@ export default function OnboardingPage() {
               This key is shown only once. Copy it now for CLI and programmatic access. Do not
               store it in the browser.
             </p>
-            <div className="bg-slate-100 rounded-lg p-3 mb-4 break-all text-sm font-mono">
+            <div
+              data-testid="api-key-display"
+              className="bg-slate-100 rounded-lg p-3 mb-4 break-all text-sm font-mono"
+            >
               {apiKeyDisplay}
             </div>
             <div className="flex flex-col gap-2">

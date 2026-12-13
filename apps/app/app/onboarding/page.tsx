@@ -30,7 +30,13 @@ interface OnboardingStatus {
   has_slack_webhook: boolean;
   can_manage: boolean;
   role: string;
+  has_data?: boolean;
+  first_data_at?: string | null;
+  last_data_at?: string | null;
+  cost_days?: number;
 }
+
+const DATA_POLL_MS = 5000;
 
 const STEPS = [
   { id: "welcome", title: "Welcome", icon: Zap },
@@ -58,6 +64,21 @@ export default function OnboardingPage() {
   useEffect(() => {
     loadStatus();
   }, []);
+
+  // HLX-075: while the user is connecting data, check every few seconds so the first
+  // records show up here without a page reload. Stops once data has arrived.
+  const waitingForData = STEPS[stepIndex]?.id === "connect" && !!status?.has_team && !status?.has_data;
+  useEffect(() => {
+    if (!waitingForData) return;
+    const timer = setInterval(async () => {
+      try {
+        setStatus(await fetchJson<OnboardingStatus>("/api/v1/onboarding/status"));
+      } catch {
+        // keep the last known status; the next tick retries
+      }
+    }, DATA_POLL_MS);
+    return () => clearInterval(timer);
+  }, [waitingForData]);
 
   async function loadStatus() {
     setLoadingStatus(true);
@@ -310,6 +331,26 @@ export default function OnboardingPage() {
                   this later in Settings.
                 </p>
               </div>
+              <div data-testid="data-received" aria-live="polite">
+                {status?.has_data ? (
+                  <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center gap-3">
+                    <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                    <span className="text-sm text-emerald-800">
+                      Data received
+                      {status.cost_days ? ` – ${status.cost_days} day${status.cost_days === 1 ? "" : "s"} of cost data` : ""}
+                      {status.last_data_at ? `, latest ${new Date(status.last_data_at).toLocaleString()}` : ""}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 flex items-center gap-3">
+                    <Loader2 className="h-5 w-5 animate-spin text-slate-400 shrink-0" />
+                    <span className="text-sm text-slate-600">
+                      Waiting for your first data. Send cost or usage with your API key, or connect a
+                      provider below; this updates by itself.
+                    </span>
+                  </div>
+                )}
+              </div>
               {status?.has_integration ? (
                 <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center gap-3">
                   <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
@@ -340,7 +381,7 @@ export default function OnboardingPage() {
                   onClick={goNext}
                   className="auth-primary"
                 >
-                  {status?.has_integration ? "Next" : "Skip for now"}
+                  {status?.has_integration || status?.has_data ? "Next" : "Skip for now"}
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>

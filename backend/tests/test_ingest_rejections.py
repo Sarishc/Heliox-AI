@@ -223,3 +223,36 @@ def test_only_owners_and_admins_can_read_the_log_when_signed_in(client, db_sessi
     finally:
         app.dependency_overrides.pop(get_current_user_optional, None)
     assert resp.status_code == status
+
+
+def test_database_errors_never_put_sql_or_values_in_the_log(client, db_session, team, monkeypatch):
+    raw = (
+        "Record 1: (psycopg2.errors.StringDataRightTruncation) value too long\n"
+        "[SQL: INSERT INTO cost_snapshots (gpu_type) VALUES (%(gpu_type)s)]\n"
+        "[parameters: {'gpu_type': 'CUSTOMER-SECRET-VALUE'}]"
+    )
+
+    def db_fails(self, records, team_id=None):
+        return IngestionResult(total_records=1, inserted=0, updated=0, failed=1, errors=[raw])
+
+    monkeypatch.setattr(CostIngestionService, "ingest_cost_records", db_fails)
+    client.post("/api/v1/ingest/cost", json={"records": [GOOD]}, headers={"X-API-Key": _key(db_session, team)})
+    [row] = _rows(db_session, team)
+    assert row.reasons == [{"field": "records[0]", "message": ingest_rejections.DB_ERROR_MESSAGE}]
+    assert "CUSTOMER-SECRET-VALUE" not in json.dumps(row.reasons)
+
+
+@pytest.mark.parametrize("state", ["inactive", "expired"])
+def test_inactive_or_expired_keys_log_nothing(client, db_session, team, state):
+    from datetime import datetime, timedelta, timezone
+
+    raw = _key(db_session, team)
+    key = db_session.query(TeamAPIKey).filter_by(key_hash=TeamAPIKey.hash_key(raw)).one()
+    if state == "inactive":
+        key.is_active = False
+    else:
+        key.expires_at = datetime.now(timezone.utc) - timedelta(days=1)
+    db_session.commit()
+
+    client.post("/api/v1/ingest/cost", json={"records": [{**GOOD, "cost_usd": -1}]}, headers={"X-API-Key": raw})
+    assert _rows(db_session, team) == []

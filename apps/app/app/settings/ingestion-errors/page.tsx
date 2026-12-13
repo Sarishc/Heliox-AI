@@ -45,7 +45,7 @@ function IngestionErrorsContent() {
         if (cancelled) return;
         const message = err instanceof Error ? err.message : "";
         setError(
-          /insufficient role|403|forbidden/i.test(message)
+          /insufficient role|not a member/i.test(message)
             ? "Only team owners and admins can see the ingestion error log."
             : message || "Unable to load the ingestion error log."
         );
@@ -73,6 +73,8 @@ function IngestionErrorsContent() {
         </div>
       )}
 
+      {!data && !error && <p className="text-sm text-slate-500">Loading…</p>}
+
       {data && data.items.length === 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600" data-testid="empty-state">
           <p className="font-medium text-slate-900">Nothing refused.</p>
@@ -86,13 +88,14 @@ function IngestionErrorsContent() {
       {data && data.items.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="min-w-full text-sm">
+            <caption className="sr-only">Rejected ingestion requests, newest first</caption>
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="px-4 py-3">Received</th>
-                <th className="px-4 py-3">Endpoint</th>
-                <th className="px-4 py-3">API key</th>
-                <th className="px-4 py-3 text-right">Records refused</th>
-                <th className="px-4 py-3">Why</th>
+                <th scope="col" className="px-4 py-3">Received</th>
+                <th scope="col" className="px-4 py-3">Endpoint</th>
+                <th scope="col" className="px-4 py-3">API key</th>
+                <th scope="col" className="px-4 py-3 text-right">Records refused</th>
+                <th scope="col" className="px-4 py-3">Why</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

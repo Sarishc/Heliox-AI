@@ -56,13 +56,21 @@ def reasons_from_validation(errors: Sequence[Dict[str, Any]]) -> List[Dict[str, 
     ]
 
 
+# Database driver errors quote the SQL and its parameters (the submitted values): never log those
+_DB_ERROR = re.compile(r"\[SQL:|\[parameters:|psycopg|sqlite3\.|IntegrityError|DataError|OperationalError|sqlalche\.me")
+DB_ERROR_MESSAGE = "Could not be saved: the database rejected this record"
+
+
 def reasons_from_service(errors: Sequence[str]) -> List[Dict[str, str]]:
     """Cost ingestion reports 'Record N: message' (N counts from 1)."""
     out = []
     for raw in list(errors)[:MAX_REASONS]:
         m = re.match(r"Record (\d+): (.*)", raw, re.S)
         field = f"records[{int(m.group(1)) - 1}]" if m else "records"
-        out.append({"field": field, "message": (m.group(2) if m else raw)[:MAX_MESSAGE]})
+        message = m.group(2) if m else raw
+        if _DB_ERROR.search(message):
+            message = DB_ERROR_MESSAGE
+        out.append({"field": field, "message": message[:MAX_MESSAGE]})
     return out
 
 

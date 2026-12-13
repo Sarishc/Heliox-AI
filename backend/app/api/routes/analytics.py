@@ -480,7 +480,7 @@ def get_roi_dashboard_endpoint(
 
     Returns total spend, estimated potential savings by category,
     top recommendations, provider breakdown, and anomaly count.
-    All savings are estimated; realized savings tracking is not yet implemented.
+    All savings here are estimated; realized savings are at GET /recommendations/savings.
     """
     if end < start:
         raise HTTPException(

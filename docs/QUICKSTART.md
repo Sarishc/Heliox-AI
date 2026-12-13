@@ -13,6 +13,26 @@ with pnpm.
 
 ## 1. Start Heliox
 
+Run everything on this page from the root of your clone. First give the API its settings file,
+with a random secret key (an existing `backend/.env` is left alone):
+
+```bash
+[ -f backend/.env ] || cp backend/.env.example backend/.env
+if grep -q '^SECRET_KEY=$' backend/.env; then
+  sed -i.bak "s/^SECRET_KEY=$/SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_hex(32))')/" backend/.env
+  rm backend/.env.bak
+fi
+grep -q '^SECRET_KEY=.\{32,\}' backend/.env && echo "backend/.env is ready"
+```
+
+Expected output:
+
+```text
+backend/.env is ready
+```
+
+Then start the database, Redis and the API, and create the tables:
+
 <!-- doc-test: skip (starts services; CI starts the same API from the same code) -->
 ```bash
 docker compose up -d --build
@@ -109,10 +129,13 @@ On a GPU machine the agent reads NVIDIA's management library and reports every i
 reports a pretend GPU, so you can try it anywhere. It runs until you stop it with Ctrl-C (CI stops
 it after 40 seconds).
 
-<!-- doc-test: run for 40s -->
 ```bash
 python3 -m venv heliox-agent-venv
 heliox-agent-venv/bin/pip install -q -r agent/requirements.txt
+```
+
+<!-- doc-test: run for 40s -->
+```bash
 HELIOX_API_KEY=$API_KEY heliox-agent-venv/bin/python agent/heliox_agent.py \
   --endpoint http://localhost:8000 --interval 10 --sample-seconds 2 --mock
 ```
@@ -121,6 +144,18 @@ Expected output, every 10 seconds:
 
 ```text
 [heliox-agent] Sent usage
+```
+
+Its readings are in Heliox under the GPU type `mock-gpu`:
+
+```bash
+curl -sf "http://localhost:8000/api/v1/usage/?start_date=$(date -u +%F)" -H "X-API-Key: $API_KEY"
+```
+
+Expected output:
+
+```text
+"gpu_type":"mock-gpu"
 ```
 
 On a real GPU host, drop `--mock`, use the default interval (60 s), and run it as a service. See
@@ -157,3 +192,5 @@ you just sent.
 - Connect AWS, GCP or Azure billing under **Settings → Integrations**.
 - Set a monthly budget under **Budgets & Alerts**, and a Slack webhook or email for alerts.
 - API reference: `http://localhost:8000/docs`.
+- `heliox-cookies.txt` holds your signed-in session: delete it when you are done
+  (`rm heliox-cookies.txt`). It and `heliox-agent-venv/` are git-ignored.

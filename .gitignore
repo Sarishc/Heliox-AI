@@ -90,3 +90,7 @@ Desktop.ini
 # Dev mail outbox (EMAIL_DEV_OUTBOX_DIR): local emails with reset and verification links
 .dev-outbox/
 backend/.dev-outbox/
+
+# Files created by following docs/QUICKSTART.md
+heliox-cookies.txt
+heliox-agent-venv/

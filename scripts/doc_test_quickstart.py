@@ -96,7 +96,15 @@ def parse(markdown: str) -> List[Block]:
                             f"Unknown doc-test marker before line {start + 1}: {pending_marker!r}"
                         )
                 blocks.append(block)
+            elif lang in ("sh", "shell", "console", "zsh"):
+                raise SystemExit(
+                    f"Line {start + 1}: use ```bash for commands (```{lang} blocks would not be tested)"
+                )
             elif lang == "text" and blocks and _says_expected(lines, start):
+                if blocks[-1].skip:
+                    raise SystemExit(
+                        f"Line {start + 1}: expected output after a skipped block can never be checked"
+                    )
                 blocks[-1].expected.extend(x.strip() for x in body if x.strip())
             pending_marker = None
         elif stripped:
@@ -105,7 +113,9 @@ def parse(markdown: str) -> List[Block]:
     return blocks
 
 
-def build_script(blocks: List[Block], base_url: str) -> str:
+def build_script(
+    blocks: List[Block], base_url: str, timeout_cmd: str = "timeout"
+) -> str:
     out = [
         "set -euo pipefail",
         "set -a  # export every variable, so timed blocks' sub-shells see them",
@@ -119,7 +129,7 @@ def build_script(blocks: List[Block], base_url: str) -> str:
         if b.run_for:
             quoted = code.replace("'", "'\"'\"'")
             out.append(
-                f"timeout {b.run_for} bash -c 'set -euo pipefail\n{quoted}' || [ $? -eq 124 ]"
+                f"{timeout_cmd} {b.run_for} bash -c 'set -euo pipefail\n{quoted}' || [ $? -eq 124 ]"
             )
         else:
             out.append(code)
@@ -169,6 +179,11 @@ def main() -> int:
     blocks = parse(Path(args.doc).read_text())
     if not blocks:
         raise SystemExit("No bash blocks found")
+    timeout_cmd = shutil.which("timeout") or shutil.which("gtimeout")
+    if any(b.run_for for b in blocks) and not timeout_cmd:
+        raise SystemExit(
+            "Needs GNU 'timeout' (on macOS: brew install coreutils, which provides gtimeout)"
+        )
 
     api = None
     if args.start_api:
@@ -184,8 +199,13 @@ def main() -> int:
     try:
         wait_for(base_url + "/health")
         os.symlink(REPO / "agent", workdir / "agent")
+        # The doc writes backend/.env: give it a scratch copy, never the developer's own file
+        (workdir / "backend").mkdir()
+        shutil.copy(
+            REPO / "backend" / ".env.example", workdir / "backend" / ".env.example"
+        )
         result = subprocess.run(
-            ["bash", "-c", build_script(blocks, base_url)],
+            ["bash", "-c", build_script(blocks, base_url, timeout_cmd)],
             cwd=workdir,
             capture_output=True,
             text=True,

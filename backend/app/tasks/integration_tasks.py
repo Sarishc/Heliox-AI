@@ -239,3 +239,23 @@ def run_scheduled_syncs():
 
     finally:
         db.close()
+
+
+@celery_app.task(bind=True, max_retries=2)
+def check_stale_integrations_task(self):
+    """HLX-079: alert once per stale episode when a source has not synced successfully for 36 h."""
+    import asyncio
+
+    from app.core.db import SessionLocal
+    from app.services.integration_health import alert_stale_integrations
+
+    db = SessionLocal()
+    try:
+        sent = asyncio.run(alert_stale_integrations(db))
+        logger.info("Stale-integration check: %s alert(s) sent", sent)
+        return {"alerts_sent": sent}
+    except Exception as e:
+        logger.error(f"Stale-integration check failed: {e}", exc_info=True)
+        raise self.retry(exc=e)
+    finally:
+        db.close()

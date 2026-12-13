@@ -647,8 +647,8 @@ function RecommendationsContent() {
                             )}
                             {rec.action_steps && rec.action_steps.length > 0 && (
                               <ol className="mt-2 list-decimal space-y-1 pl-5">
-                                {rec.action_steps.map((step) => (
-                                  <li key={step}>{step}</li>
+                                {rec.action_steps.map((step, i) => (
+                                  <li key={`${i}-${step}`}>{step}</li>
                                 ))}
                               </ol>
                             )}

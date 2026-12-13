@@ -53,6 +53,7 @@ class RecommendationEngine:
         """
         self.db = db
         self._idle: Optional[IdleWaste] = None
+        self._idle_key: Optional[tuple] = None  # (team_id, start, end) the measurement belongs to
         self._rates: Dict[tuple, float] = {}
 
     # ── HLX-088 helpers ──────────────────────────────────────────────────────
@@ -60,6 +61,7 @@ class RecommendationEngine:
     def _prepare(self, start_date: date, end_date: date, team_id: Optional[UUID]) -> None:
         """Measure once per run: idle waste per GPU group and the team's own $ per allocated GPU-hour."""
         self._idle = measure_idle_waste(self.db, team_id, start_date, end_date)
+        self._idle_key = (team_id, start_date, end_date)
         self._rates = {
             (g.provider, g.gpu_type): g.measured_cost_usd / g.allocated_hours
             for g in self._idle.groups
@@ -173,7 +175,11 @@ class RecommendationEngine:
         try:
             # Utilization comes from the shared service; groups the agent never measured are skipped
             # (billing data alone says nothing about idleness)
-            idle = self._idle or measure_idle_waste(self.db, team_id, start_date, end_date)
+            idle = (
+                self._idle
+                if self._idle is not None and self._idle_key == (team_id, start_date, end_date)
+                else measure_idle_waste(self.db, team_id, start_date, end_date)
+            )
             for group in idle.groups:
                 utilization = group.utilization
                 if utilization is None:
@@ -311,7 +317,8 @@ class RecommendationEngine:
                             severity=severity,
                             estimated_savings_usd=round(estimated_savings, 2),
                             window_days=window_days,
-                            estimated_monthly_savings_usd=self._monthly(estimated_savings, window_days),
+                            # One run of one job: nothing says it repeats, so no $/month (and not in the total)
+                            estimated_monthly_savings_usd=0.0,
                             confidence="medium" if rate_source == "measured" else "low",
                             confidence_reason=(
                                 f"priced at your measured ${rate:,.2f}/GPU-hour; the "
@@ -322,7 +329,8 @@ class RecommendationEngine:
                             ),
                             savings_basis=(
                                 f"{runtime_hours:.1f} h x {self.LONG_RUNNING_REDUCTION:.0%} = "
-                                f"{potential_reduction_hours:.1f} GPU-hours x ${rate:,.2f}/h = ${estimated_savings:,.2f}"
+                                f"{potential_reduction_hours:.1f} GPU-hours x ${rate:,.2f}/h = ${estimated_savings:,.2f} "
+                                "for this one run (assumes 1 GPU; not scaled to a month)"
                             ),
                             action_steps=[
                                 f"Profile job {job.job_id} ({job.model_name}) for data-loading stalls and low GPU use.",
@@ -450,7 +458,7 @@ class RecommendationEngine:
                                 "with spot, preemptible or reserved capacity"
                             ),
                             savings_basis=(
-                                f"{total_runtime_hours:.1f} GPU-hours in business hours costing "
+                                f"{total_runtime_hours:.1f} GPU-hours (assumes 1 GPU per job) in business hours costing "
                                 f"${runtime_cost:,.2f} x {self.OFF_PEAK_DISCOUNT:.0%} = ${estimated_savings:,.2f}"
                             ),
                             action_steps=[

@@ -132,9 +132,10 @@ def test_long_running_job_priced_at_the_teams_measured_rate(db_session, team):
     assert rec.estimated_savings_usd == 250.00
     assert rec.evidence.hourly_rate_usd == pytest.approx(41.67, abs=0.01)
     assert rec.evidence.hourly_rate_source == "measured"
-    assert rec.estimated_monthly_savings_usd == 1071.43  # 250 / 7 x 30
+    assert rec.estimated_monthly_savings_usd == 0.0  # one run of one job: not assumed to repeat
     assert rec.confidence == "medium"
     assert "6.0" in rec.savings_basis and "$250.00" in rec.savings_basis
+    assert "not scaled to a month" in rec.savings_basis
 
 
 def test_long_running_job_without_cost_data_uses_the_default_rate_at_low_confidence(db_session, team):
@@ -179,3 +180,73 @@ def test_response_totals_monthly_savings(db_session, team):
         sum(r.estimated_monthly_savings_usd for r in result.recommendations), abs=0.01
     )
     assert result.total_estimated_monthly_savings_usd > 0
+
+
+def test_one_off_jobs_are_not_counted_in_the_monthly_total(db_session, team):
+    _job(db_session, team, "job-long", datetime(2026, 1, 6, 20, 0), hours=30)
+
+    result, [rec] = _recs(db_session, team, RecommendationType.LONG_RUNNING_JOB)
+
+    assert rec.estimated_savings_usd == 21.00
+    assert result.total_estimated_monthly_savings_usd == 0.0
+
+
+def test_a_gpu_type_without_measured_spend_falls_back_to_the_default_rate(db_session, team):
+    _seed_spend(db_session, team, days=7, utilization=0.9)  # spend measured for a100 only
+    db_session.add(
+        Job(
+            job_id="job-h100",
+            team_id=team.id,
+            model_name="llm-ft",
+            gpu_type="h100",
+            provider="aws",
+            start_time=datetime(2026, 1, 6, 20, 0),
+            end_time=datetime(2026, 1, 8, 2, 0),  # 30h
+            status="completed",
+        )
+    )
+    db_session.commit()
+
+    _, [rec] = _recs(db_session, team, RecommendationType.LONG_RUNNING_JOB)
+
+    assert rec.evidence.hourly_rate_source == "default"
+    assert rec.estimated_savings_usd == 21.00
+
+
+def test_each_team_is_priced_at_its_own_rate(db_session, team):
+    other = Team(name="Cheaper Team")
+    db_session.add(other)
+    db_session.commit()
+    _seed_spend(db_session, team, days=7, utilization=0.9)  # $41.67/h
+    _seed_spend(db_session, other, days=7, daily_cost="240.00", utilization=0.9)  # $10.00/h
+    _job(db_session, team, "job-a", datetime(2026, 1, 6, 20, 0), hours=30)
+    _job(db_session, other, "job-b", datetime(2026, 1, 6, 20, 0), hours=30)
+
+    _, [mine] = _recs(db_session, team, RecommendationType.LONG_RUNNING_JOB)
+    _, [theirs] = _recs(db_session, other, RecommendationType.LONG_RUNNING_JOB)
+
+    assert mine.estimated_savings_usd == 250.00
+    assert theirs.estimated_savings_usd == 60.00  # 6h x $10.00
+
+
+def test_high_confidence_needs_at_least_90_percent_of_spend_measured(db_session, team):
+    # 9 measured days + 1 unmeasured day of equal spend = exactly 90% coverage -> high
+    _seed_spend(db_session, team, days=9)
+    db_session.add(
+        CostSnapshot(
+            team_id=team.id, date=MONDAY + timedelta(days=9), provider="aws", gpu_type="a100", cost_usd=Decimal("1000")
+        )
+    )
+    db_session.commit()
+    _, [rec] = _recs(db_session, team, RecommendationType.IDLE_GPU, days=10)
+    assert rec.confidence == "high"
+
+    # an 11th, unmeasured day drops coverage to 9/11 = 82% -> medium
+    db_session.add(
+        CostSnapshot(
+            team_id=team.id, date=MONDAY + timedelta(days=10), provider="aws", gpu_type="a100", cost_usd=Decimal("1000")
+        )
+    )
+    db_session.commit()
+    _, [rec] = _recs(db_session, team, RecommendationType.IDLE_GPU, days=11)
+    assert rec.confidence == "medium"

@@ -86,3 +86,6 @@ Thumbs.db
 Desktop.ini
 
 .claude/
+
+# Generated report files written by tests and the reports service
+backend/app/data/reports/

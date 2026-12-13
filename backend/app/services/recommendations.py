@@ -11,7 +11,7 @@ import logging
 from app.core.config import get_settings
 from app.models.job import Job
 from app.models.team import Team
-from app.services.gpu_cost_attribution import measure_idle_waste
+from app.services.gpu_cost_attribution import IdleWaste, measure_idle_waste
 from app.schemas.recommendation import (
     Recommendation,
     RecommendationEvidence,
@@ -39,7 +39,10 @@ class RecommendationEngine:
     IDLE_GPU_THRESHOLD_PERCENTAGE = 70  # GPU usage below 70% is considered idle
     OFF_HOURS_START = time(18, 0)  # 6 PM
     OFF_HOURS_END = time(9, 0)  # 9 AM
-    HOURLY_GPU_COST_ESTIMATE = 3.50  # Rough estimate for savings calculations
+    HOURLY_GPU_COST_ESTIMATE = 3.50  # Fallback $/GPU-hour when the team has no measured rate
+    LONG_RUNNING_REDUCTION = 0.20  # assumed runtime cut from optimising a long job
+    OFF_PEAK_DISCOUNT = 0.10  # assumed discount from moving work off-peak
+    DAYS_PER_MONTH = 30
 
     def __init__(self, db: Session):
         """
@@ -49,6 +52,29 @@ class RecommendationEngine:
             db: Database session
         """
         self.db = db
+        self._idle: Optional[IdleWaste] = None
+        self._rates: Dict[tuple, float] = {}
+
+    # ── HLX-088 helpers ──────────────────────────────────────────────────────
+
+    def _prepare(self, start_date: date, end_date: date, team_id: Optional[UUID]) -> None:
+        """Measure once per run: idle waste per GPU group and the team's own $ per allocated GPU-hour."""
+        self._idle = measure_idle_waste(self.db, team_id, start_date, end_date)
+        self._rates = {
+            (g.provider, g.gpu_type): g.measured_cost_usd / g.allocated_hours
+            for g in self._idle.groups
+            if g.allocated_hours > 0 and g.measured_cost_usd > 0
+        }
+
+    def _rate(self, provider: Optional[str], gpu_type: Optional[str]) -> tuple:
+        """($/GPU-hour, "measured" | "default") for a provider and GPU type."""
+        key = ((provider or "").lower().strip(), (gpu_type or "").lower().strip())
+        if key in self._rates:
+            return self._rates[key], "measured"
+        return self.HOURLY_GPU_COST_ESTIMATE, "default"
+
+    def _monthly(self, savings: float, days: int) -> float:
+        return round(savings / days * self.DAYS_PER_MONTH, 2) if days > 0 else 0.0
 
     def generate_recommendations(
         self, filters: RecommendationFilters, allow_global: bool = False
@@ -69,6 +95,8 @@ class RecommendationEngine:
         try:
             if settings.MULTI_TENANT and not allow_global and not filters.team_id:
                 raise ValueError("team_id is required for recommendations in multi-tenant mode")
+
+            self._prepare(filters.start_date, filters.end_date, filters.team_id)
 
             # Rule 1: Detect idle GPU spend
             idle_gpu_recs = self._detect_idle_gpu_spend(filters.start_date, filters.end_date, filters.team_id)
@@ -105,6 +133,9 @@ class RecommendationEngine:
                     "end_date": str(filters.end_date),
                 },
                 total_estimated_savings_usd=total_savings,
+                total_estimated_monthly_savings_usd=round(
+                    sum(r.estimated_monthly_savings_usd for r in recommendations), 2
+                ),
             )
 
         except Exception as e:
@@ -142,7 +173,8 @@ class RecommendationEngine:
         try:
             # Utilization comes from the shared service; groups the agent never measured are skipped
             # (billing data alone says nothing about idleness)
-            for group in measure_idle_waste(self.db, team_id, start_date, end_date).groups:
+            idle = self._idle or measure_idle_waste(self.db, team_id, start_date, end_date)
+            for group in idle.groups:
                 utilization = group.utilization
                 if utilization is None:
                     continue
@@ -152,6 +184,15 @@ class RecommendationEngine:
                 waste_pct = 100 - utilization_pct
                 severity = self._determine_severity_by_waste(waste_pct)
                 provider, gpu_type = group.provider, group.gpu_type
+                coverage = group.measured_cost_usd / group.cost_usd if group.cost_usd > 0 else 0.0
+                if group.measured_days >= 7 and coverage >= 0.9:
+                    confidence, reason = "high", f"{group.measured_days} days measured by the agent, covering all spend"
+                elif group.measured_days >= 3:
+                    confidence, reason = "medium", (
+                        f"{group.measured_days} measured days; {coverage:.0%} of this GPU spend has utilization data"
+                    )
+                else:
+                    confidence, reason = "low", f"only {group.measured_days} day(s) of utilization data"
 
                 recommendations.append(
                     Recommendation(
@@ -166,6 +207,21 @@ class RecommendationEngine:
                         severity=severity,
                         # Same number as the idle-waste metric: measured spend x idle fraction
                         estimated_savings_usd=round(group.idle_waste_usd, 2),
+                        window_days=group.measured_days,
+                        estimated_monthly_savings_usd=self._monthly(group.idle_waste_usd, group.measured_days),
+                        confidence=confidence,
+                        confidence_reason=reason,
+                        savings_basis=(
+                            f"${group.measured_cost_usd:,.2f} measured spend x {waste_pct:.1f}% idle "
+                            f"= ${group.idle_waste_usd:,.2f} over {group.measured_days} measured day(s)"
+                        ),
+                        action_steps=[
+                            f"Find {provider.upper()} {gpu_type.upper()} instances that sit mostly idle "
+                            f"(GPU utilization below {self.IDLE_GPU_THRESHOLD_PERCENTAGE}%).",
+                            "Stop or scale them down outside the hours jobs actually run, "
+                            "or pack work onto fewer GPUs.",
+                            "Mark this recommendation applied so Heliox tracks the saving.",
+                        ],
                         evidence=RecommendationEvidence(
                             date_range={
                                 "start_date": str(start_date),
@@ -234,8 +290,10 @@ class RecommendationEngine:
                 # Flag if runtime exceeds threshold
                 if runtime_hours > self.LONG_RUNNING_JOB_THRESHOLD_HOURS:
                     # Estimate potential savings from optimization (e.g., 20% reduction)
-                    potential_reduction_hours = runtime_hours * 0.20
-                    estimated_savings = potential_reduction_hours * self.HOURLY_GPU_COST_ESTIMATE
+                    potential_reduction_hours = runtime_hours * self.LONG_RUNNING_REDUCTION
+                    rate, rate_source = self._rate(job.provider, job.gpu_type)
+                    estimated_savings = potential_reduction_hours * rate
+                    window_days = (end_date - start_date).days + 1
 
                     severity = self._determine_severity_by_runtime(runtime_hours)
 
@@ -252,11 +310,32 @@ class RecommendationEngine:
                             ),
                             severity=severity,
                             estimated_savings_usd=round(estimated_savings, 2),
+                            window_days=window_days,
+                            estimated_monthly_savings_usd=self._monthly(estimated_savings, window_days),
+                            confidence="medium" if rate_source == "measured" else "low",
+                            confidence_reason=(
+                                f"priced at your measured ${rate:,.2f}/GPU-hour; the "
+                                f"{self.LONG_RUNNING_REDUCTION:.0%} runtime cut is an assumption"
+                                if rate_source == "measured"
+                                else f"no measured rate for {job.provider} {job.gpu_type}, so the default "
+                                f"${rate:,.2f}/GPU-hour is used; the {self.LONG_RUNNING_REDUCTION:.0%} cut is an assumption"
+                            ),
+                            savings_basis=(
+                                f"{runtime_hours:.1f} h x {self.LONG_RUNNING_REDUCTION:.0%} = "
+                                f"{potential_reduction_hours:.1f} GPU-hours x ${rate:,.2f}/h = ${estimated_savings:,.2f}"
+                            ),
+                            action_steps=[
+                                f"Profile job {job.job_id} ({job.model_name}) for data-loading stalls and low GPU use.",
+                                "Try mixed precision, a larger batch size, or checkpoint-and-resume on cheaper capacity.",
+                                "Mark this recommendation applied so Heliox tracks the saving.",
+                            ],
                             evidence=RecommendationEvidence(
                                 date_range={
                                     "start_date": str(start_date),
                                     "end_date": str(end_date),
                                 },
+                                hourly_rate_usd=round(rate, 2),
+                                hourly_rate_source=rate_source,
                                 job_id=job.job_id,
                                 job_runtime_hours=round(runtime_hours, 2),
                                 job_start_time=job.start_time,
@@ -335,13 +414,20 @@ class RecommendationEngine:
                 if len(jobs) >= 3:  # Only recommend if there are 3+ jobs
                     # Calculate total runtime
                     total_runtime_hours = 0
+                    runtime_cost = 0.0
+                    rate_sources = set()
                     for job in jobs:
                         if job.end_time:
                             runtime_delta = job.end_time - job.start_time
-                            total_runtime_hours += runtime_delta.total_seconds() / 3600
+                            hours = runtime_delta.total_seconds() / 3600
+                            rate, source = self._rate(job.provider, job.gpu_type)
+                            total_runtime_hours += hours
+                            runtime_cost += hours * rate
+                            rate_sources.add(source)
 
                     # Estimate potential savings (conservative 10% from off-peak pricing)
-                    estimated_savings = total_runtime_hours * self.HOURLY_GPU_COST_ESTIMATE * 0.10
+                    estimated_savings = runtime_cost * self.OFF_PEAK_DISCOUNT
+                    window_days = (end_date - start_date).days + 1
 
                     recommendations.append(
                         Recommendation(
@@ -356,12 +442,29 @@ class RecommendationEngine:
                             ),
                             severity=RecommendationSeverity.LOW,
                             estimated_savings_usd=round(estimated_savings, 2),
+                            window_days=window_days,
+                            estimated_monthly_savings_usd=self._monthly(estimated_savings, window_days),
+                            confidence="low",
+                            confidence_reason=(
+                                f"assumes a {self.OFF_PEAK_DISCOUNT:.0%} cheaper off-peak price, which only applies "
+                                "with spot, preemptible or reserved capacity"
+                            ),
+                            savings_basis=(
+                                f"{total_runtime_hours:.1f} GPU-hours in business hours costing "
+                                f"${runtime_cost:,.2f} x {self.OFF_PEAK_DISCOUNT:.0%} = ${estimated_savings:,.2f}"
+                            ),
+                            action_steps=[
+                                "Check whether you have spot, preemptible or reserved capacity that is cheaper off-peak.",
+                                "Queue non-urgent training jobs to start after 18:00 or at weekends.",
+                                "Mark this recommendation applied so Heliox tracks the saving.",
+                            ],
                             evidence=RecommendationEvidence(
                                 date_range={
                                     "start_date": str(start_date),
                                     "end_date": str(end_date),
                                 },
                                 team_name=team_name,
+                                hourly_rate_source="measured" if rate_sources == {"measured"} else "default",
                                 metadata={
                                     "business_hours_job_count": len(jobs),
                                     "total_runtime_hours": round(total_runtime_hours, 2),

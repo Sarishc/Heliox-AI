@@ -41,6 +41,13 @@ interface Recommendation {
   severity: Severity;
   estimated_savings_usd: number;
   evidence: RecommendationEvidence;
+  // HLX-088: how the number was reached and what to do
+  window_days?: number;
+  estimated_monthly_savings_usd?: number;
+  confidence?: "high" | "medium" | "low";
+  confidence_reason?: string;
+  savings_basis?: string;
+  action_steps?: string[];
   created_at?: string;
   action_status?: "applied" | "dismissed" | null;
 }
@@ -55,7 +62,14 @@ interface RecommendationResponse {
   };
   date_range: { start_date: string; end_date: string };
   total_estimated_savings_usd: number;
+  total_estimated_monthly_savings_usd?: number;
 }
+
+const confidenceStyles: Record<"high" | "medium" | "low", string> = {
+  high: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  medium: "border-amber-200 bg-amber-50 text-amber-700",
+  low: "border-gray-200 bg-gray-50 text-gray-600",
+};
 
 const severityStyles: Record<
   Severity,
@@ -103,6 +117,12 @@ function RecommendationsContent() {
   const [error, setError] = useState<string | null>(null);
   const [teamId, setTeamId] = useState<string | null>(null);
   const [actioningId, setActioningId] = useState<string | null>(null);
+  // HLX-089: what applied recommendations have actually saved, measured against their baseline
+  const [realized, setRealized] = useState<{
+    total_realized_usd: number;
+    items: { status: string }[];
+    method: string;
+  } | null>(null);
   const { startDate, endDate, setStartDate, setEndDate } = useDashboardFilters();
 
   useEffect(() => {
@@ -110,6 +130,29 @@ function RecommendationsContent() {
       .then((me) => setTeamId(me.team_id || null))
       .catch(() => setTeamId(null));
   }, []);
+
+  const [realizedVersion, setRealizedVersion] = useState(0);
+  const refreshRealized = () => setRealizedVersion((v) => v + 1);
+
+  useEffect(() => {
+    if (!teamId) return;
+    let cancelled = false; // a late answer for a previous team must not land here
+    fetchJson<{ total_realized_usd: number; items: { status: string }[]; method: string }>(
+      "/api/v1/recommendations/savings",
+      { headers: { "X-Team-Id": teamId } }
+    )
+      .then((data) => {
+        if (!cancelled) setRealized(data);
+      })
+      .catch(() => {
+        // keep the last figure on a transient error; it simply stays hidden if it never loaded
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [teamId, realizedVersion]);
+
+  const hasMeasuredSavings = !!realized?.items.some((i) => i.status !== "no_baseline");
 
   // Filters
   const [selectedSeverity, setSelectedSeverity] = useState<Severity | "all">(
@@ -277,6 +320,7 @@ function RecommendationsContent() {
         )
       );
       fetchRecommendations();
+      refreshRealized();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to apply recommendation"
@@ -301,6 +345,7 @@ function RecommendationsContent() {
         )
       );
       fetchRecommendations();
+      refreshRealized();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to dismiss recommendation"
@@ -360,6 +405,24 @@ function RecommendationsContent() {
                 <p className="text-xs text-gray-500">
                   Based on filtered recommendations
                 </p>
+                {realized && hasMeasuredSavings && (
+                  <p
+                    className="mt-2 text-sm font-medium text-emerald-700"
+                    title={realized.method}
+                    data-testid="saved-so-far"
+                  >
+                    Saved so far: $
+                    {realized.total_realized_usd.toLocaleString(undefined, {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                    {realized.items.some((i) => i.status === "measuring") && (
+                      <span className="ml-1 text-xs font-normal text-gray-500">
+                        (still measuring recently applied ones)
+                      </span>
+                    )}
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -610,6 +673,36 @@ function RecommendationsContent() {
                           )}
                         </div>
                         <p className="text-gray-700 mb-3">{rec.description}</p>
+                        {(rec.savings_basis || rec.action_steps?.length) && (
+                          <details className="mb-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
+                            <summary className="cursor-pointer font-medium text-gray-800">
+                              How we got this number
+                              {rec.confidence && (
+                                <span
+                                  className={`ml-2 rounded-full border px-2 py-0.5 text-xs font-semibold ${confidenceStyles[rec.confidence]}`}
+                                  title={rec.confidence_reason}
+                                >
+                                  {rec.confidence} confidence
+                                </span>
+                              )}
+                            </summary>
+                            {rec.savings_basis && (
+                              <p className="mt-2 font-mono text-xs" data-testid="savings-basis">
+                                {rec.savings_basis}
+                              </p>
+                            )}
+                            {rec.confidence_reason && (
+                              <p className="mt-1 text-xs text-gray-500">Confidence: {rec.confidence_reason}</p>
+                            )}
+                            {rec.action_steps && rec.action_steps.length > 0 && (
+                              <ol className="mt-2 list-decimal space-y-1 pl-5">
+                                {rec.action_steps.map((step, i) => (
+                                  <li key={`${i}-${step}`}>{step}</li>
+                                ))}
+                              </ol>
+                            )}
+                          </details>
+                        )}
                         <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600">
                           {rec.evidence?.provider && (
                             <span className="flex items-center gap-1">
@@ -655,8 +748,20 @@ function RecommendationsContent() {
                         })}
                       </p>
                       <p className="text-xs text-gray-500 mt-1">
-                        Based on current usage
+                        {rec.window_days
+                          ? `Over ${rec.window_days} day${rec.window_days === 1 ? "" : "s"} of data`
+                          : "Based on current usage"}
                       </p>
+                      {rec.estimated_monthly_savings_usd ? (
+                        <p className="text-sm font-medium text-green-700 mt-1">
+                          ≈ $
+                          {rec.estimated_monthly_savings_usd.toLocaleString(undefined, {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                          /month
+                        </p>
+                      ) : null}
                       {rec.action_status === "applied" ? (
                         <div className="mt-3 flex items-center gap-1.5 text-emerald-600 text-sm font-medium">
                           <CheckCircle className="h-4 w-4" />

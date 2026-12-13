@@ -235,6 +235,13 @@ class Settings(BaseSettings):
         default="Heliox Alerts <alerts@heliox.ai>",
         description="From address for alert emails (must be verified domain in Resend)",
     )
+    EMAIL_DEV_OUTBOX_DIR: str = Field(
+        default="",
+        description=(
+            "Development only: when set and RESEND_API_KEY is empty, emails are written to this "
+            "folder (one .json and one .html file each) instead of being sent. Refused in production/staging."
+        ),
+    )
 
     # Scheduling
     DAILY_SUMMARY_HOUR: int = Field(
@@ -353,6 +360,10 @@ class Settings(BaseSettings):
                 "for this process — encrypted tokens will be unreadable after restart. "
                 "Set INTEGRATIONS_ENCRYPTION_KEY in your .env for persistent encryption."
             )
+
+        # The dev mail outbox writes reset and verification links to disk: never outside development.
+        if self.ENV in ("production", "staging") and self.EMAIL_DEV_OUTBOX_DIR:
+            raise ValueError("EMAIL_DEV_OUTBOX_DIR is for local development only; unset it in production/staging.")
 
         # Tenant safety: if multi-tenant is disabled, require a single team ID
         if not self.MULTI_TENANT:

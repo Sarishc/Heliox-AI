@@ -396,6 +396,8 @@ def reset_password(
 
     # Check expiry
     expires_at = user.password_reset_token_expires_at
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)  # SQLite returns timestamptz values naive (UTC)
     if expires_at is None or datetime.now(timezone.utc) > expires_at:
         # Wipe the stale token
         user.password_reset_token = None

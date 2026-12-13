@@ -1,5 +1,6 @@
 """Tests for Prometheus metrics endpoint and middleware."""
 
+import re
 import pytest
 
 from fastapi.testclient import TestClient
@@ -88,8 +89,9 @@ def test_path_normalization(client: TestClient):
 def test_metrics_no_sensitive_data(client: TestClient):
     """Metrics output does not contain secrets or PII."""
     resp = client.get("/metrics")
-    text = resp.text.lower()
-    # No common secret patterns (path_template="{token}" is ok - it's a placeholder)
+    # Route templates are fixed names, not values: /auth/forgot-password may appear once any test has
+    # called it. Drop them and look for secrets in everything else.
+    text = re.sub(r'path_template="[^"]*"', 'path_template=""', resp.text.lower())
     assert "password" not in text
     assert "secret" not in text
     assert "bearer" not in text

@@ -4,6 +4,7 @@ Runs the real app on a scratch PostgreSQL database: sign up, finish onboarding t
 send cost and usage data with it, and watch /onboarding/status change.
 """
 
+import time
 import uuid
 from datetime import date, timedelta
 
@@ -56,13 +57,41 @@ def test_resending_the_same_days_does_not_add_days(pg_api):
     client = pg_api.signed_in("resend")
     key = _welcome(client)
     _send_cost(pg_api, key, days=3)
-    first = _status(client)["first_data_at"]
+    before = _status(client)
 
+    time.sleep(0.05)  # now() is per transaction; make the re-send's timestamp strictly later
     _send_cost(pg_api, key, days=3)  # idempotent re-post of the same days
 
     again = _status(client)
     assert again["cost_days"] == 3
-    assert again["first_data_at"] == first
+    assert again["first_data_at"] == before["first_data_at"]
+    assert again["last_data_at"] > before["last_data_at"]  # ON CONFLICT refreshes updated_at
+
+
+def test_usage_data_alone_counts_as_data_received(pg_api):
+    client = pg_api.signed_in("usage-only")
+    key = _welcome(client)
+    res = pg_api.anonymous().post(
+        "/api/v1/ingest/usage",
+        headers={"X-API-Key": key},
+        json={
+            "metrics": [
+                {
+                    "timestamp": f"{date.today() - timedelta(days=1)}T12:00:00Z",
+                    "provider": "aws",
+                    "gpu_type": "a100",
+                    "gpu_hours": 4.0,
+                    "allocated_gpu_hours": 8.0,
+                }
+            ]
+        },
+    )
+    assert res.status_code == 200, res.text
+
+    status = _status(client)
+    assert status["has_data"] is True
+    assert status["first_data_at"] is not None
+    assert status["cost_days"] == 0
 
 
 def test_another_teams_data_does_not_count(pg_api):

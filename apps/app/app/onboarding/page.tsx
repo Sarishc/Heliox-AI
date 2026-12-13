@@ -37,6 +37,7 @@ interface OnboardingStatus {
 }
 
 const DATA_POLL_MS = 5000;
+const DATA_POLL_MAX_FAILURES = 3;
 
 const STEPS = [
   { id: "welcome", title: "Welcome", icon: Zap },
@@ -70,14 +71,37 @@ export default function OnboardingPage() {
   const waitingForData = STEPS[stepIndex]?.id === "connect" && !!status?.has_team && !status?.has_data;
   useEffect(() => {
     if (!waitingForData) return;
+    let cancelled = false;
+    let inFlight = false;
+    let failures = 0;
     const timer = setInterval(async () => {
+      if (inFlight) return; // never overlap a slow request with the next tick
+      inFlight = true;
       try {
-        setStatus(await fetchJson<OnboardingStatus>("/api/v1/onboarding/status"));
+        const fresh = await fetchJson<OnboardingStatus>("/api/v1/onboarding/status");
+        failures = 0;
+        if (cancelled) return;
+        // Merge only the data fields, so a late poll cannot undo a newer loadStatus()
+        setStatus((s) =>
+          s && {
+            ...s,
+            has_data: fresh.has_data,
+            first_data_at: fresh.first_data_at,
+            last_data_at: fresh.last_data_at,
+            cost_days: fresh.cost_days,
+          }
+        );
       } catch {
-        // keep the last known status; the next tick retries
+        failures += 1;
+        if (failures >= DATA_POLL_MAX_FAILURES) clearInterval(timer); // e.g. signed out; stop hammering
+      } finally {
+        inFlight = false;
       }
     }, DATA_POLL_MS);
-    return () => clearInterval(timer);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [waitingForData]);
 
   async function loadStatus() {
@@ -331,10 +355,10 @@ export default function OnboardingPage() {
                   this later in Settings.
                 </p>
               </div>
-              <div data-testid="data-received" aria-live="polite">
+              <div data-testid="data-received" role="status" aria-live="polite" aria-atomic="true">
                 {status?.has_data ? (
                   <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center gap-3">
-                    <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                    <CheckCircle2 aria-hidden="true" className="h-5 w-5 text-emerald-600 shrink-0" />
                     <span className="text-sm text-emerald-800">
                       Data received
                       {status.cost_days ? ` – ${status.cost_days} day${status.cost_days === 1 ? "" : "s"} of cost data` : ""}
@@ -343,7 +367,7 @@ export default function OnboardingPage() {
                   </div>
                 ) : (
                   <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 flex items-center gap-3">
-                    <Loader2 className="h-5 w-5 animate-spin text-slate-400 shrink-0" />
+                    <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-slate-400 shrink-0" />
                     <span className="text-sm text-slate-600">
                       Waiting for your first data. Send cost or usage with your API key, or connect a
                       provider below; this updates by itself.

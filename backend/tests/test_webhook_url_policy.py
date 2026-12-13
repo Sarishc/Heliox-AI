@@ -55,6 +55,11 @@ def env(monkeypatch):
     return set_env
 
 
+@pytest.fixture
+def loopback(monkeypatch):
+    monkeypatch.setattr(get_settings(), "SLACK_WEBHOOK_ALLOW_LOOPBACK", True)
+
+
 @pytest.mark.parametrize("url", REFUSED_EVERYWHERE)
 @pytest.mark.parametrize("env_name", ["dev", "staging", "production"])
 def test_internal_and_foreign_urls_are_refused(url, env_name, env):
@@ -73,7 +78,7 @@ def test_slack_urls_are_accepted(url, env_name, env):
 
 
 @pytest.mark.parametrize("url", ["http://127.0.0.1:8080/hook", "http://localhost:9000/hook", "https://[::1]/hook"])
-def test_a_local_sink_is_allowed_only_in_development(url, env):
+def test_a_local_sink_is_allowed_only_in_development(url, env, loopback):
     env("dev")
     assert check_webhook_url(url) == url
     for env_name in ("staging", "production"):
@@ -82,7 +87,38 @@ def test_a_local_sink_is_allowed_only_in_development(url, env):
             check_webhook_url(url)
 
 
-def test_private_addresses_stay_refused_in_development(env):
+def test_loopback_needs_the_explicit_opt_in_even_in_development(env, monkeypatch):
+    """ENV defaults to dev, so dev alone must not open localhost (the app's own admin API, Redis)."""
+    env("dev")
+    monkeypatch.setattr(get_settings(), "SLACK_WEBHOOK_ALLOW_LOOPBACK", False)
+    for url in ("http://127.0.0.1:6379/", "http://localhost:8000/api/v1/admin/demo/seed"):
+        with pytest.raises(WebhookUrlRejected):
+            check_webhook_url(url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://hooks.slack.com/services/T/B/x y",
+        "https://hooks.\tslack.com/services/x",
+        "https://hooks.slack.com/serv\nices/x",  # embedded newline (leading/trailing whitespace is stripped)
+        "https://hooks.slack.com../services/x",
+    ],
+)
+def test_whitespace_control_characters_and_double_dots_are_refused(url, env):
+    env("production")
+    with pytest.raises(WebhookUrlRejected):
+        check_webhook_url(url)
+
+
+def test_an_ip_in_the_allowed_hosts_setting_is_ignored(monkeypatch, env):
+    env("production")
+    monkeypatch.setattr(get_settings(), "SLACK_WEBHOOK_ALLOWED_HOSTS", "hooks.slack.com,169.254.169.254")
+    with pytest.raises(WebhookUrlRejected):
+        check_webhook_url("https://169.254.169.254/latest/meta-data/")
+
+
+def test_private_addresses_stay_refused_in_development(env, loopback):
     env("dev")
     for url in ("http://10.0.0.5/hook", "http://169.254.169.254/latest/meta-data/", "http://hooks.slack.com/x"):
         with pytest.raises(WebhookUrlRejected):

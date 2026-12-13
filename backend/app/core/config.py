@@ -229,6 +229,10 @@ class Settings(BaseSettings):
         default="hooks.slack.com",
         description="Comma-separated hosts that team webhook URLs may point at (https only); see webhook_url_policy",
     )
+    SLACK_WEBHOOK_ALLOW_LOOPBACK: bool = Field(
+        default=False,
+        description="Local development only: also allow http(s)://localhost webhooks (needs ENV=dev as well)",
+    )
 
     # Email Notifications (Resend)
     RESEND_API_KEY: str = Field(

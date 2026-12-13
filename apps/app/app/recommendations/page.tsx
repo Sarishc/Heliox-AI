@@ -117,6 +117,12 @@ function RecommendationsContent() {
   const [error, setError] = useState<string | null>(null);
   const [teamId, setTeamId] = useState<string | null>(null);
   const [actioningId, setActioningId] = useState<string | null>(null);
+  // HLX-089: what applied recommendations have actually saved, measured against their baseline
+  const [realized, setRealized] = useState<{
+    total_realized_usd: number;
+    items: { status: string }[];
+    method: string;
+  } | null>(null);
   const { startDate, endDate, setStartDate, setEndDate } = useDashboardFilters();
 
   useEffect(() => {
@@ -124,6 +130,29 @@ function RecommendationsContent() {
       .then((me) => setTeamId(me.team_id || null))
       .catch(() => setTeamId(null));
   }, []);
+
+  const [realizedVersion, setRealizedVersion] = useState(0);
+  const refreshRealized = () => setRealizedVersion((v) => v + 1);
+
+  useEffect(() => {
+    if (!teamId) return;
+    let cancelled = false; // a late answer for a previous team must not land here
+    fetchJson<{ total_realized_usd: number; items: { status: string }[]; method: string }>(
+      "/api/v1/recommendations/savings",
+      { headers: { "X-Team-Id": teamId } }
+    )
+      .then((data) => {
+        if (!cancelled) setRealized(data);
+      })
+      .catch(() => {
+        // keep the last figure on a transient error; it simply stays hidden if it never loaded
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [teamId, realizedVersion]);
+
+  const hasMeasuredSavings = !!realized?.items.some((i) => i.status !== "no_baseline");
 
   // Filters
   const [selectedSeverity, setSelectedSeverity] = useState<Severity | "all">(
@@ -291,6 +320,7 @@ function RecommendationsContent() {
         )
       );
       fetchRecommendations();
+      refreshRealized();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to apply recommendation"
@@ -315,6 +345,7 @@ function RecommendationsContent() {
         )
       );
       fetchRecommendations();
+      refreshRealized();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to dismiss recommendation"
@@ -374,6 +405,24 @@ function RecommendationsContent() {
                 <p className="text-xs text-gray-500">
                   Based on filtered recommendations
                 </p>
+                {realized && hasMeasuredSavings && (
+                  <p
+                    className="mt-2 text-sm font-medium text-emerald-700"
+                    title={realized.method}
+                    data-testid="saved-so-far"
+                  >
+                    Saved so far: $
+                    {realized.total_realized_usd.toLocaleString(undefined, {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                    {realized.items.some((i) => i.status === "measuring") && (
+                      <span className="ml-1 text-xs font-normal text-gray-500">
+                        (still measuring recently applied ones)
+                      </span>
+                    )}
+                  </p>
+                )}
               </div>
             </div>
           </div>

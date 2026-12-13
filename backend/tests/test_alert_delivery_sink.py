@@ -28,8 +28,15 @@ RECIPIENT = "finops@example.com"
 
 
 @pytest.fixture
-def slack_sink():
-    """A local Slack stand-in: records every JSON payload POSTed to it."""
+def slack_sink(monkeypatch):
+    """A local Slack stand-in: records every JSON payload POSTed to it.
+
+    The webhook URL policy (HLX-107) refuses non-Slack hosts; its dev-only loopback opt-in lets
+    this local server stand in for Slack.
+    """
+    settings = get_settings()
+    monkeypatch.setattr(settings, "SLACK_WEBHOOK_ALLOW_LOOPBACK", True)
+    monkeypatch.setattr(settings, "ENV", "dev")
     received: list[dict] = []
 
     class Handler(BaseHTTPRequestHandler):

@@ -267,12 +267,15 @@ def update_team_member(
 
 def _keep_an_owner(db: Session, *, team_id: UUID, leaving: TeamMember) -> None:
     """Refuse a change that would leave the team with no owner."""
-    other_owners = (
+    # Lock the owner rows first (PostgreSQL; SQLite ignores it), so two owners removing each other at
+    # the same moment cannot both see "one other owner left" and leave the team with none.
+    owners = (
         db.query(TeamMember)
-        .filter(TeamMember.team_id == team_id, TeamMember.role == TeamRole.OWNER, TeamMember.id != leaving.id)
-        .count()
+        .filter(TeamMember.team_id == team_id, TeamMember.role == TeamRole.OWNER)
+        .with_for_update()
+        .all()
     )
-    if other_owners == 0:
+    if not any(owner.id != leaving.id for owner in owners):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="A team must keep at least one owner. Make someone else an owner first.",

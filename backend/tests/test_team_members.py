@@ -142,3 +142,15 @@ def test_the_last_owner_cannot_leave_or_step_down(client, db_session, team):
     assert promoted.status_code == 200, promoted.text
     assert client.delete(owner_path, headers=owner).status_code == 204
     assert _members(db_session, team_id)["admin@example.com"] == TeamRole.OWNER
+
+
+def test_an_admin_may_manage_other_admins_and_viewers(client, db_session, team):
+    """Admins manage non-owner roles; only the owner role is reserved to owners."""
+    team_id, p = team
+    admin = p["admin"]["auth"]
+    demoted = client.put(
+        f"/api/v1/teams/{team_id}/members/{p['viewer']['member_id']}", json={"role": "admin"}, headers=admin
+    )
+    assert demoted.status_code == 200, demoted.text
+    assert client.delete(f"/api/v1/teams/{team_id}/members/{p['admin']['member_id']}", headers=admin).status_code == 204
+    assert _members(db_session, team_id) == {"owner@example.com": TeamRole.OWNER, "viewer@example.com": TeamRole.ADMIN}

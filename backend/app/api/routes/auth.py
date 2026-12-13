@@ -87,6 +87,7 @@ def register(
     frontend can display an inline notice to the user.
     """
     from app.services.email_notifications import (
+        email_delivery_mode,
         send_email_verification,
         is_email_configured,
     )
@@ -141,6 +142,8 @@ def register(
         "email_verified": user.email_verified,
         "created_at": user.created_at.isoformat() if user.created_at else None,
         "email_configured": email_configured,
+        # "dev_outbox": written to EMAIL_DEV_OUTBOX_DIR on the server, not sent
+        "email_delivery": email_delivery_mode(),
     }
     return user_dict
 

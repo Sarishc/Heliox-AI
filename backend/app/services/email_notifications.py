@@ -2,12 +2,13 @@
 
 import json
 import logging
+import os
 import uuid
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
-from app.core.config import get_settings
+from app.core.config import get_settings, is_development_env
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -35,9 +36,16 @@ def _dev_outbox_dir() -> Optional[Path]:
     """The dev mail outbox folder, when it is in use (no Resend key, and never in production/staging)."""
     if settings.RESEND_API_KEY or not settings.EMAIL_DEV_OUTBOX_DIR:
         return None
-    if settings.ENV in ("production", "staging"):
-        return None  # config validation refuses this too; never write links to disk there
+    if not is_development_env(settings.ENV):
+        return None  # config validation refuses this too; never write links to disk outside development
     return Path(settings.EMAIL_DEV_OUTBOX_DIR)
+
+
+def email_delivery_mode() -> str:
+    """How email leaves this process: "resend", "dev_outbox" (written to disk, not sent) or "none"."""
+    if settings.RESEND_API_KEY:
+        return "resend"
+    return "dev_outbox" if _dev_outbox_dir() is not None else "none"
 
 
 def is_email_enabled() -> bool:
@@ -57,12 +65,16 @@ def is_email_configured() -> bool:
 
 def _write_to_dev_outbox(outbox: Path, *, to_emails: List[str], subject: str, html_body: str) -> bool:
     """Save an email as <stamp>-<id>.json (metadata + body) and .html (to open in a browser)."""
-    outbox.mkdir(parents=True, exist_ok=True)
+    outbox.mkdir(mode=0o700, parents=True, exist_ok=True)  # the files hold live reset links
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     name = f"{stamp}-{uuid.uuid4().hex[:8]}"
     message = {"from": settings.EMAIL_FROM, "to": to_emails, "subject": subject, "html": html_body}
-    (outbox / f"{name}.json").write_text(json.dumps(message, indent=2))
-    (outbox / f"{name}.html").write_text(html_body)
+    for path, content in (
+        (outbox / f"{name}.json", json.dumps(message, indent=2)),
+        (outbox / f"{name}.html", html_body),
+    ):
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
+            handle.write(content)
     logger.info(f"Dev outbox: wrote '{subject}' for {len(to_emails)} recipient(s) to {outbox / name}.html")
     return True
 

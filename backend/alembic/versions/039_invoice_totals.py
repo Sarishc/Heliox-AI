@@ -47,7 +47,8 @@ def upgrade() -> None:
         ),
         sa.UniqueConstraint("team_id", "provider", "month", name="uq_invoice_totals_team_provider_month"),
         sa.CheckConstraint("amount_usd >= 0", name="ck_invoice_totals_amount_nonnegative"),
-        sa.CheckConstraint("month = date_trunc('month', month)::date", name="ck_invoice_totals_month_is_first_day"),
+        # EXTRACT on a date has no time-zone dependency (date_trunc would go through timestamptz)
+        sa.CheckConstraint("EXTRACT(day FROM month) = 1", name="ck_invoice_totals_month_is_first_day"),
     )
     op.create_index("ix_invoice_totals_team_id", "invoice_totals", ["team_id"])
 

@@ -243,3 +243,105 @@ def test_enter_an_invoice_and_read_the_reconciliation_over_http(client, db_sessi
 )
 def test_invalid_invoices_are_refused(client, payload):
     assert client.put("/api/v1/reconciliation/invoices", json=payload).status_code == 422
+
+
+def test_exactly_1_percent_is_not_flagged(db_session, team):
+    # $10,000 against $10,101.01: -$101.01 / $10,101.01 = -1.00%
+    _spend(db_session, team, MARCH, 10, 1000)
+    set_invoice(db_session, team.id, "aws", MARCH, Decimal("10101.01"))
+
+    row = _row(_march(db_session, team), "aws", MARCH)
+
+    assert row.difference_pct == -1.00
+    assert row.flagged is False
+
+
+def test_1_01_percent_is_flagged(db_session, team):
+    # $10,101 against $10,000: +1.01%
+    _spend(db_session, team, MARCH, 1, 10101)
+    set_invoice(db_session, team.id, "aws", MARCH, Decimal("10000.00"))
+
+    row = _row(_march(db_session, team), "aws", MARCH)
+
+    assert row.difference_pct == 1.01
+    assert row.flagged is True
+
+
+def test_the_flag_follows_the_percentage_shown(db_session, team):
+    # $10,100.40 against $10,000: +1.004%, shown as 1.00%
+    _spend(db_session, team, MARCH, 1, "10100.40")
+    set_invoice(db_session, team.id, "aws", MARCH, Decimal("10000.00"))
+
+    row = _row(_march(db_session, team), "aws", MARCH)
+
+    assert row.difference_pct == 1.00
+    assert row.flagged is False  # a "1.00%" row is never labelled "over 1% off"
+
+
+def test_changes_to_invoice_totals_are_audited(client, db_session, team):
+    from app.models.audit_log import AuditLog
+
+    client.put("/api/v1/reconciliation/invoices", json={"provider": "aws", "month": "2026-03", "amount_usd": 100})
+    client.put("/api/v1/reconciliation/invoices", json={"provider": "aws", "month": "2026-03", "amount_usd": 90.5})
+    assert (
+        client.delete("/api/v1/reconciliation/invoices", params={"provider": "aws", "month": "2026-03"}).status_code
+        == 204
+    )
+
+    events = (
+        db_session.query(AuditLog)
+        .filter(AuditLog.team_id == team.id, AuditLog.action.like("invoice_total_%"))
+        .order_by(AuditLog.created_at)
+        .all()
+    )
+    # compared as a set: SQLite timestamps have one-second resolution, so created_at can tie
+    assert {(e.action, e.event_metadata["old_amount_usd"], e.event_metadata["new_amount_usd"]) for e in events} == {
+        ("invoice_total_set", None, "100.00"),
+        ("invoice_total_set", "100.00", "90.50"),
+        ("invoice_total_removed", "90.50", None),
+    }
+
+
+def test_removing_a_missing_invoice_is_404(client):
+    assert (
+        client.delete("/api/v1/reconciliation/invoices", params={"provider": "aws", "month": "2026-03"}).status_code
+        == 404
+    )
+
+
+@pytest.mark.parametrize("months", [0, 25])
+def test_the_months_window_is_bounded(client, months):
+    assert client.get("/api/v1/reconciliation", params={"months": months}).status_code == 422
+
+
+def test_an_ingest_only_key_cannot_change_invoices(db_session, team):
+    # Free teams' ingest-only key works on /ingest/* and nowhere else (no dependency overrides here)
+    from fastapi.testclient import TestClient
+
+    from app.core.db import get_db
+    from app.main import app
+    from app.models.team_api_key import TeamAPIKey
+
+    raw = TeamAPIKey.generate_key()
+    db_session.add(TeamAPIKey(team_id=team.id, key_name="ingest", key_hash=TeamAPIKey.hash_key(raw), scope="ingest"))
+    db_session.commit()
+
+    def _get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _get_db
+    try:
+        http = TestClient(app)
+        headers = {"X-API-Key": raw}
+        put = http.put(
+            "/api/v1/reconciliation/invoices",
+            json={"provider": "aws", "month": "2026-03", "amount_usd": 1},
+            headers=headers,
+        )
+        delete = http.delete(
+            "/api/v1/reconciliation/invoices", params={"provider": "aws", "month": "2026-03"}, headers=headers
+        )
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+    assert put.status_code == 403
+    assert delete.status_code == 403

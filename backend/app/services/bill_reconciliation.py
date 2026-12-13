@@ -1,8 +1,10 @@
 """Bill reconciliation (HLX-084): Heliox's monthly total per provider against the invoice.
 
 difference = Heliox total - invoice total; difference_pct = difference / invoice x 100.
-A month is flagged when |difference_pct| > TOLERANCE_PCT, or when the invoice shows spend Heliox
-never saw. Providers are compared lower-cased; all GPU types of a provider are summed.
+A month is flagged when |difference_pct|, rounded to the 2 decimals shown, is over TOLERANCE_PCT
+(so "1.00%" is never flagged), or when the invoice shows spend Heliox never saw. Providers are
+compared lower-cased; all GPU types of a provider are summed. Heliox's total is GPU/inference cost
+(CostSnapshot); an invoice that also covers storage or egress will differ by that amount.
 """
 
 from __future__ import annotations
@@ -60,9 +62,9 @@ def _row(provider: str, month: date, heliox: Decimal, invoice: Optional[InvoiceT
     billed = Decimal(invoice.amount_usd)
     difference = heliox - billed
     if billed > 0:
-        exact_pct = difference / billed * 100
-        pct: Optional[float] = float(round(exact_pct, 2))
-        flagged = abs(exact_pct) > TOLERANCE_PCT
+        shown_pct = round(difference / billed * 100, 2)
+        pct: Optional[float] = float(shown_pct)
+        flagged = abs(shown_pct) > TOLERANCE_PCT  # judged on the figure the user sees
     else:
         pct = None  # a $0 bill: any Heliox spend is a mismatch, but there is no percentage
         flagged = difference != 0
@@ -104,6 +106,18 @@ def reconcile(db: Session, team_id: UUID, first_month: date, last_month: date) -
         for provider, month in sorted(set(totals) | set(invoices), key=lambda k: (-k[1].toordinal(), k[0]))
     ]
     return ReconciliationResponse(rows=rows, flagged_count=sum(r.flagged for r in rows))
+
+
+def get_invoice(db: Session, team_id: UUID, provider: str, month: date) -> Optional[InvoiceTotal]:
+    return (
+        db.query(InvoiceTotal)
+        .filter(
+            InvoiceTotal.team_id == team_id,
+            InvoiceTotal.provider == normalize_provider(provider),
+            InvoiceTotal.month == month_start(month),
+        )
+        .first()
+    )
 
 
 def set_invoice(

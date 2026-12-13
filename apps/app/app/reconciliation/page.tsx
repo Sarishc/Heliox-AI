@@ -63,7 +63,7 @@ function ReconciliationContent() {
     try {
       await fetchJson("/api/v1/reconciliation/invoices", {
         method: "PUT",
-        body: JSON.stringify({ provider, month, amount_usd: Number(amount), note: note.trim() || null }),
+        body: JSON.stringify({ provider, month, amount_usd: amount.trim(), note: note.trim() || null }),
       });
       setAmount("");
       setNote("");
@@ -82,7 +82,8 @@ function ReconciliationContent() {
     reload();
   };
 
-  const amountValid = amount.trim() !== "" && Number.isFinite(Number(amount)) && Number(amount) >= 0;
+  // Dollars and up to 2 cents only: Number() would also accept "1e3" and "0x10"
+  const amountValid = /^\d+(\.\d{1,2})?$/.test(amount.trim());
 
   return (
     <div className="space-y-6">
@@ -91,7 +92,8 @@ function ReconciliationContent() {
         <h1 className="text-2xl font-semibold text-slate-900">Does Heliox match your cloud bill?</h1>
         <p className="mt-2 text-sm text-slate-500">
           Enter each provider&apos;s invoice total. Heliox compares it with its own total for that month and flags
-          any difference over {data?.tolerance_pct ?? 1}%.
+          any difference over {data?.tolerance_pct ?? 1}%. Heliox tracks GPU and inference cost, so enter the
+          GPU part of the bill: storage, egress and other services on the same invoice will show as a difference.
         </p>
       </div>
 

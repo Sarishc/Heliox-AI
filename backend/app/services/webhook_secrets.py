@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.integrations.encryption import get_encryption
 from app.models.alert_settings import AlertSettings
+from app.services.webhook_url_policy import check_webhook_url
 
 
 def mask_webhook(url: Optional[str]) -> Optional[str]:
@@ -52,6 +53,7 @@ def set_webhook_url(db: Session, team_id: UUID, webhook_url: Optional[str]) -> N
         settings = AlertSettings(team_id=team_id)
         db.add(settings)
     if webhook_url:
+        webhook_url = check_webhook_url(webhook_url)  # refuse internal or non-Slack targets (HLX-107)
         settings.slack_webhook_encrypted = get_encryption().encrypt_string(webhook_url)
         settings.enable_slack = True
     else:

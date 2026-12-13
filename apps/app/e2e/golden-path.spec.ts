@@ -40,8 +40,8 @@ test("golden path: signup -> key -> ingest -> dashboard -> forecast", async ({ p
   await page.getByPlaceholder("Default key").fill("golden agent");
   await page.getByRole("button", { name: "Save and create key" }).click();
   await expect(page.getByRole("heading", { name: "Save your API key" })).toBeVisible({ timeout: 15_000 });
-  const apiKey = (await page.locator(".font-mono").first().innerText()).trim();
-  expect(apiKey.length).toBeGreaterThan(20);
+  const apiKey = (await page.getByTestId("api-key-display").innerText()).trim();
+  expect(apiKey).toMatch(/^\S{20,}$/);
 
   // 3. The agent sends two weeks of cost data with that key
   const records = Array.from({ length: DAYS }, (_, i) => ({
@@ -55,17 +55,32 @@ test("golden path: signup -> key -> ingest -> dashboard -> forecast", async ({ p
     data: { records },
   });
   expect(ingest.status(), await ingest.text()).toBe(200);
+  expect((await ingest.json()).status).toBe("success");
+
+  // The browser session is in place before the dashboard's first read
+  const me = await page.request.get(`${BASE_URL}/api/v1/me`);
+  expect(me.status(), await me.text()).toBe(200);
 
   // 4. The dashboard shows the team's spend (session-authenticated reads through the /api proxy)
   const kpis = page.waitForResponse((r) => r.url().includes("/api/v1/costs/kpis") && r.request().method() === "GET");
   await page.goto(`${BASE_URL}/`);
   const kpiResponse = await kpis;
   expect(kpiResponse.status()).toBe(200);
-  expect(JSON.stringify(await kpiResponse.json())).not.toBe("[]");
+  // Exactly this team's data: all-time spend is every record sent above, no more, no less
+  const allTime = ((await kpiResponse.json()) as { label: string; value: number }[]).find(
+    (k) => k.label === "Total Spend (All Time)",
+  );
+  expect(allTime?.value).toBeCloseTo(DAYS * DAILY_COST, 2);
   await expect(page.getByRole("heading", { name: "Executive Overview" }).first()).toBeVisible({ timeout: 15_000 });
 
   // 5. The forecast is built from that history, not the "not enough data" empty state
-  const forecast = page.waitForResponse((r) => r.url().includes("/api/v1/forecast/spend"));
+  const forecast = page.waitForResponse(
+    (r) =>
+      r.request().method() === "GET" &&
+      r.url().includes("/api/v1/forecast/spend") &&
+      r.url().includes("horizon_days=") &&
+      r.url().includes("allow_empty=true"),
+  );
   await page.goto(`${BASE_URL}/forecast`);
   const forecastResponse = await forecast;
   expect(forecastResponse.status()).toBe(200);

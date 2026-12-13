@@ -167,6 +167,7 @@ jobs:
   e2e-golden-path:
     name: E2E Golden Path
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     services:
       redis:
@@ -199,7 +200,6 @@ jobs:
       ENV: dev
       FRONTEND_URL: http://localhost:3000
       CORS_ORIGINS: '["http://localhost:3000"]'
-      INTEGRATIONS_ENCRYPTION_KEY: ${{ secrets.INTEGRATIONS_ENCRYPTION_KEY }}
       STRIPE_SECRET_KEY: sk_test_ci_dummy_key_not_real
       STRIPE_WEBHOOK_SECRET: whsec_ci_dummy_not_real
       ADMIN_API_KEY: ci-admin-key-for-e2e-only
@@ -259,7 +259,7 @@ jobs:
         env:
           PLAYWRIGHT_BASE_URL: http://localhost:3000
           PLAYWRIGHT_API_URL: http://localhost:8000
-        run: pnpm exec playwright test e2e/golden-path.spec.ts --reporter=line
+        run: pnpm exec playwright test e2e/golden-path.spec.ts --reporter=line,html
 
       - name: Server logs on failure
         if: failure()
@@ -272,7 +272,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-golden-path
-          path: apps/app/playwright-report
+          path: |
+            apps/app/playwright-report
+            apps/app/test-results
+          if-no-files-found: warn
           retention-days: 7
 
   # ── GPU agent: test, build image, publish on main ─────────────────────────────

@@ -220,9 +220,7 @@ class BudgetGuardrailsService:
         predicted_breach_date: Optional[date],
     ) -> None:
         thresholds = sorted(set(policy.alert_thresholds or [0.7, 0.85, 1.0]))
-        webhook_url = self._get_team_webhook(policy.team_id)
-        email_recipients, email_enabled = self._get_team_email_config(policy.team_id)
-
+        newly_crossed = []
         for threshold in thresholds:
             if percent_used < float(threshold):
                 continue
@@ -234,69 +232,81 @@ class BudgetGuardrailsService:
                     BudgetEvent.date <= as_of,
                 )
             ).first()
-            if existing:
-                continue
-            delivered_via = "none"
-            if webhook_url:
-                slack_service = SlackNotificationService(webhook_url=webhook_url)
-                slack_delivered = self._send_budget_alert(
-                    slack_service,
-                    policy=policy,
-                    mtd_spend=mtd_spend,
-                    forecasted_eom_spend=forecasted_eom,
-                    percent_used=percent_used,
-                    predicted_breach_date=predicted_breach_date,
-                )
-                if slack_delivered:
-                    delivered_via = "slack"
-            if email_enabled and email_recipients:
-                email_delivered = self._send_budget_alert_email(
-                    to_emails=email_recipients,
-                    policy=policy,
-                    mtd_spend=mtd_spend,
-                    forecasted_eom_spend=forecasted_eom,
-                    percent_used=percent_used,
-                    predicted_breach_date=predicted_breach_date,
-                )
-                if email_delivered:
-                    delivered_via = f"{delivered_via},email" if delivered_via != "none" else "email"
-            event = BudgetEvent(
-                team_id=policy.team_id,
-                budget_policy_id=policy.id,
-                date=as_of,
-                threshold=Decimal(str(threshold)),
-                spend_usd=Decimal(str(round(mtd_spend, 2))),
-                budget_usd=policy.monthly_budget_usd,
+            if not existing:
+                newly_crossed.append(threshold)
+        if not newly_crossed:
+            return
+
+        # One alert per evaluation, however many thresholds it crossed: a jump from 60% to 140%
+        # is one event for the people reading Slack and email, not three identical messages.
+        webhook_url = self._get_team_webhook(policy.team_id)
+        email_recipients, email_enabled = self._get_team_email_config(policy.team_id)
+        delivered_via = "none"
+        if webhook_url:
+            slack_service = SlackNotificationService(webhook_url=webhook_url)
+            slack_delivered = self._send_budget_alert(
+                slack_service,
+                policy=policy,
+                mtd_spend=mtd_spend,
+                forecasted_eom_spend=forecasted_eom,
+                percent_used=percent_used,
                 predicted_breach_date=predicted_breach_date,
-                delivered_via=delivered_via,
             )
-            self.db.add(event)
-            self.db.commit()
+            if slack_delivered:
+                delivered_via = "slack"
+        if email_enabled and email_recipients:
+            email_delivered = self._send_budget_alert_email(
+                to_emails=email_recipients,
+                policy=policy,
+                mtd_spend=mtd_spend,
+                forecasted_eom_spend=forecasted_eom,
+                percent_used=percent_used,
+                predicted_breach_date=predicted_breach_date,
+            )
+            if email_delivered:
+                delivered_via = f"{delivered_via},email" if delivered_via != "none" else "email"
 
-            # Publish SSE event (fire-and-forget — never blocks the budget flow)
-            try:
-                from app.core.events import EventType, HelioxEvent, publish_event_sync
-
-                evt_type = EventType.BUDGET_BREACH if float(threshold) >= 1.0 else EventType.BUDGET_WARNING
-                publish_event_sync(
-                    str(policy.team_id),
-                    HelioxEvent(
-                        event_type=evt_type,
-                        team_id=str(policy.team_id),
-                        payload={
-                            "policy_id": str(policy.id),
-                            "project": policy.project or "all",
-                            "environment": (policy.environment.value if policy.environment else "all"),
-                            "threshold_pct": round(float(threshold) * 100),
-                            "percent_used": round(percent_used * 100, 1),
-                            "mtd_spend_usd": round(mtd_spend, 2),
-                            "budget_usd": float(policy.monthly_budget_usd),
-                            "predicted_breach_date": (str(predicted_breach_date) if predicted_breach_date else None),
-                        },
-                    ),
+        # Record every crossed threshold, so later evaluations this month do not alert for them again
+        for threshold in newly_crossed:
+            self.db.add(
+                BudgetEvent(
+                    team_id=policy.team_id,
+                    budget_policy_id=policy.id,
+                    date=as_of,
+                    threshold=Decimal(str(threshold)),
+                    spend_usd=Decimal(str(round(mtd_spend, 2))),
+                    budget_usd=policy.monthly_budget_usd,
+                    predicted_breach_date=predicted_breach_date,
+                    delivered_via=delivered_via,
                 )
-            except Exception as _pub_err:
-                logger.debug("budget_guardrails: SSE publish skipped — %s", _pub_err)
+            )
+        self.db.commit()
+
+        # Publish one SSE event for the highest threshold crossed (fire-and-forget, never blocks the budget flow)
+        threshold = newly_crossed[-1]
+        try:
+            from app.core.events import EventType, HelioxEvent, publish_event_sync
+
+            evt_type = EventType.BUDGET_BREACH if float(threshold) >= 1.0 else EventType.BUDGET_WARNING
+            publish_event_sync(
+                str(policy.team_id),
+                HelioxEvent(
+                    event_type=evt_type,
+                    team_id=str(policy.team_id),
+                    payload={
+                        "policy_id": str(policy.id),
+                        "project": policy.project or "all",
+                        "environment": (policy.environment.value if policy.environment else "all"),
+                        "threshold_pct": round(float(threshold) * 100),
+                        "percent_used": round(percent_used * 100, 1),
+                        "mtd_spend_usd": round(mtd_spend, 2),
+                        "budget_usd": float(policy.monthly_budget_usd),
+                        "predicted_breach_date": (str(predicted_breach_date) if predicted_breach_date else None),
+                    },
+                ),
+            )
+        except Exception as _pub_err:
+            logger.debug("budget_guardrails: SSE publish skipped — %s", _pub_err)
 
     def _get_team_webhook(self, team_id: UUID) -> Optional[str]:
         from app.services.webhook_secrets import get_webhook_url

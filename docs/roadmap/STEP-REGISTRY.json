@@ -795,14 +795,14 @@
       "depends_on": [
         "HLX-031"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "an over-budget event produces exactly one Slack payload and one email in the sink",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-035-alert-delivery-sink",
+      "pr": 55,
+      "evidence": "2 of 3 new sink tests failed before the fix (3 Slack payloads for one jump to 140%); full suite SQLite 960 passed, PostgreSQL 959 passed; review APPROVE; CI-only #56"
     },
     {
       "id": "HLX-036",
@@ -1581,16 +1581,16 @@
       "depends_on": [
         "HLX-010"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "The user knows within seconds that setup worked, instead of guessing",
       "acceptance": "API test: status shows no data, then ingest, then `first_data_at` is set; e2e: the wizard tick appears within 10 s of the ingest",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-075-onboarding-data-received",
+      "pr": 58,
+      "evidence": "4 PostgreSQL API tests (fail without change); full suite SQLite 962/PostgreSQL 962 passed at 34bdde1; review APPROVE, fixes applied"
     },
     {
       "id": "HLX-076",
@@ -1848,16 +1848,16 @@
       "area": "savings",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Customers act on recommendations because they can verify them",
       "acceptance": "API returns evidence fields; hand-computed $ matches for each recommendation type (test)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-088-recommendation-evidence",
+      "pr": 59,
+      "evidence": "13 hand-computed tests (8 failed on main); 47 related tests pass; review REQUEST_CHANGES, all applied in d3fc510; full suite not yet run on final commit"
     },
     {
       "id": "HLX-089",
@@ -1875,7 +1875,7 @@
       "source": "market-readiness-roadmap",
       "effort": "L",
       "impact": "**Proves Heliox's ROI** in the customer's own numbers: the renewal argument",
-      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual × days (test); no saving when cost did not drop; per-team isolation (test)",
+      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual \u00d7 days (test); no saving when cost did not drop; per-team isolation (test)",
       "branch": null,
       "pr": null,
       "evidence": []
@@ -2240,16 +2240,16 @@
       "area": "security",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "Removes a server-side request forgery path",
       "acceptance": "Internal, metadata and http URLs refused on save and at send; hooks.slack.com accepted; a localhost sink works only when ENV=dev (tests)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-107-webhook-url-ssrf",
+      "pr": 57,
+      "evidence": "74 policy/API/send-time tests (68 failed on main); full suite SQLite 1020 passed, PostgreSQL 1019 passed at 9c9c7fc; security review APPROVE (~300 parser-differential URLs, no bypass), findings applied"
     },
     {
       "id": "HLX-108",

@@ -3,6 +3,7 @@ work end to end locally. Each email lands in the folder as .json + .html instead
 
 import json
 import re
+import uuid
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,8 @@ from app.core.db import get_db
 from app.main import app
 from app.models.user import User
 
-EMAIL = "outbox-user@example.com"
+# Unique per run: login rate limits live in Redis, which the SQLite and PostgreSQL passes share
+EMAIL = f"outbox-user-{uuid.uuid4().hex[:8]}@example.com"
 PASSWORD = "first-password-123"
 
 

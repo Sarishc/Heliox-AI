@@ -18,12 +18,12 @@
   },
   "current_step": "HLX-077",
   "last_run": {
-    "date": "2026-12-13",
+    "date": "2026-12-14",
     "kind": "scheduled",
     "steps_attempted": [
-      "HLX-083"
+      "HLX-086"
     ],
-    "notes": "HLX-083 #67 (stacked on #64) + CI-only #68. Merged main into #25,#29,#31,#35,#38,#48,#49,#26 branches and #66. Fixed #25 outbox test (HLX-001 guard). #35 CI: test_rate_limit_identity failed in CI, passes locally (UNVERIFIED cause). Next: HLX-077, 081, 086; check CI of merged-main pushes."
+    "notes": "HLX-086 #69 (main-based). Fixed #35 CI flake (test_rate_limit_identity: fixed-window boundary; clock pinned, commit 79a0f30; CI re-run pending). >8 automation PRs open so only 1 new step. Next: HLX-077 (stack on HLX-010 branch), HLX-081; check CI on #35, #44/#51 CI-only Docker failures need fresh push (owner call)."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -64,7 +64,8 @@
     64,
     65,
     66,
-    67
+    67,
+    69
   ],
   "pr_stack": {
     "26": "main",
@@ -85,7 +86,8 @@
     "51": "feature/HLX-024-viewer-rbac-matrix",
     "59": "main",
     "63": "main",
-    "67": "feature/HLX-084-bill-reconciliation"
+    "67": "feature/HLX-084-bill-reconciliation",
+    "69": "main"
   },
   "open_owner_decisions": [
     "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",

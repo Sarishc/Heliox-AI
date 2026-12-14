@@ -1833,16 +1833,22 @@
       "area": "numbers",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "No silent double counting, and customers know how current a number is",
       "acceptance": "Re-ingesting a changed day updates the total once (test); the UI shows \"as of\"",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-086-as-of-freshness",
+      "pr": 69,
+      "evidence": [
+        "backend full suite on PG16(UTC)+Redis, py3.11: 1063 passed, 6 skipped; black/ruff clean",
+        "pnpm --filter app test:unit 19 pass; pnpm --filter app build OK",
+        "re-ingest of a restated day already replaced the figure (upsert); regression tests added; asOf added to /costs/kpis and shown in KPI strip",
+        "UI not viewed in a browser: UNVERIFIED visually"
+      ],
+      "review": "independent subagent, diff only: no findings"
     },
     {
       "id": "HLX-087",
@@ -1904,7 +1910,7 @@
       "source": "market-readiness-roadmap",
       "effort": "L",
       "impact": "**Proves Heliox's ROI** in the customer's own numbers: the renewal argument",
-      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual \u00d7 days (test); no saving when cost did not drop; per-team isolation (test)",
+      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual × days (test); no saving when cost did not drop; per-team isolation (test)",
       "branch": "feature/HLX-089-realized-savings",
       "pr": 61,
       "evidence": [

@@ -1722,16 +1722,22 @@
         "F-16"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Customers without API access or with on-prem clusters still get data in",
       "acceptance": "Upload with 2 bad rows: 98 imported and 2 rejected with reasons; re-upload imports 0 new rows (test + e2e)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-081-csv-upload",
+      "pr": 70,
+      "evidence": [
+        "commits 3130603, 31104c6; tests/test_csv_upload_team_admin.py 12 tests (first 7 failed without change)",
+        "full backend suite PG16(UTC)+Redis, py3.11: 1072 passed, 6 skipped; black/ruff clean; tsc clean; app test:unit pass",
+        "pnpm --filter app build exits 1 on the Next.js security-advisory gate (HLX-066/#31), compile+typecheck pass: UNVERIFIED full build",
+        "no Playwright e2e written: acceptance asks for e2e, still open; UI not viewed in a browser: UNVERIFIED"
+      ],
+      "review": "independent subagent, diff only: REQUEST_CHANGES (batch loss on out-of-range cost, row numbers, duplicates, key tests); all applied in 31104c6, not re-reviewed"
     },
     {
       "id": "HLX-082",

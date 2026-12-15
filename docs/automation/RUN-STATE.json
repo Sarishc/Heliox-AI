@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-13",
+  "updated": "2026-12-15",
   "baseline_commit": "177ea6a897c2265a5d055956bc32df74354da807",
   "schedule": {
     "status": "ACTIVE",
@@ -18,12 +18,12 @@
   },
   "current_step": "HLX-077",
   "last_run": {
-    "date": "2026-12-14",
+    "date": "2026-12-15",
     "kind": "scheduled",
     "steps_attempted": [
-      "HLX-086"
+      "HLX-081"
     ],
-    "notes": "HLX-086 #69 (main-based). Fixed #35 CI flake (test_rate_limit_identity: fixed-window boundary; clock pinned, commit 79a0f30; CI re-run pending). >8 automation PRs open so only 1 new step. Next: HLX-077 (stack on HLX-010 branch), HLX-081; check CI on #35, #44/#51 CI-only Docker failures need fresh push (owner call)."
+    "notes": "HLX-081 #70 (main-based, CI queued at push). #35 CI now green (11/11). No in_review PR newly merged into main (#53,#58 merged into stacked branches only). >8 PRs open so 1 new step. Next: HLX-081 e2e + CI check, HLX-077 (stack on HLX-010/#58), HLX-078, HLX-093."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -65,7 +65,8 @@
     65,
     66,
     67,
-    69
+    69,
+    70
   ],
   "pr_stack": {
     "26": "main",
@@ -87,7 +88,8 @@
     "59": "main",
     "63": "main",
     "67": "feature/HLX-084-bill-reconciliation",
-    "69": "main"
+    "69": "main",
+    "70": "main"
   },
   "open_owner_decisions": [
     "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",

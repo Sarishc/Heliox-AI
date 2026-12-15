@@ -28,6 +28,7 @@ import { fetchJson } from "@/lib/api";
 import { isDemoMode } from "@/lib/demoData";
 
 // Existing forms
+import CostCsvUploadCard from "@/components/CostCsvUploadCard";
 import AWSIntegrationForm from "@/components/AWSIntegrationForm";
 import AzureIntegrationForm from "@/components/AzureIntegrationForm";
 import GCPIntegrationForm from "@/components/GCPIntegrationForm";
@@ -242,6 +243,8 @@ function IntegrationsContent() {
           )}
         </CardContent>
       </Card>
+
+      <CostCsvUploadCard />
 
       {/* AWS Form Modal */}
       <Modal

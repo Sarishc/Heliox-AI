@@ -7,7 +7,7 @@ import logging
 from datetime import date as date_type
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -47,6 +47,13 @@ class CostExport(BaseModel):
 
     export_metadata: Optional[Dict] = Field(None, description="Export metadata")
     cost_data: List[CostDataRecord] = Field(..., min_length=1, description="List of cost records")
+
+
+class CsvRowError(BaseModel):
+    """One CSV row that was rejected, with the reason."""
+
+    row: int
+    reason: str
 
 
 class IngestionResult(BaseModel):
@@ -209,6 +216,21 @@ class CostIngestionService:
         return "updated" if existing else "inserted"
 
     @staticmethod
+    def parse_csv_rows(csv_content: str) -> Tuple[List[CostDataRecord], List[CsvRowError]]:
+        """
+        Parse CSV content into valid records and per-row rejections (HLX-081).
+
+        Never raises for a bad data row; only a missing or invalid header raises ValueError.
+        Row numbers are file lines (the header is row 1).
+        """
+        records, messages = CostIngestionService._parse_csv(csv_content)
+        rejected: List[CsvRowError] = []
+        for message in messages:
+            prefix, _, reason = message.partition(": ")
+            rejected.append(CsvRowError(row=int(prefix.removeprefix("Row ")), reason=reason))
+        return records, rejected
+
+    @staticmethod
     def parse_csv_file(csv_content: str) -> List[CostDataRecord]:
         """
         Parse CSV content and return list of validated CostDataRecord objects.
@@ -226,6 +248,25 @@ class CostIngestionService:
         Raises:
             ValueError: If CSV format is invalid or data validation fails
         """
+        records, errors = CostIngestionService._parse_csv(csv_content)
+
+        if errors and not records:
+            # If we have errors and no valid records, raise with all errors
+            raise ValueError(f"CSV parsing failed with {len(errors)} error(s). " f"First error: {errors[0]}")
+
+        if not records:
+            raise ValueError("CSV file contains no valid data rows")
+
+        logger.info(
+            f"Successfully parsed {len(records)} records from CSV"
+            + (f" ({len(errors)} rows had errors)" if errors else "")
+        )
+
+        return records
+
+    @staticmethod
+    def _parse_csv(csv_content: str) -> Tuple[List[CostDataRecord], List[str]]:
+        """Parse rows; returns (valid records, "Row N: reason" messages)."""
         errors: List[str] = []
         records: List[CostDataRecord] = []
 
@@ -310,19 +351,7 @@ class CostIngestionService:
                     errors.append(f"Row {row_num}: Unexpected error: {str(e)}")
                     continue
 
-            if errors and not records:
-                # If we have errors and no valid records, raise with all errors
-                raise ValueError(f"CSV parsing failed with {len(errors)} error(s). " f"First error: {errors[0]}")
-
-            if not records:
-                raise ValueError("CSV file contains no valid data rows")
-
-            logger.info(
-                f"Successfully parsed {len(records)} records from CSV"
-                + (f" ({len(errors)} rows had errors)" if errors else "")
-            )
-
-            return records
+            return records, errors
 
         except csv.Error as e:
             raise ValueError(f"CSV parsing error: {str(e)}")

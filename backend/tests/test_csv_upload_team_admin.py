@@ -130,3 +130,78 @@ def test_missing_header_columns_is_a_400(client, db_session):
 
     assert resp.status_code == 400
     assert "missing required columns" in resp.json()["message"]
+
+
+def test_out_of_range_cost_is_one_rejected_row_and_the_rest_are_kept(client, db_session):
+    team = _member(db_session, TeamRole.ADMIN)
+    text = HEADER + "2026-01-01,aws,a100,5.00\n2026-01-02,aws,a100,1e12\n2026-01-03,aws,a100,7.00\n"
+
+    body = _upload(client, text).json()
+
+    assert body["imported"] == 2
+    assert [(r["row"], "too large" in r["reason"]) for r in body["rejected"]] == [(3, True)]
+    assert db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team.id).count() == 2
+
+
+def test_duplicate_rows_in_one_file_are_rejected_not_silently_overwritten(client, db_session):
+    team = _member(db_session, TeamRole.ADMIN)
+    text = HEADER + "2026-01-01,aws,a100,5.00\n2026-01-01,AWS,A100,9.00\n"
+
+    body = _upload(client, text).json()
+
+    assert body["imported"] == 1 and body["updated"] == 0
+    assert body["rejected"] == [{"row": 3, "reason": "Duplicate of row 2"}]
+    snap = db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team.id).one()
+    assert float(snap.cost_usd) == 5.0
+
+
+def test_row_numbers_are_file_lines_and_short_rows_get_a_plain_reason(client, db_session):
+    _member(db_session, TeamRole.ADMIN)
+    text = HEADER + "2026-01-01,aws,a100,5.00\n\n2026-01-02,aws\n"
+
+    body = _upload(client, text).json()
+
+    assert body["imported"] == 1
+    assert body["rejected"][0]["row"] == 4
+    assert body["rejected"][0]["reason"] == "Missing gpu_type field"
+
+
+def test_ingest_scoped_api_key_cannot_upload(client, db_session):
+    from app.models.team_api_key import TeamAPIKey
+
+    team = Team(name="Key Team")
+    db_session.add(team)
+    db_session.commit()
+    raw = TeamAPIKey.generate_key()
+    db_session.add(TeamAPIKey(team_id=team.id, key_name="agent", key_hash=TeamAPIKey.hash_key(raw), scope="ingest"))
+    db_session.commit()
+
+    resp = client.post(
+        URL,
+        files={"file": ("c.csv", (HEADER + "2026-01-01,aws,a100,5\n").encode(), "text/csv")},
+        headers={"X-API-Key": raw},
+    )
+
+    assert resp.status_code == 403
+    assert db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team.id).count() == 0
+
+
+def test_full_access_api_key_uploads_only_into_its_own_team(client, db_session):
+    from app.models.team_api_key import TeamAPIKey
+
+    team, other = Team(name="Full Key Team"), Team(name="Bystander")
+    db_session.add_all([team, other])
+    db_session.commit()
+    raw = TeamAPIKey.generate_key()
+    db_session.add(TeamAPIKey(team_id=team.id, key_name="admin", key_hash=TeamAPIKey.hash_key(raw), scope="full"))
+    db_session.commit()
+
+    resp = client.post(
+        URL,
+        files={"file": ("c.csv", (HEADER + "2026-01-01,aws,a100,5\n").encode(), "text/csv")},
+        headers={"X-API-Key": raw},
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team.id).count() == 1
+    assert db_session.query(CostSnapshot).filter(CostSnapshot.team_id == other.id).count() == 0

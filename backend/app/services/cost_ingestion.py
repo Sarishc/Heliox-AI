@@ -49,6 +49,9 @@ class CostExport(BaseModel):
     cost_data: List[CostDataRecord] = Field(..., min_length=1, description="List of cost records")
 
 
+MAX_COST_USD = Decimal("10000000000")  # cost_snapshots.cost_usd is Numeric(12, 2)
+
+
 class CsvRowError(BaseModel):
     """One CSV row that was rejected, with the reason."""
 
@@ -216,19 +219,30 @@ class CostIngestionService:
         return "updated" if existing else "inserted"
 
     @staticmethod
-    def parse_csv_rows(csv_content: str) -> Tuple[List[CostDataRecord], List[CsvRowError]]:
+    def parse_csv_rows(csv_content: str) -> Tuple[List[Tuple[int, CostDataRecord]], List[CsvRowError]]:
         """
         Parse CSV content into valid records and per-row rejections (HLX-081).
 
         Never raises for a bad data row; only a missing or invalid header raises ValueError.
         Row numbers are file lines (the header is row 1).
         """
-        records, messages = CostIngestionService._parse_csv(csv_content)
+        records, messages, rows = CostIngestionService._parse_csv(csv_content)
         rejected: List[CsvRowError] = []
         for message in messages:
             prefix, _, reason = message.partition(": ")
             rejected.append(CsvRowError(row=int(prefix.removeprefix("Row ")), reason=reason))
-        return records, rejected
+        # A later row for the same (date, provider, GPU type) would silently overwrite the earlier one.
+        kept: List[Tuple[int, CostDataRecord]] = []
+        first_row: Dict[Tuple, int] = {}
+        for row, record in zip(rows, records):
+            key = (record.date, record.provider.lower().strip(), record.gpu_type.lower().strip(), record.team_id)
+            if key in first_row:
+                rejected.append(CsvRowError(row=row, reason=f"Duplicate of row {first_row[key]}"))
+                continue
+            first_row[key] = row
+            kept.append((row, record))
+        rejected.sort(key=lambda r: r.row)
+        return kept, rejected
 
     @staticmethod
     def parse_csv_file(csv_content: str) -> List[CostDataRecord]:
@@ -248,7 +262,7 @@ class CostIngestionService:
         Raises:
             ValueError: If CSV format is invalid or data validation fails
         """
-        records, errors = CostIngestionService._parse_csv(csv_content)
+        records, errors, _rows = CostIngestionService._parse_csv(csv_content)
 
         if errors and not records:
             # If we have errors and no valid records, raise with all errors
@@ -265,10 +279,11 @@ class CostIngestionService:
         return records
 
     @staticmethod
-    def _parse_csv(csv_content: str) -> Tuple[List[CostDataRecord], List[str]]:
-        """Parse rows; returns (valid records, "Row N: reason" messages)."""
+    def _parse_csv(csv_content: str) -> Tuple[List[CostDataRecord], List[str], List[int]]:
+        """Parse rows; returns (valid records, "Row N: reason" messages, file line of each record)."""
         errors: List[str] = []
         records: List[CostDataRecord] = []
+        rows: List[int] = []
 
         try:
             # Parse CSV
@@ -288,13 +303,14 @@ class CostIngestionService:
                 )
 
             # Parse and validate each row
-            for row_num, row in enumerate(reader, start=2):  # Start at 2 (header is row 1)
+            for row in reader:
+                row_num = reader.line_num  # file line, so blank or multi-line rows do not shift numbers
                 try:
                     # Extract and validate team_id (optional)
-                    team_id = row.get("team_id", "").strip() or None
+                    team_id = (row.get("team_id") or "").strip() or None
 
                     # Extract and validate date
-                    date_str = row.get("date", "").strip()
+                    date_str = (row.get("date") or "").strip()
                     if not date_str:
                         errors.append(f"Row {row_num}: Missing date field")
                         continue
@@ -306,19 +322,19 @@ class CostIngestionService:
                         continue
 
                     # Extract and validate provider
-                    provider = row.get("provider", "").strip()
+                    provider = (row.get("provider") or "").strip()
                     if not provider:
                         errors.append(f"Row {row_num}: Missing provider field")
                         continue
 
                     # Extract and validate gpu_type
-                    gpu_type = row.get("gpu_type", "").strip()
+                    gpu_type = (row.get("gpu_type") or "").strip()
                     if not gpu_type:
                         errors.append(f"Row {row_num}: Missing gpu_type field")
                         continue
 
                     # Extract and validate cost_usd
-                    cost_str = row.get("cost_usd", "").strip()
+                    cost_str = (row.get("cost_usd") or "").strip()
                     if not cost_str:
                         errors.append(f"Row {row_num}: Missing cost_usd field")
                         continue
@@ -327,6 +343,9 @@ class CostIngestionService:
                         cost_value = Decimal(cost_str)
                         if cost_value <= 0:
                             errors.append(f"Row {row_num}: cost_usd must be positive, got {cost_str}")
+                            continue
+                        if not cost_value.is_finite() or cost_value >= MAX_COST_USD:
+                            errors.append(f"Row {row_num}: cost_usd is too large, got {cost_str}")
                             continue
                     except (InvalidOperation, ValueError):
                         errors.append(f"Row {row_num}: Invalid cost_usd value '{cost_str}'. Expected decimal number")
@@ -341,6 +360,7 @@ class CostIngestionService:
                         cost_usd=cost_value,
                     )
                     records.append(record)
+                    rows.append(row_num)
 
                 except ValidationError as e:
                     # Pydantic validation errors
@@ -351,7 +371,7 @@ class CostIngestionService:
                     errors.append(f"Row {row_num}: Unexpected error: {str(e)}")
                     continue
 
-            return records, errors
+            return records, errors, rows
 
         except csv.Error as e:
             raise ValueError(f"CSV parsing error: {str(e)}")
@@ -514,6 +534,35 @@ class CostIngestionService:
             logger.error(f"CSV validation error: {e}")
             # Re-raise as ValueError with clear message
             raise
+
+    def ingest_csv_rows(
+        self, rows: List[Tuple[int, CostDataRecord]], team_id: str
+    ) -> Tuple[int, int, List[CsvRowError]]:
+        """Store parsed CSV rows one savepoint each, so one refused row never loses the others.
+
+        Returns (inserted, updated, rejected). Reasons are generic; details go to the log.
+        """
+        inserted = updated = 0
+        rejected: List[CsvRowError] = []
+        for row, record in rows:
+            try:
+                normalized = self.normalize_record(record, default_team_id=team_id)
+            except ValueError as exc:
+                rejected.append(CsvRowError(row=row, reason=str(exc)))
+                continue
+            try:
+                with self.db.begin_nested():
+                    operation = self.upsert_cost_snapshot(normalized)
+            except Exception:
+                logger.exception("CSV row %s could not be stored", row)
+                rejected.append(CsvRowError(row=row, reason="Could not be stored"))
+                continue
+            if operation == "inserted":
+                inserted += 1
+            else:
+                updated += 1
+        self.db.commit()
+        return inserted, updated, rejected
 
     def ingest_cost_records(self, *, records: List[CostDataRecord], team_id: Optional[str] = None) -> IngestionResult:
         """

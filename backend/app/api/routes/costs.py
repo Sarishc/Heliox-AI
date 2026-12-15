@@ -260,13 +260,11 @@ def import_cost_csv(
             detail={"message": "No valid rows in the CSV.", "rejected": [r.model_dump() for r in rejected[:100]]},
         )
 
-    result = CostIngestionService(db).ingest_cost_records(records=records, team_id=str(team_id))
-    # Records refused at store time (for example a team_id column naming another team) are
-    # reported as rejected too; their index in `records` is not a file row, so say so.
-    rejected = rejected + [CsvRowError(row=0, reason=message) for message in result.errors]
+    inserted, updated, refused = CostIngestionService(db).ingest_csv_rows(records, str(team_id))
+    rejected = sorted(rejected + refused, key=lambda r: r.row)
     return CsvImportResponse(
-        imported=result.inserted,
-        updated=result.updated,
+        imported=inserted,
+        updated=updated,
         rejected=rejected[:100],
         rejected_count=len(rejected),
     )

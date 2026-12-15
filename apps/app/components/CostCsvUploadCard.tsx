@@ -61,7 +61,7 @@ export default function CostCsvUploadCard() {
         <CardDescription>
           No cloud API access? Upload daily costs as a CSV with the columns{" "}
           <code>date,provider,gpu_type,cost_usd</code> (date as YYYY-MM-DD). Re-uploading the same file
-          does not double count.
+          does not double count, but it replaces any existing figure for the same day, provider and GPU type.
         </CardDescription>
       </CardHeader>
       <CardContent>

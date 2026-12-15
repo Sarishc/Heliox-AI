@@ -1735,7 +1735,8 @@
         "commits 3130603, 31104c6; tests/test_csv_upload_team_admin.py 12 tests (first 7 failed without change)",
         "full backend suite PG16(UTC)+Redis, py3.11: 1072 passed, 6 skipped; black/ruff clean; tsc clean; app test:unit pass",
         "pnpm --filter app build exits 1 on the Next.js security-advisory gate (HLX-066/#31), compile+typecheck pass: UNVERIFIED full build",
-        "no Playwright e2e written: acceptance asks for e2e, still open; UI not viewed in a browser: UNVERIFIED"
+        "no Playwright e2e written: acceptance asks for e2e, still open; UI not viewed in a browser: UNVERIFIED",
+        "CI on #70 head 31104c6: 11/11 checks pass (incl. Frontend Build, Integration Tests, Trivy, Docker); the local build failure was the sandbox advisory gate only"
       ],
       "review": "independent subagent, diff only: REQUEST_CHANGES (batch loss on out-of-range cost, row numbers, duplicates, key tests); all applied in 31104c6, not re-reviewed"
     },

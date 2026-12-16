@@ -15,9 +15,9 @@ from app.integrations.registry import integration_registry
 
 logger = logging.getLogger(__name__)
 
-# A sync is limited to 5 minutes (celery task_time_limit). A run still RUNNING after this long was
-# abandoned by its worker and no longer holds up the next sync.
-SYNC_RUN_STALE_AFTER = timedelta(minutes=15)
+# A run is RUNNING from the moment it is queued, so this covers the wait for a worker as well as the
+# sync itself (at most 5 minutes). Older runs were abandoned and no longer hold up the next sync.
+SYNC_RUN_STALE_AFTER = timedelta(hours=2)
 
 
 @celery_app.task(bind=True, max_retries=3)
@@ -206,6 +206,7 @@ def run_scheduled_syncs():
             .filter(
                 IntegrationConnection.auto_sync_enabled == True,
                 IntegrationConnection.status == IntegrationStatus.ACTIVE,
+                IntegrationConnection.deleted_at.is_(None),
             )
             .all()
         )
@@ -249,7 +250,16 @@ def run_scheduled_syncs():
                 db.refresh(sync_run)
 
                 # Trigger async task
-                run_integration_sync.delay(str(connection.id), str(sync_run.id))
+                try:
+                    run_integration_sync.delay(str(connection.id), str(sync_run.id))
+                except Exception:
+                    # Nothing was queued: close the run, or it would hold up this connection's next sync
+                    logger.error(f"Could not queue sync for connection {connection.id}", exc_info=True)
+                    sync_run.status = SyncStatus.FAILED
+                    sync_run.error = "The sync could not be queued"
+                    sync_run.finished_at = datetime.now(timezone.utc)
+                    db.commit()
+                    continue
                 synced_count += 1
 
                 logger.info(f"Scheduled sync for connection {connection.id}")

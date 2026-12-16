@@ -161,6 +161,7 @@ def test_job_result_survives_losing_the_lock_connection(sessions, pg_engine):
                 text(
                     "SELECT pg_terminate_backend(pid) FROM pg_locks"
                     " WHERE locktype = 'advisory' AND pid <> pg_backend_pid()"
+                    " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
                 )
             )
         return "done"
@@ -223,7 +224,7 @@ def test_abandoned_running_sync_does_not_block_syncs_forever(sessions, queued):
         db.add(
             IntegrationSyncRun(
                 connection_id=connection.id,
-                started_at=datetime.now(timezone.utc) - timedelta(hours=2),
+                started_at=datetime.now(timezone.utc) - timedelta(hours=3),
                 status=SyncStatus.RUNNING,
                 triggered_by="scheduled",
             )
@@ -233,3 +234,64 @@ def test_abandoned_running_sync_does_not_block_syncs_forever(sessions, queued):
     integration_tasks.run_scheduled_syncs()
 
     assert queued == [str(connection.id)]
+
+
+def test_failed_enqueue_is_recorded_and_does_not_stop_the_others(sessions, monkeypatch):
+    with sessions() as db:
+        team = _team(db)
+        ids = {str(_connection(db, team, name).id) for name in ("one", "two")}
+    tried = []
+
+    def broker_down(connection_id, run_id):
+        tried.append(connection_id)
+        raise ConnectionError("broker down")
+
+    monkeypatch.setattr(integration_tasks.run_integration_sync, "delay", broker_down)
+
+    integration_tasks.run_scheduled_syncs()
+
+    assert set(tried) == ids
+    with sessions() as db:
+        assert [run.status for run in db.query(IntegrationSyncRun)] == [SyncStatus.FAILED] * 2
+
+
+def test_deleted_connection_is_not_synced(sessions, queued):
+    with sessions() as db:
+        _connection(db, _team(db), "gone", deleted_at=datetime.now(timezone.utc))
+
+    integration_tasks.run_scheduled_syncs()
+
+    assert queued == []
+
+
+def test_a_retried_bound_task_takes_the_lock_again(sessions):
+    from app.celery_app import celery_app
+
+    attempts = []
+
+    @celery_app.task(bind=True, max_retries=2, default_retry_delay=0, name="test.single_run_retry")
+    @single_run("test.retry")
+    def flaky(self):
+        attempts.append(self.request.retries)
+        if len(attempts) < 2:
+            raise self.retry(exc=ValueError("try again"))
+        return "done"
+
+    try:
+        assert flaky.apply().get() == "done"
+    finally:
+        celery_app.tasks.pop("test.single_run_retry")
+    assert attempts == [0, 1]
+
+
+def test_job_still_runs_when_the_lock_query_fails(monkeypatch):
+    from sqlalchemy import create_engine
+
+    unreachable = create_engine("postgresql+psycopg2://nobody@127.0.0.1:1/none", connect_args={"connect_timeout": 2})
+    monkeypatch.setattr(single_run_module, "engine", unreachable)
+
+    @single_run("test.no_lock")
+    def job():
+        return "done"
+
+    assert job() == "done"

@@ -5,6 +5,10 @@ same job (with the same arguments) that starts meanwhile is skipped, so a slow t
 scheduler cannot repeat its alerts or rows. The lock belongs to a transaction on its own
 connection: PostgreSQL frees it when the job ends or its worker dies.
 
+The lock connection sits idle in its transaction while the job runs. If the server sets
+``idle_in_transaction_session_timeout`` below the job time limit, it drops the lock early; that is
+logged when the job ends.
+
 It prevents overlap only. A run that starts after the previous one finished runs normally.
 """
 

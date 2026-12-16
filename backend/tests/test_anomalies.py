@@ -283,3 +283,8 @@ def test_alerts_escape_names_the_customer_chose(monkeypatch):
     monkeypatch.setattr(email_notifications, "send_email_alert", capture)
     asyncio.run(email_notifications.send_anomaly_alert_email(to_emails=["a@example.com"], anomalies=[anomaly]))
     assert "<a href" not in sent["html_body"] and "&lt;a href" in sent["html_body"]
+
+
+def test_a_short_baseline_is_described_truthfully(db_session):
+    team = _team_with_daily_cost(db_session, "New Team", {1: 400, **{d: 100 for d in range(2, 9)}})
+    assert "average over the 7 days with data in the previous 14 days." in _spike(db_session, team)["message"]

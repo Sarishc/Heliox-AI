@@ -174,6 +174,9 @@ class AnomalyDetectionService:
             if mean <= 0 or value <= mean + self.SPIKE_STD_MULTIPLIER * std or value < mean * self.SPIKE_MIN_RATIO:
                 continue
             ratio = value / mean
+            period = f"the previous {self.BASELINE_DAYS} days"
+            if len(window) < self.BASELINE_DAYS:
+                period = f"the {len(window)} days with data in {period}"
             anomaly: Dict = {
                 "type": f"{label}_spike",
                 "date": str(day),
@@ -191,13 +194,13 @@ class AnomalyDetectionService:
                     excess_usd=round(value - mean, 2),
                     message=(
                         f"Spend on {resource} was ${value:,.2f} on {day}, "
-                        f"{ratio:.1f}x its ${mean:,.2f} average over the previous {self.BASELINE_DAYS} days."
+                        f"{ratio:.1f}x its ${mean:,.2f} average over {period}."
                     ),
                 )
             else:
                 anomaly["message"] = (
                     f"{label.capitalize()} was {value:,.1f} GPU-hours on {day}, {ratio:.1f}x the "
-                    f"{mean:,.1f} average over the previous {self.BASELINE_DAYS} days."
+                    f"{mean:,.1f} average over {period}."
                 )
             anomaly["_baseline_days"] = [d for d, _ in window]  # used, then removed, by _explain_drivers
             found.append(anomaly)
@@ -211,11 +214,14 @@ class AnomalyDetectionService:
         """
         Add to each spike what rose most that day against the same baseline days: for spend, the model
         and its largest job on that provider and GPU type; for utilization, the provider and GPU type.
-        `driver` is None, and the message says so, when nothing recorded explains the spike.
+        `driver` is None when nothing recorded rose; for spend, the message then says so.
         """
         jobs: Dict[tuple, Dict[str, Dict[str, float]]] = {}  # (day, provider, gpu) -> model -> job -> hours
-        if any(a["type"] == "spend_spike" for a in anomalies):
-            for key, job, hours in job_hours_by_day(self.db, team_id, start_date, end_date):
+        spend_spikes = [a for a in anomalies if a["type"] == "spend_spike"]
+        if spend_spikes:
+            first = min(a["_baseline_days"][0] for a in spend_spikes)
+            last = date.fromisoformat(max(a["date"] for a in spend_spikes))
+            for key, job, hours in job_hours_by_day(self.db, team_id, first, last):
                 by_job = jobs.setdefault(key, {}).setdefault(job.model_name, {})
                 by_job[job.job_id] = by_job.get(job.job_id, 0.0) + hours
         usage: Dict[tuple, Dict[tuple[str, str], float]] = {}  # day -> (provider, gpu) -> hours

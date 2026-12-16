@@ -86,4 +86,4 @@ In **Settings** → **Authentication**:
 ## Environment
 
 Set in production:
-- `API_BASE_URL` – Base URL of your API (e.g. `https://api.heliox.ai`)
+- `API_BASE_URL` – The address people open Heliox on (e.g. `https://app.heliox.ai`), not a separate API domain: the web app passes `/api` to the API, and the sign-in cookies belong to that host. Enter the ACS URL and entity ID built from it in Okta

@@ -21,7 +21,7 @@ variable "api_base_url" {
 }
 
 variable "domain_name" {
-  description = "Domain name for the application (e.g., heliox.company.com)"
+  description = "Domain people open Heliox on, where the web app runs (e.g., heliox.company.com). This configuration creates the API only: deploy apps/app on this domain separately, with API_PROXY_TARGET set to the API's own https address."
   type        = string
 }
 

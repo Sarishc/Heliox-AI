@@ -42,7 +42,7 @@ def get_redis_client():
     response_model=ForecastResponse,
     summary="Forecast GPU usage",
     description="Generate GPU usage forecast based on historical UsageSnapshot data. "
-    "Uses moving average + trend for <30 days of data, LightGBM for >=30 days.",
+    "Uses moving average + trend for <30 days of data, LightGBM for >=30 days when available. forecast_method names the model used.",
 )
 def forecast_usage(
     provider: Optional[str] = Query(
@@ -73,7 +73,7 @@ def forecast_usage(
 
     **Forecasting Method:**
     - **Moving Average + Trend**: Used when <30 days of historical data available
-    - **LightGBM**: Used when >=30 days of historical data available
+    - **LightGBM**: Used with >=30 days of historical data, when available; otherwise moving average
 
     **Confidence Bands:**
     - 95% confidence intervals based on historical volatility
@@ -134,7 +134,9 @@ def forecast_usage(
                         source="usage_snapshots",
                     ),
                 ],
-                assumptions=["Forecast uses moving average or LightGBM based on data depth."],
+                assumptions=[
+                    "Forecast uses moving average or LightGBM depending on data depth and availability; forecast_method names the one used."
+                ],
                 inputs=inputs,
             )
         record_api_usage(db, team_id=team_id, endpoint="forecast_usage")
@@ -155,7 +157,7 @@ def forecast_usage(
     response_model=ForecastResponse,
     summary="Forecast GPU spending",
     description="Generate GPU cost forecast based on historical CostSnapshot data. "
-    "Uses moving average + trend for <30 days of data, LightGBM for >=30 days.",
+    "Uses moving average + trend for <30 days of data, LightGBM for >=30 days when available. forecast_method names the model used.",
 )
 def forecast_spend(
     provider: Optional[str] = Query(
@@ -190,7 +192,7 @@ def forecast_spend(
 
     **Forecasting Method:**
     - **Moving Average + Trend**: Used when <30 days of historical data available
-    - **LightGBM**: Used when >=30 days of historical data available
+    - **LightGBM**: Used with >=30 days of historical data, when available; otherwise moving average
 
     **Confidence Bands:**
     - 95% confidence intervals based on historical volatility
@@ -265,7 +267,9 @@ def forecast_spend(
                         source="cost_snapshots",
                     ),
                 ],
-                assumptions=["Forecast uses moving average or LightGBM based on data depth."],
+                assumptions=[
+                    "Forecast uses moving average or LightGBM depending on data depth and availability; forecast_method names the one used."
+                ],
                 inputs=inputs,
             )
         record_api_usage(db, team_id=team_id, endpoint="forecast_spend")

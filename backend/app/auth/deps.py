@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.security import SECRET_KEY
 from app.auth.cookie_auth import get_token_from_cookie_or_header, is_token_blacklisted
+from app.auth.session_scope import session_allowed
 from app.core.db import get_db
 from app.crud import user as crud_user
 from app.models.user import User
@@ -79,7 +80,7 @@ async def get_current_user(
         raise credentials_exception
 
     user = crud_user.get_by_email(db, email=token_data.email)
-    if user is None:
+    if user is None or not session_allowed(db, payload, user):
         raise credentials_exception
 
     return user
@@ -111,6 +112,9 @@ async def get_current_user_optional(
         return None
 
     user = crud_user.get_by_email(db, email=token_data.email)
+    # Treat a deactivated user's still-valid token as anonymous.
+    if user is None or not user.is_active or not session_allowed(db, payload, user):
+        return None
     return user
 
 

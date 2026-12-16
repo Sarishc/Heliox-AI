@@ -639,12 +639,12 @@
         "F-24"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "without lightgbm the response names the fallback model; test",
-      "branch": null,
+      "branch": "fix/HLX-027-forecast-method",
       "pr": null,
       "evidence": []
     },
@@ -658,9 +658,9 @@
         "F-21"
       ],
       "depends_on": [],
-      "status": "todo",
-      "blocked_reason": null,
-      "owner_decision": null,
+      "status": "blocked",
+      "blocked_reason": "Needs owner decision",
+      "owner_decision": "A workspace is one team: should this list rank projects (see HLX-059) or the person's workspaces, or be removed?",
       "source": "new",
       "acceptance": "seeded data returns ranked teams; test",
       "branch": null,
@@ -2683,6 +2683,84 @@
       "evidence": [
         "#88 at d0bc9c0: web unit tests pass; review APPROVE"
       ]
+    },
+    {
+      "id": "HLX-125",
+      "title": "Saved report filters are applied or removed",
+      "priority": "P1",
+      "day": null,
+      "area": "data",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "local session 2026-12-15",
+      "effort": "M",
+      "impact": "A filtered report currently shows unfiltered totals",
+      "acceptance": "A report filtered to an environment, model or team shows only matching spend, or the page no longer offers that filter (tests)",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-126",
+      "title": "Old recommendations page removed; authentication and usage pages reachable from the menus",
+      "priority": "P2",
+      "day": null,
+      "area": "product",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "local session 2026-12-15",
+      "effort": "S",
+      "impact": "Customers can find every page that works, and none that is outdated",
+      "acceptance": "/recommendations redirects to Opportunities; /settings/authentication and /billing/usage have the normal navigation and a link (browser test)",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-127",
+      "title": "Allowed email domains in their own settings box for Google and SAML",
+      "priority": "P2",
+      "day": null,
+      "area": "product",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "local session 2026-12-15",
+      "effort": "S",
+      "impact": "SAML-only teams understand that the list applies to them",
+      "acceptance": "The domain list is separate from Google settings, applies to both sign-in types and says what an empty list means",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-128",
+      "title": "Decide whether forecasts use LightGBM in the deployed image",
+      "priority": "P2",
+      "day": null,
+      "area": "data",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-027"
+      ],
+      "status": "blocked",
+      "blocked_reason": "Needs owner decision",
+      "owner_decision": "Install the library (forecasts change for customers) or remove LightGBM",
+      "source": "local session 2026-12-15",
+      "effort": "S",
+      "impact": "From the Dockerfile, the image has no libgomp1, so forecasts there probably always use the moving average",
+      "acceptance": "The image installs the native library and a forecast in it names LightGBM, or LightGBM is removed",
+      "branch": null,
+      "pr": null,
+      "evidence": []
     }
   ]
 }

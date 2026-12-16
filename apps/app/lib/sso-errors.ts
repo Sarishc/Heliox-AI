@@ -43,6 +43,7 @@ const GOOGLE_LINK_MESSAGES = new Map<string, string>([
   ["sso_team_access_denied", "Your team membership changed or is missing. Reload the page and try again."],
   ["sso_multi_team_unsupported", "Google sign-in isn't available yet for people in more than one team."],
   ["account_disabled", "This account is disabled. Contact your administrator."],
+  ["session_changed", "You were signed out, or someone else signed in, before linking finished. Nothing changed."],
   ["not_configured", "Google sign-in isn't set up on this Heliox server."],
 ]);
 

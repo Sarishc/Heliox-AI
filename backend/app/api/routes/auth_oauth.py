@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.security import create_access_token
-from app.auth.deps import get_current_active_user
+from app.auth.deps import get_current_active_user, get_current_user_optional
 from app.auth.brute_force import check_login_rate_limit, is_locked_out, record_login_attempt
 from app.auth.security import ACCESS_TOKEN_EXPIRE_MINUTES, verify_password
 from app.core.audit import record_audit_event
@@ -245,8 +245,7 @@ def google_unlink(db: Session = Depends(get_db), current_user: User = Depends(ge
         return
     team_id = identity.team_id
     db.delete(identity)
-    db.commit()
-    record_audit_event(
+    record_audit_event(  # commits both, so neither happens without the other
         db, team_id=team_id, actor_type="user", actor_id=str(current_user.id), action="google_account_unlinked"
     )
 
@@ -267,8 +266,7 @@ async def _finish_link(db: Session, frontend: str, code: str, *, team_id: UUID, 
             name=userinfo.get("name"),
             picture=userinfo.get("picture"),
         )
-        db.commit()
-        record_audit_event(
+        record_audit_event(  # commits both, so neither happens without the other
             db, team_id=team_id, actor_type="user", actor_id=str(user_id), action="google_account_linked"
         )
         return _link_result(frontend, "linked")
@@ -291,7 +289,7 @@ def _link_result(frontend: str, code: str) -> RedirectResponse:
 
 
 # (One string, like _GOOGLE_OAUTH_ERRORS below)
-_LINK_ONLY_CODES = frozenset("linked already_linked sso_not_enabled".split())
+_LINK_ONLY_CODES = frozenset("linked already_linked sso_not_enabled session_changed".split())
 
 
 @router.get("/google/callback")
@@ -349,6 +347,11 @@ async def google_oauth_callback(
     frontend = _frontend_origin()
 
     if linking:
+        # On a shared browser someone else may be at Google's screen by now: the session must still be the starter's
+        current_user = await get_current_user_optional(request, db, None)
+        if current_user is None or str(current_user.id) != str(state_data["link_user_id"]):
+            logger.warning("Google link refused: the session is not the one that started it")
+            return _link_result(frontend, "session_changed")
         return await _finish_link(db, frontend, code, team_id=team_id, link_user_id=state_data["link_user_id"])
 
     # Get team

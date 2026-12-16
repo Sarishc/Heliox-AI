@@ -60,6 +60,7 @@ def _auth(user):
 
 def _begin(client, user, password=PASSWORD):
     """Start linking; returns the response, with the browser's transaction cookie kept by `client`."""
+    client.cookies.set(COOKIE, create_access_token({"sub": user.email}))  # the callback needs the session
     return client.post(f"{LINK}/start", headers=_auth(user), json={"password": password})
 
 
@@ -257,8 +258,11 @@ def test_cancelling_at_google_returns_to_settings(client, member):
     ) == ("oauth_failed")
 
 
-def test_cookie_sessions_need_the_csrf_token_to_change_a_link(client, member):
-    """Google's sign-in routes skip the CSRF check; these must not."""
+def test_cookie_sessions_need_the_csrf_token_to_change_a_link(client, member, monkeypatch):
+    """Google's sign-in start skips the CSRF check; these must not."""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "CSRF_PROTECTION_ENABLED", True)
     user, _ = member
     client.cookies.set(COOKIE, create_access_token({"sub": user.email}))
     for call in (client.delete(LINK), client.post(f"{LINK}/start", json={"password": PASSWORD})):
@@ -266,3 +270,41 @@ def test_cookie_sessions_need_the_csrf_token_to_change_a_link(client, member):
 
     client.cookies.set("heliox_csrf", "token")
     assert client.delete(LINK, headers={"X-CSRF-Token": "token"}).status_code == 204
+
+
+@pytest.mark.parametrize("now_signed_in", ["nobody", "a colleague"])
+def test_the_session_must_still_be_the_one_that_started(client, db_session, member, now_signed_in):
+    user, team = member
+    state = _state(_begin(client, user))
+    client.cookies.delete(COOKIE)
+    if now_signed_in == "a colleague":
+        colleague = _user(db_session, email="colleague@example.com")
+        _member(db_session, colleague, team)
+        client.cookies.set(COOKIE, create_access_token({"sub": colleague.email}))
+    before = _snapshot(db_session)
+    assert _result(_callback(client, state, sub="g-10", email="x@example.com")) == "session_changed"
+    assert _snapshot(db_session) == before
+
+
+def test_a_password_reset_removes_the_link(client, db_session, member):
+    from app.crud.user import user as crud_user
+
+    user, team = member
+    _bind(db_session, user, team, "g-11")
+    other, _ = _bound_member(db_session, team, sub="someone-else")
+    token = crud_user.create_password_reset_token(db_session, user=user)
+    resp = client.post("/api/v1/auth/reset-password", json={"token": token, "new_password": "New-pass-2-word"})
+    assert resp.status_code == 200, resp.text
+    assert [row.user_id for row in db_session.query(OAuthIdentity)] == [other.id]
+
+
+def test_nothing_is_linked_or_unlinked_without_its_audit_entry(client, db_session, member, monkeypatch):
+    user, team = member
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("audit log unavailable")
+
+    monkeypatch.setattr("app.api.routes.auth_oauth.record_audit_event", broken)
+    before = _snapshot(db_session)
+    assert _result(_callback(client, _state(_begin(client, user)), sub="g-12", email="x@example.com")) == "oauth_failed"
+    assert _snapshot(db_session) == before

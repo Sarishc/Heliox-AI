@@ -238,7 +238,9 @@ def test_changes_made_while_at_google_are_respected(client, db_session, member):
     state = _state(_begin(client, user))
     user.is_active = False
     db_session.commit()
-    assert _result(_callback(client, state, sub="g-8", email="x@example.com")) == "account_disabled"
+    # A disabled account's session counts as signed out
+    assert _result(_callback(client, state, sub="g-8", email="x@example.com")) == "session_changed"
+    assert db_session.query(OAuthIdentity).count() == 0
 
     user.is_active = True
     db_session.commit()

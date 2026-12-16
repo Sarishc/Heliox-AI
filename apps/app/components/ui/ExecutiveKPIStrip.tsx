@@ -6,8 +6,9 @@
  * With inline SVG sparklines (no container sizing issues)
  */
 
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { useReducedMotion } from "framer-motion";
+import { formatAsOf } from "@/lib/as-of";
 import { TrendingUp, TrendingDown, Minus, DollarSign, Server, Cpu, Zap } from "lucide-react";
 
 interface ExecutiveKPI {
@@ -16,6 +17,7 @@ interface ExecutiveKPI {
   unit?: string;
   change?: number;
   changeLabel?: string;
+  asOf?: string | null;
   icon?: ReactNode;
   format?: "currency" | "number" | "percentage" | "custom";
   loading?: boolean;
@@ -57,19 +59,6 @@ const ACCENTS = [
     icon:       <Zap className="h-4 w-4" />,
   },
 ] as const;
-
-/** Generate a deterministic sparkline without any randomness side-effects */
-function genSparkline(seed: number, trend: "up" | "down" | "neutral", n = 16): number[] {
-  const out: number[] = [];
-  let v = 60;
-  for (let i = 0; i < n; i++) {
-    const noise = Math.sin(seed * 3.7 + i * 1.3) * 18 + Math.cos(seed * 1.1 + i * 2.7) * 10;
-    const drift = trend === "up" ? i * 2 : trend === "down" ? -i * 1.5 : 0;
-    v = Math.max(8, Math.min(100, 60 + noise + drift));
-    out.push(Math.round(v));
-  }
-  return out;
-}
 
 /** Inline SVG sparkline — zero container-size warnings */
 function Sparkline({ values, color }: { values: number[]; color: string }) {
@@ -114,6 +103,7 @@ function ExecutiveKPICard({
   unit,
   change,
   changeLabel = "vs last period",
+  asOf,
   icon,
   format = "custom",
   loading = false,
@@ -150,12 +140,6 @@ function ExecutiveKPICard({
 
   const trend =
     change !== undefined ? (change > 0 ? "up" : change < 0 ? "down" : "neutral") : "neutral";
-
-  const sparkValues = useMemo(
-    () => sparkline ?? genSparkline(seedIndex + 1, trend),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [seedIndex, trend]
-  );
 
   if (loading) {
     return (
@@ -266,12 +250,19 @@ function ExecutiveKPICard({
             </span>
           </div>
         )}
+        {formatAsOf(asOf) && (
+          <div className="mb-3 text-[11px]" style={{ color: "var(--heliox-text-muted)" }} data-testid="kpi-as-of">
+            {formatAsOf(asOf)}
+          </div>
+        )}
       </div>
 
-      {/* Sparkline */}
-      <div className="relative" style={{ opacity: 0.75 }}>
-        <Sparkline values={sparkValues} color={accent.sparkColor} />
-      </div>
+      {/* Only real history: without it the card shows no trend line */}
+      {sparkline && (
+        <div className="relative" style={{ opacity: 0.75 }}>
+          <Sparkline values={sparkline} color={accent.sparkColor} />
+        </div>
+      )}
     </div>
   );
 }

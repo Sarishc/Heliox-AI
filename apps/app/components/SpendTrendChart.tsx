@@ -90,18 +90,18 @@ export default function SpendTrendChart({ startDate, endDate }: SpendTrendChartP
   const reduceMotion = useReducedMotion();
   const [data, setData] = useState<DailySpend[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showingSample, setShowingSample] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError(null);
 
     const loadData = async () => {
       if (isDemoMode()) {
         await new Promise((r) => setTimeout(r, 400));
         if (cancelled) return;
         setData(generateDemoDailySpendBetween(startDate, endDate));
-        setShowingSample(false);
         setLoading(false);
         return;
       }
@@ -126,18 +126,11 @@ export default function SpendTrendChart({ startDate, endDate }: SpendTrendChartP
           return { date: format(day, "MMM d"), cost: byDate[d] ?? 0 };
         });
 
-        const hasRealData = chartData.some((d) => d.cost > 0);
-        if (hasRealData) {
-          setData(chartData);
-          setShowingSample(false);
-        } else {
-          setData(generateDemoDailySpendBetween(startDate, endDate));
-          setShowingSample(true);
-        }
-      } catch {
+        setData(chartData.some((d) => d.cost !== 0) ? chartData : []);
+      } catch (err) {
         if (cancelled) return;
-        setData(generateDemoDailySpendBetween(startDate, endDate));
-        setShowingSample(true);
+        setData([]);
+        setError(err instanceof Error ? err.message : "Unable to load costs.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -150,30 +143,29 @@ export default function SpendTrendChart({ startDate, endDate }: SpendTrendChartP
   }, [startDate, endDate]);
 
   if (loading) return <ChartSkeleton />;
+  if (error) {
+    return (
+      <p role="alert" className="py-12 text-center text-sm text-rose-600">
+        Could not load daily spend: {error}
+      </p>
+    );
+  }
+  if (data.length === 0) {
+    return (
+      <div className="py-12 text-center text-sm" style={{ color: "var(--heliox-text-muted)" }}>
+        <p>No spend recorded in this period.</p>
+        <Link href="/settings/integrations" className="font-semibold hover:underline" style={{ color: "#6366f1" }}>
+          Connect data →
+        </Link>
+      </div>
+    );
+  }
 
   const costs = data.map((d) => d.cost);
   const avg = costs.reduce((a, b) => a + b, 0) / (costs.length || 1);
 
   return (
     <div className="relative">
-      {showingSample && (
-        <div
-          className="absolute top-0 right-0 z-10 flex items-center gap-1.5 rounded-full px-2.5 py-1"
-          style={{
-            background: "rgba(245,158,11,0.08)",
-            border: "1px solid rgba(245,158,11,0.2)",
-          }}
-        >
-          <span
-            className="h-1.5 w-1.5 rounded-full"
-            style={{ background: "#f59e0b" }}
-          />
-          <span style={{ fontSize: "11px", fontWeight: 600, color: "#d97706" }}>
-            Sample data
-          </span>
-        </div>
-      )}
-
       <div>
         <ResponsiveContainer width="100%" height={320}>
           <AreaChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
@@ -246,33 +238,18 @@ export default function SpendTrendChart({ startDate, endDate }: SpendTrendChartP
       </div>
 
       <div className="mt-3 flex items-center justify-between">
-        {showingSample ? (
-          <>
-            <p style={{ fontSize: "12px", color: "var(--heliox-text-muted)" }}>
-              Connect your cloud provider to see real cost data
-            </p>
-            <Link
-              href="/settings/integrations"
-              style={{ fontSize: "12px", fontWeight: 600, color: "#6366f1" }}
-              className="hover:underline shrink-0"
-            >
-              Connect data →
-            </Link>
-          </>
-        ) : (
-          <p style={{ fontSize: "12px", color: "var(--heliox-text-muted)" }}>
-            Avg daily spend:{" "}
-            <span
-              style={{
-                fontWeight: 600,
-                color: "var(--heliox-text-secondary)",
-                fontVariantNumeric: "tabular-nums",
-              }}
-            >
-              ${avg.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-            </span>
-          </p>
-        )}
+        <p style={{ fontSize: "12px", color: "var(--heliox-text-muted)" }}>
+          Avg daily spend:{" "}
+          <span
+            style={{
+              fontWeight: 600,
+              color: "var(--heliox-text-secondary)",
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            ${avg.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+          </span>
+        </p>
       </div>
     </div>
   );

@@ -167,7 +167,8 @@ function BudgetsContent() {
           </div>
         ) : policies.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500">
-            No budgets configured yet.
+            No budgets configured yet. Create your first policy with the form on this page to get a warning
+            before spend passes its limit.
           </div>
         ) : (
           policies.map((policy) => {

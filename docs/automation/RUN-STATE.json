@@ -67,7 +67,8 @@
     67,
     70,
     80,
-    81
+    81,
+    82
   ],
   "pr_stack": {
     "26": "main",
@@ -91,7 +92,8 @@
     "67": "main",
     "70": "main",
     "80": "main",
-    "81": "main"
+    "81": "main",
+    "82": "main"
   },
   "open_owner_decisions": [
     "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",

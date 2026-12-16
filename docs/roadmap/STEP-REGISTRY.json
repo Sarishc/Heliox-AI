@@ -338,13 +338,13 @@
         "F-36"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "500 body has a generic message and request id; test",
-      "branch": null,
-      "pr": null,
+      "branch": "fix/HLX-015-no-raw-errors",
+      "pr": 82,
       "evidence": []
     },
     {

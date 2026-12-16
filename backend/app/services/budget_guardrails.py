@@ -21,6 +21,10 @@ from app.services.forecasting import ForecastingService
 from app.services.slack_notifications import SlackNotificationService
 
 
+def _norm(value: object) -> str:
+    return str(value or "").strip().lower()
+
+
 @dataclass(frozen=True)
 class BudgetEvaluation:
     mtd_spend: float
@@ -40,17 +44,27 @@ class BudgetGuardrailsService:
         end = date(as_of.year, as_of.month, last_day)
         return start, end
 
-    def _daily_costs(self, team_id: UUID, start: date, end: date) -> dict[date, float]:
+    def _daily_costs(self, team_id: UUID, start: date, end: date) -> dict[tuple[str, str, str], float]:
+        """Cost per (day, provider, gpu_type): each GPU type has its own price."""
         rows = self.db.execute(
-            select(CostSnapshot.date, func.sum(CostSnapshot.cost_usd))
+            select(
+                CostSnapshot.date,
+                CostSnapshot.provider,
+                CostSnapshot.gpu_type,
+                func.sum(CostSnapshot.cost_usd),
+            )
             .where(
                 CostSnapshot.team_id == team_id,
                 CostSnapshot.date >= start,
                 CostSnapshot.date <= end,
             )
-            .group_by(CostSnapshot.date)
+            .group_by(CostSnapshot.date, CostSnapshot.provider, CostSnapshot.gpu_type)
         ).all()
-        return {str(row[0]): float(row[1] or 0.0) for row in rows}
+        costs: dict[tuple[str, str, str], float] = {}
+        for row in rows:
+            key = (str(row[0]), _norm(row[1]), _norm(row[2]))
+            costs[key] = costs.get(key, 0.0) + float(row[3] or 0.0)
+        return costs
 
     def _daily_usage_shares(
         self,
@@ -60,10 +74,13 @@ class BudgetGuardrailsService:
         *,
         environment: Optional[str],
         project: Optional[str],
-    ) -> tuple[dict[str, float], dict[str, float]]:
+    ) -> tuple[dict[tuple[str, str, str], float], dict[tuple[str, str, str], float]]:
+        """GPU-hours per (day, provider, gpu_type): all usage, and usage inside the budget's scope."""
         stmt = (
             select(
                 UsageSnapshot.date.label("day"),
+                UsageSnapshot.provider.label("provider"),
+                UsageSnapshot.gpu_type.label("gpu_type"),
                 func.sum(UsageSnapshot.gpu_hours).label("gpu_hours"),
             )
             .where(
@@ -71,7 +88,7 @@ class BudgetGuardrailsService:
                 UsageSnapshot.date >= start,
                 UsageSnapshot.date <= end,
             )
-            .group_by("day")
+            .group_by(UsageSnapshot.date, UsageSnapshot.provider, UsageSnapshot.gpu_type)
         )
 
         scoped_stmt = stmt
@@ -80,12 +97,14 @@ class BudgetGuardrailsService:
         if project:
             scoped_stmt = scoped_stmt.where(UsageSnapshot.project == project)
 
-        total_rows = self.db.execute(stmt).all()
-        scoped_rows = self.db.execute(scoped_stmt).all()
+        def _by_key(rows):
+            hours: dict[tuple[str, str, str], float] = {}
+            for r in rows:
+                key = (str(r.day), _norm(r.provider), _norm(r.gpu_type))
+                hours[key] = hours.get(key, 0.0) + float(r.gpu_hours or 0.0)
+            return hours
 
-        total_usage = {str(row.day): float(row.gpu_hours or 0.0) for row in total_rows}
-        scoped_usage = {str(row.day): float(row.gpu_hours or 0.0) for row in scoped_rows}
-        return total_usage, scoped_usage
+        return _by_key(self.db.execute(stmt).all()), _by_key(self.db.execute(scoped_stmt).all())
 
     def _mtd_spend(self, policy: BudgetPolicy, start: date, end: date) -> float:
         if not policy.environment and not policy.project:
@@ -98,31 +117,35 @@ class BudgetGuardrailsService:
             ).scalar_one_or_none()
             return float(total or 0.0)
 
-        daily_costs = self._daily_costs(policy.team_id, start, end)
-        if not daily_costs:
+        costs = self._daily_costs(policy.team_id, start, end)
+        if not costs:
             return 0.0
 
+        environment = policy.environment.value if policy.environment else None
         total_usage, scoped_usage = self._daily_usage_shares(
             policy.team_id,
             start,
             end,
-            environment=policy.environment.value if policy.environment else None,
+            environment=environment,
             project=policy.project,
         )
+        job_share_by_day: dict[str, float] = {}
         spend = 0.0
-        for day, day_cost in daily_costs.items():
-            total_amount = total_usage.get(day, 0.0)
-            scoped_amount = scoped_usage.get(day, 0.0)
-            if total_amount > 0 and scoped_amount > 0:
-                spend += day_cost * (scoped_amount / total_amount)
+        for key, cost in costs.items():
+            total_amount = total_usage.get(key, 0.0)
+            scoped_amount = scoped_usage.get(key, 0.0)
+            if total_amount > 0:
+                # Share of this GPU type's own cost, so an H100 hour is not priced like a V100 hour.
+                # A GPU type used only outside the scope has scoped_amount 0 and adds nothing.
+                spend += cost * (scoped_amount / total_amount)
                 continue
-            spend += self._fallback_job_allocation(
-                policy.team_id,
-                day,
-                day_cost,
-                environment=policy.environment.value if policy.environment else None,
-                project=policy.project,
-            )
+            # No usage was reported for this GPU type that day: fall back to the job-count share.
+            day = key[0]
+            if day not in job_share_by_day:
+                job_share_by_day[day] = self._fallback_job_allocation(
+                    policy.team_id, day, 1.0, environment=environment, project=policy.project
+                )
+            spend += cost * job_share_by_day[day]
         return spend
 
     def _fallback_job_allocation(

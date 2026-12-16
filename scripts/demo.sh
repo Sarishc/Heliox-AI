@@ -146,7 +146,7 @@ else
     exit 1
 fi
 
-if curl -s -f "${API_URL}/api/v1/admin/demo/status" > /dev/null 2>&1; then
+if curl -s -f -H "X-API-Key: ${ADMIN_API_KEY}" "${API_URL}/api/v1/admin/demo/status" > /dev/null 2>&1; then
     echo -e "${GREEN}✅ Demo endpoint is accessible${NC}"
 fi
 
@@ -165,7 +165,7 @@ echo ""
 echo "   2. Open the dashboard in your browser:"
 echo "      ${FRONTEND_URL}"
 echo ""
-echo "   3. Review DEMO.md for the complete demo script"
+echo "   3. Review docs/archive/DEMO.md (an older demo script)"
 echo ""
 echo -e "${BLUE}📊 Useful Commands:${NC}"
 echo "   - View logs:        docker-compose logs -f api"

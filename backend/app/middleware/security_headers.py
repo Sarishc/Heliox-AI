@@ -11,6 +11,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response, RedirectResponse
 
+from app.core.client_ip import is_internal_peer
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -37,7 +38,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
         # HTTPS redirect (production/staging only)
         if settings.ENV in ("production", "staging"):
-            scheme = request.headers.get("X-Forwarded-Proto", request.url.scheme)
+            # The Next.js proxy calls the API over private HTTP and sends no X-Forwarded-Proto. Redirecting
+            # it would send every browser to the API's private address, so only an explicit "http" counts there.
+            forwarded_proto = request.headers.get("X-Forwarded-Proto")
+            scheme = forwarded_proto or ("https" if is_internal_peer(request) else request.url.scheme)
             if scheme == "http" and request.url.path not in [
                 "/health",
                 "/health/db",

@@ -345,9 +345,12 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     Returns detailed validation error information.
     """
     request_id = get_request_id()
+    # Drop "input": it echoes the submitted value back, which for /auth/login or /auth/register
+    # would put a password in the response body and in the logs.
+    errors = [{k: v for k, v in error.items() if k != "input"} for error in exc.errors()]
 
     logger.warning(
-        f"Validation error: {exc.errors()}",
+        f"Validation error: {jsonable_encoder(errors, custom_encoder={Exception: str})}",
         extra={"request_id": request_id, "path": request.url.path},
     )
 
@@ -360,9 +363,8 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         content={
             "error": "Validation error",
             "message": "Request validation failed",
-            # jsonable_encoder: error contexts can hold Decimals or exceptions (e.g. cost_usd <= 0),
-            # which plain JSON cannot encode; without it a bad record returned 500 instead of 422
-            "details": jsonable_encoder(exc.errors(), custom_encoder={Exception: str}),
+            # A failed field validator puts the raised exception object in ctx; make it text
+            "details": jsonable_encoder(errors, custom_encoder={Exception: str}),
             "request_id": request_id,
         },
     )
@@ -477,6 +479,8 @@ from app.services.ingest_rejections import is_ingest_path, record_validation_rej
 from app.api.routes import share
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+# The web app proxies /api/* only, and serves its own page at /share/{token}
+app.include_router(share.router, prefix=settings.API_V1_PREFIX)
 app.include_router(share.router)
 
 

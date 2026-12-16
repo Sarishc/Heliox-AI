@@ -7,7 +7,7 @@
 
 import { useState, useEffect } from "react";
 import { Sparkles, X } from "lucide-react";
-import { isDemoMode, setDemoMode } from "@/lib/demoData";
+import { isDemoMode, isDemoModeAvailable, setDemoMode } from "@/lib/demoData";
 
 export function DemoModeToggle() {
   const [isDemo, setIsDemo] = useState(false);
@@ -22,6 +22,8 @@ export function DemoModeToggle() {
   const handleToggle = () => {
     setDemoMode(!isDemo);
   };
+
+  if (!isDemoModeAvailable()) return null;
 
   return (
     <>

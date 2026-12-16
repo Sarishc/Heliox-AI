@@ -6,7 +6,9 @@ API keys get theirs under a per-client ceiling (so rotating made-up keys can't
 escape), and anonymous traffic is keyed by the trusted client address.
 """
 
+import time
 from datetime import timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -28,6 +30,11 @@ def env(monkeypatch):
     monkeypatch.setattr(rate_limit, "require_redis", lambda: redis)
     monkeypatch.setattr(cookie_auth, "require_redis", lambda: redis)
     monkeypatch.setattr(rate_limit, "RATE_LIMIT_MAX_REQUESTS", LIMIT)
+    # Pin the clock to the middle of a window so a burst of requests cannot straddle a
+    # window boundary and reset the counter (a flake seen in CI).
+    now = int(time.time())
+    mid_window = now - (now % rate_limit.RATE_LIMIT_WINDOW_SECONDS) + rate_limit.RATE_LIMIT_WINDOW_SECONDS // 2
+    monkeypatch.setattr(rate_limit, "time", SimpleNamespace(time=lambda: mid_window))
     monkeypatch.setattr(client_ip.get_settings(), "TRUSTED_PROXY_IPS", NEXT_PROXY)
 
     test_app = FastAPI()

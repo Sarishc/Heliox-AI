@@ -1,6 +1,7 @@
 """SAML 2.0 authentication routes for Okta and other IdPs."""
 
 import logging
+from urllib.parse import urlencode
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -117,14 +118,12 @@ async def saml_acs(
     return response
 
 
-def _redirect_to_login_error(message: str) -> HTMLResponse:
+def _redirect_to_login_error(message: str) -> RedirectResponse:
     """Redirect to login page with error."""
     frontend_url = settings.FRONTEND_URL or "http://localhost:3000"
-    error_url = f"{frontend_url}/login?error=saml_failed&message={message}"
-    return HTMLResponse(
-        content=f'<html><body>Redirecting... <script>window.location.href="{error_url}";</script></body></html>',
-        status_code=200,
-    )
+    # Encoded and sent as a redirect: the message can quote the IdP's response, so it must not reach HTML or script
+    query = urlencode({"error": "saml_failed", "message": message})
+    return RedirectResponse(url=f"{frontend_url.rstrip('/')}/login?{query}", status_code=303)
 
 
 @router.get("/metadata")

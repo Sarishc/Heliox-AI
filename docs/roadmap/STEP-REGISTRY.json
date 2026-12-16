@@ -23,7 +23,7 @@
         "F-41"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -405,7 +405,7 @@
         "F-27"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@3680103",
@@ -472,7 +472,7 @@
         "F-10"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -600,7 +600,7 @@
         "F-28"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@2c3df4c",
@@ -662,7 +662,7 @@
         "F-17"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@ae9a27c",
@@ -1409,7 +1409,7 @@
       "area": "frontend",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (found 2026-12-07 while building HLX-012)",
@@ -2085,15 +2085,15 @@
       "depends_on": [
         "HLX-053"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "Nobody is pulled into a tenant without agreeing",
       "acceptance": "Direct add of a non-invited user is refused (test)",
-      "branch": null,
-      "pr": null,
+      "branch": "feature/HLX-097-invite-only-members",
+      "pr": 72,
       "evidence": []
     },
     {
@@ -2506,6 +2506,46 @@
       "effort": "S",
       "impact": "Partners see progress and stay engaged",
       "acceptance": "Page renders from a changelog file",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-118",
+      "title": "Reserved: security fix, tracked privately with the owner",
+      "priority": "P0",
+      "day": null,
+      "area": "security",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "blocked",
+      "blocked_reason": "owner decision",
+      "owner_decision": "how to ship it (asked 2026-12-15)",
+      "source": "local session 2026-12-15",
+      "effort": "M",
+      "impact": "See the owner",
+      "acceptance": "See the owner",
+      "branch": null,
+      "pr": null,
+      "evidence": []
+    },
+    {
+      "id": "HLX-119",
+      "title": "Link a Google account from settings while signed in",
+      "priority": "P1",
+      "day": null,
+      "area": "security",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-004"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "local session 2026-12-15",
+      "effort": "M",
+      "impact": "After #29 only already-linked Google accounts can sign in with Google, and nothing creates a link",
+      "acceptance": "A signed-in user links and unlinks Google from settings; the link is never made by matching emails; another user's or team's link cannot be taken (tests); security review",
       "branch": null,
       "pr": null,
       "evidence": []

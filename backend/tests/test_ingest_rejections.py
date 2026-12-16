@@ -256,3 +256,10 @@ def test_inactive_or_expired_keys_log_nothing(client, db_session, team, state):
 
     client.post("/api/v1/ingest/cost", json={"records": [{**GOOD, "cost_usd": -1}]}, headers={"X-API-Key": raw})
     assert _rows(db_session, team) == []
+
+
+def test_a_field_path_is_cut_to_a_fixed_length():
+    from app.services.ingest_rejections import MAX_FIELD, reasons_from_validation
+
+    reasons = reasons_from_validation([{"type": "extra_forbidden", "loc": ("body", "k" * 5000), "msg": "Not allowed"}])
+    assert len(reasons[0]["field"]) == MAX_FIELD

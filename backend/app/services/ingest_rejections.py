@@ -2,8 +2,8 @@
 
 When a request to POST /api/v1/ingest/* carries a valid team API key but Heliox refuses its records,
 one row is kept: endpoint, key, time, how many records were refused, and up to 20 reasons
-(field path and message). The submitted values are never stored: they are the team's data and
-may be large. Requests without a valid key are not logged here (no team to show them to).
+(field path and message). The submitted records are not stored: they are the team's data and
+may be large. A message can still name the one value it complains about, cut to 300 characters. Requests without a valid key are not logged here (no team to show them to).
 
 Recording is best effort: a failure to log never changes the ingestion response.
 """
@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 KEEP_PER_TEAM = 500
 MAX_REASONS = 20
 MAX_MESSAGE = 300
+MAX_FIELD = 200  # paths can contain keys chosen by the sender
 _RECORD_LISTS = ("records", "metrics")
 
 
@@ -41,7 +42,7 @@ def _field_path(loc: Sequence[Any]) -> str:
     out = ""
     for p in parts:
         out += f"[{p}]" if isinstance(p, int) else (f".{p}" if out else str(p))
-    return out or "request body"
+    return out[:MAX_FIELD] or "request body"
 
 
 def reasons_from_validation(errors: Sequence[Dict[str, Any]]) -> List[Dict[str, str]]:

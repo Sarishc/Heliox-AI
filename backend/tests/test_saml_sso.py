@@ -235,7 +235,7 @@ def test_members_and_new_people_still_sign_in(db_session, team_with_saml, viewer
 
 
 def test_only_a_signed_in_owner_can_change_the_idp(client, db_session, team_with_saml, monkeypatch) -> None:
-    from app.core.security import create_access_token
+    from app.auth.sessions import open_session
 
     monkeypatch.setattr("app.api.routes.team_sso.require_plan_for_team", lambda *a, **k: None)
     team, owner, _ = team_with_saml
@@ -249,7 +249,7 @@ def test_only_a_signed_in_owner_can_change_the_idp(client, db_session, team_with
     }
 
     def session(user):
-        return {"Authorization": f"Bearer {create_access_token({'sub': user.email})}", "X-Team-Id": str(team.id)}
+        return {"Authorization": f"Bearer {open_session(user)}", "X-Team-Id": str(team.id)}
 
     url = "/api/v1/teams/sso/saml"
     for headers in ({"X-API-Key": "test-key"}, session(admin)):
@@ -320,7 +320,7 @@ def test_a_saml_session_ends_when_the_account_joins_another_team(
 ) -> None:
     from datetime import datetime, timedelta, timezone
 
-    from app.core.security import create_access_token
+    from app.auth.sessions import open_session
     from app.models.team_invite import TeamInvite, hash_invite_token
 
     team, _, config = team_with_saml
@@ -341,7 +341,7 @@ def test_a_saml_session_ends_when_the_account_joins_another_team(
     )
     db_session.commit()
     # The person proves the address by other means (a password reset), then accepts
-    own_session = create_access_token({"sub": email})
+    own_session = open_session(user)
     accepted = client.post("/api/v1/invite/invite/accept", headers=_bearer(own_session), json={"email": email})
     assert accepted.status_code == 200, accepted.text
 
@@ -365,24 +365,15 @@ def test_a_saml_session_ends_when_the_account_joins_another_team(
 
 
 def test_exchanging_a_session_neither_extends_nor_widens_it(client, db_session, team_with_saml) -> None:
-    from datetime import timedelta
-
-    import jwt
-
-    from app.auth.security import SECRET_KEY, create_access_token
-    from app.auth.session_scope import ONLY_TEAM_CLAIM
+    from app.auth.sessions import open_session
     from app.core.config import get_settings
 
     team, _, _ = team_with_saml
     user = _user(db_session, "exchange@saml.com", team)
-    token = create_access_token({"sub": user.email, ONLY_TEAM_CLAIM: str(team.id)}, timedelta(minutes=5))
+    token = open_session(user, only_team=team.id)
     response = client.post("/api/v1/auth/set-session", json={"token": token})
     assert response.status_code == 200
-    before, after = (
-        jwt.decode(t, SECRET_KEY, algorithms=["HS256"])
-        for t in (token, response.cookies[get_settings().AUTH_COOKIE_NAME])
-    )
-    assert after["exp"] <= before["exp"] + 1 and after[ONLY_TEAM_CLAIM] == str(team.id)
+    assert response.cookies[get_settings().AUTH_COOKIE_NAME] == token
 
 
 def test_a_platform_admin_is_not_signed_in_by_a_teams_idp(db_session, team_with_saml) -> None:

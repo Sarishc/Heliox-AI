@@ -31,9 +31,7 @@ def _ensure_saml_imported() -> None:
 
 
 from app.core.config import get_settings
-from app.core.security import create_access_token
-from app.auth.security import ACCESS_TOKEN_EXPIRE_MINUTES
-from app.auth.session_scope import ONLY_TEAM_CLAIM
+from app.auth.sessions import open_session
 from app.models.team import Team
 from app.models.team_saml_config import TeamSamlConfig
 from app.models.user import User
@@ -287,11 +285,7 @@ def process_saml_response(
         name=name,
     )
 
-    session_token = create_access_token(
-        data={"sub": user.email, ONLY_TEAM_CLAIM: str(UUID(team_id))},
-        expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
-    )
-    return user, UUID(team_id), session_token
+    return user, UUID(team_id), open_session(user, only_team=UUID(team_id))
 
 
 class SamlSignInRefused(ValueError):

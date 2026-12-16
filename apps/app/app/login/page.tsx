@@ -8,6 +8,8 @@ import { Loader2, LockKeyhole, Mail } from "lucide-react";
 import { AuthField, AuthShell } from "@/components/auth/AuthShell";
 import { fetchApi, fetchJson } from "@/lib/api";
 import { setDemoMode } from "@/lib/demoData";
+import { safeReturnPath } from "@/lib/return-path";
+import { rememberReturnPath } from "@/lib/session";
 import { GOOGLE_START_FAILED_MESSAGE, ssoErrorMessage } from "@/lib/sso-errors";
 
 const HCAPTCHA_SITE_KEY =
@@ -84,7 +86,8 @@ function LoginPageContent() {
       }
       setDemoMode(false, false);
       setSuccess("Authenticated. Opening your workspace…");
-      const redirect = searchParams.get("redirect") || "/";
+      const redirect = safeReturnPath(searchParams.get("redirect"), window.location.origin);
+      rememberReturnPath("/");
       window.setTimeout(() => window.location.assign(redirect), 350);
     } catch {
       setError("Unable to reach Heliox. Check your connection and try again.");
@@ -106,6 +109,7 @@ function LoginPageContent() {
         method: "POST",
         body: JSON.stringify({ team_id: teamId.trim(), redirect_uri: window.location.origin }),
       });
+      rememberReturnPath(safeReturnPath(searchParams.get("redirect"), window.location.origin));
       window.location.assign(result.auth_url);
     } catch (caught) {
       // Google gets fixed text: the backend's error detail is not for display. SAML is unchanged here.
@@ -122,6 +126,13 @@ function LoginPageContent() {
         <h2 className="auth-title mt-3">Welcome back</h2>
         <p className="auth-subtitle">Sign in to inspect spend, utilization, and savings opportunities.</p>
       </header>
+
+      {searchParams.get("reason") === "signed_out" && (
+        <p role="status" className="mb-5 rounded-md border border-slate-700 bg-slate-800/40 px-3.5 py-3 text-xs leading-relaxed text-slate-300">
+          You were signed out. This happens after an hour without activity, 12 hours after signing in, or when your
+          password changes. Sign in to go back to the page you were on.
+        </p>
+      )}
 
       {!ssoMode ? (
         <form className="auth-form" onSubmit={handleLogin} noValidate>

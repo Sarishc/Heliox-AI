@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
 from typing import Optional
 from urllib.parse import urlencode, urlparse
 from uuid import UUID
@@ -15,8 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import get_db
-from app.core.security import create_access_token
-from app.auth.security import ACCESS_TOKEN_EXPIRE_MINUTES
+from app.auth.sessions import open_session, set_session_cookie
 from app.models.team import Team
 from app.auth.oauth_google import (
     GOOGLE_TX_COOKIE,
@@ -246,26 +244,13 @@ async def google_oauth_callback(
         )
         db.commit()
 
-        # Create session JWT (sub=email for consistency with cookie auth)
-        session_token = create_access_token(
-            data={"sub": user.email},
-            expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
-        )
+        session_token = open_session(user)
 
         logger.info(f"Google OAuth successful for user {user.id}, team {team.id}")
 
         # Set httpOnly cookie and redirect to dashboard (no token in URL)
         response = RedirectResponse(url=f"{frontend}/", status_code=302)
-        secure = settings.ENV in ("production", "staging")
-        response.set_cookie(
-            key=settings.AUTH_COOKIE_NAME,
-            value=session_token,
-            max_age=settings.AUTH_COOKIE_MAX_AGE,
-            httponly=True,
-            secure=secure,
-            samesite="strict",
-            path="/",
-        )
+        set_session_cookie(response, session_token)
         _clear_tx_cookie(response)
         return response
 

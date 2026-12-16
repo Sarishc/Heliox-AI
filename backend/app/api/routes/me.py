@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_user_optional
@@ -33,14 +33,16 @@ def get_me(
             feature_flags={"multi_tenant": settings.MULTI_TENANT},
         )
 
-    if current_user:
-        membership = db.query(TeamMember).filter(TeamMember.user_id == current_user.id).first()
-        if membership:
-            return MeResponse(
-                team_id=str(membership.team_id),
-                role=membership.role.value,
-                feature_flags={"multi_tenant": settings.MULTI_TENANT},
-            )
+    if current_user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+    membership = db.query(TeamMember).filter(TeamMember.user_id == current_user.id).first()
+    if membership:
+        return MeResponse(
+            team_id=str(membership.team_id),
+            role=membership.role.value,
+            feature_flags={"multi_tenant": settings.MULTI_TENANT},
+        )
 
     return MeResponse(
         team_id="",

@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { useSessionActivity } from "@/hooks/useSessionActivity";
 import { fetchJson } from "@/lib/api";
+import { safeReturnPath } from "@/lib/return-path";
+import { goToLogin, markSignedIn, takeReturnPath } from "@/lib/session";
 
 interface MeResponse {
   team_id: string;
@@ -15,6 +18,8 @@ const PUBLIC_PATHS = ["/login", "/signup", "/onboarding"];
 export function TeamGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [ready, setReady] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
+  useSessionActivity(signedIn);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -35,14 +40,18 @@ export function TeamGuard({ children }: { children: React.ReactNode }) {
           window.location.href = "/onboarding";
           return;
         }
+        markSignedIn();
+        const returnTo = safeReturnPath(takeReturnPath(), window.location.origin);
+        if (window.location.pathname === "/" && returnTo !== "/") {
+          window.location.replace(returnTo);
+          return;
+        }
+        setSignedIn(true);
         setReady(true);
       })
       .catch(() => {
         if (cancelled) return;
-        // Not authenticated — redirect to login
-        if (window.location.pathname !== "/login") {
-          window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
-        }
+        goToLogin();
       });
 
     return () => {

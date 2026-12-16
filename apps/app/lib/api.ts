@@ -5,6 +5,8 @@
  * Uses httpOnly cookies for auth - no token storage in localStorage.
  */
 
+import { goToLogin } from "@/lib/session";
+
 // ── Demo block modal integration ─────────────────────────────────────────────
 // Components import DemoBlockModal directly and call showDemoBlockModal() to
 // trigger it from anywhere in the app without prop-drilling.
@@ -85,17 +87,6 @@ function getCsrfToken(): string | null {
 }
 
 /**
- * Redirect to login on 401 (expired/missing session).
- */
-function redirectToLogin(): void {
-  if (typeof window === "undefined") return;
-  const current = window.location.pathname;
-  if (current !== "/login" && current !== "/signup") {
-    window.location.href = `/login?redirect=${encodeURIComponent(current)}`;
-  }
-}
-
-/**
  * Fetch from API with credentials (cookies), retry logic, and error handling.
  *
  * - credentials: 'include' sends httpOnly auth cookie (no tokens in localStorage)
@@ -137,7 +128,7 @@ export async function fetchApi(
         typeof window !== "undefined" &&
         localStorage.getItem("heliox_demo_mode") === "true";
       if (!isDemo) {
-        redirectToLogin();
+        goToLogin();
         throw new Error("Session expired. Redirecting to login.");
       }
       throw new Error("Demo mode: API not available.");

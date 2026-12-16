@@ -1843,7 +1843,7 @@
       "area": "numbers",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1856,7 +1856,8 @@
         "backend full suite on PG16(UTC)+Redis, py3.11: 1063 passed, 6 skipped; black/ruff clean",
         "pnpm --filter app test:unit 19 pass; pnpm --filter app build OK",
         "re-ingest of a restated day already replaced the figure (upsert); regression tests added; asOf added to /costs/kpis and shown in KPI strip",
-        "UI not viewed in a browser: UNVERIFIED visually"
+        "UI not viewed in a browser: UNVERIFIED visually",
+        "#69 merged into main as 7c3104c"
       ],
       "review": "independent subagent, diff only: no findings"
     },

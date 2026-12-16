@@ -136,6 +136,7 @@ def test_every_figure_matches_the_hand_computed_one(get):
     kpis = {kpi["label"]: kpi for kpi in get("/costs/kpis")}
     assert set(kpis) == {"GPU Spend (MTD)", "Active GPU Types", "Total Spend (All Time)"}
     assert kpis["GPU Spend (MTD)"]["value"] == 1790  # 1450 + 340
+    # Known quirk: 10 days of March against all of February. HLX-012 (#30) compares the same days: 496.7
     assert kpis["GPU Spend (MTD)"]["change"] == 79.0  # (1790 - 1000) / 1000; Jan 31 is not in February
     assert kpis["Active GPU Types"]["value"] == 2  # a100 and h100; t4 was last month
     assert kpis["Total Spend (All Time)"]["value"] == 2840  # 1790 + 1000 + 50

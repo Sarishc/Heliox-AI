@@ -199,7 +199,8 @@ def create_share_link(
     db.add(share)
     db.commit()
     db.refresh(share)
-    base_url = settings.REPORT_SHARE_BASE_URL or str(request.base_url).rstrip("/")
+    # The web app's public page. The request's own address is the API's private one behind the proxy.
+    base_url = (settings.REPORT_SHARE_BASE_URL or settings.FRONTEND_URL).rstrip("/")
     share_url = f"{base_url}/share/{token}"
     return ReportShareResponse(
         id=share.id,

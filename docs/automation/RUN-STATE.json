@@ -23,7 +23,7 @@
     "steps_attempted": [
       "HLX-081"
     ],
-    "notes": "HLX-081 #70 (main-based, CI queued at push). #35 CI now green (11/11). No in_review PR newly merged into main (#53,#58 merged into stacked branches only). >8 PRs open so 1 new step. Later on 2026-12-15 a local session opened #72 (HLX-097), #73 (HLX-085), #74 (HLX-077), #75 (HLX-095), #77 (HLX-119), #78 (HLX-093). Next: HLX-078."
+    "notes": "HLX-081 #70 (main-based, CI queued at push). #35 CI now green (11/11). No in_review PR newly merged into main (#53,#58 merged into stacked branches only). >8 PRs open so 1 new step. Later on 2026-12-15 a local session opened #72 (HLX-097), #73 (HLX-085), #74 (HLX-077), #75 (HLX-095), #77 (HLX-119), #78 (HLX-093). Next: HLX-078. Evening: #26, #28, #29, #36 merged; #90 (HLX-014/019/020), #85 (HLX-123), #88 (HLX-124) opened."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -32,7 +32,11 @@
       "answer": "Reuse tested fixes from security/google-sso-hardening and fix/full-product-pass where appropriate; never overwrite or discard those branches",
       "note": "Pushing the original branches to origin was refused by the session's permission classifier, so their commits are not on GitHub; ported copies are on feature/HLX-* branches (PRs #26-#30)"
     },
-    "HLX-019": null,
+    "HLX-019": {
+      "date": "2026-12-15",
+      "answer": "People stay signed in while active, are signed out after 1 hour idle, and must sign in again 12 hours after signing in",
+      "note": "Implemented with HLX-020 and HLX-014 in #90 (draft)"
+    },
     "HLX-023": null,
     "HLX-032": null,
     "HLX-037": null,
@@ -43,31 +47,19 @@
   },
   "open_automation_prs": [
     24,
-    25,
-    26,
-    27,
-    28,
-    29,
     30,
-    31,
-    35,
-    36,
-    38,
     40,
     42,
     44,
     45,
-    48,
-    49,
     51,
-    63,
-    64,
-    65,
-    66,
     67,
     80,
     81,
-    82
+    82,
+    85,
+    88,
+    90
   ],
   "pr_stack": {
     "26": "main",

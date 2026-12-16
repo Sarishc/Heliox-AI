@@ -48,7 +48,7 @@
       "depends_on": [
         "HLX-001"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -61,7 +61,8 @@
         "full backend suite at a0aacbc (CI setup: app tests on SQLite, PostgreSQL-only tests on PostgreSQL 15, Redis): 986 passed, 6 skipped, 0 failed; black + ruff clean",
         "terraform: new api_base_url variable fmt-clean; terraform validate/fmt failures are pre-existing on main (HLX-069), none introduced",
         "independent Python review: REQUEST_CHANGES -> fixed ECS api/worker/beat API_BASE_URL (HIGH) and OAuth wording; deferred: trailing slash (HLX-071), GOOGLE_REDIRECT_URI guard (HLX-070)",
-        "deploy impact: production refuses to start until API_BASE_URL is set on Railway/Terraform"
+        "deploy impact: production refuses to start until API_BASE_URL is set on Railway/Terraform",
+        "#36 merged into main as b08d2af on 2026-12-16"
       ]
     },
     {
@@ -93,7 +94,7 @@
         "F-05"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "Owner OK to push the local branch ce6d985 and open a PR",
       "source": "port:security/google-sso-hardening@ce6d985",
@@ -102,7 +103,8 @@
       "pr": 29,
       "evidence": [
         "ported 7a05427 bff717a 72af399 abbaa00 ce6d985 with cherry-pick -x; original local branch untouched",
-        "full suite 1105 passed, 6 skipped; 145 SSO/OAuth tests pass after review fixes"
+        "full suite 1105 passed, 6 skipped; 145 SSO/OAuth tests pass after review fixes",
+        "#29 merged into main as e78428d on 2026-12-16"
       ],
       "review": "security-reviewer REQUEST CHANGES; SSO logic sound; fixed PII log + Redis TLS docs; open owner decisions: Redis CA deploy note, no provisioning path, split into 3 PRs"
     },
@@ -140,7 +142,7 @@
         "F-28"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@f834341",
@@ -148,7 +150,8 @@
       "branch": "feature/HLX-011-postgres-api-utc-and-500s",
       "pr": 26,
       "evidence": [
-        "test_owner_can_set_the_team_budget on PostgreSQL 15"
+        "test_owner_can_set_the_team_budget on PostgreSQL 15",
+        "#26 merged into main as d4a28cb on 2026-12-16"
       ],
       "review": "python-reviewer APPROVE with should-fixes; fixed Alembic UTC pin, 422 input echo, expired-link test; open: production SHOW timezone / backfill decision"
     },
@@ -162,7 +165,7 @@
         "F-31"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@f834341",
@@ -170,7 +173,8 @@
       "branch": "feature/HLX-011-postgres-api-utc-and-500s",
       "pr": 26,
       "evidence": [
-        "test_share_link_opens_without_a_session (200) and test_expired_share_link_is_404 on PostgreSQL 15"
+        "test_share_link_opens_without_a_session (200) and test_expired_share_link_is_404 on PostgreSQL 15",
+        "#26 merged into main as d4a28cb on 2026-12-16"
       ],
       "review": "python-reviewer APPROVE with should-fixes; fixed Alembic UTC pin, 422 input echo, expired-link test; open: production SHOW timezone / backfill decision"
     },
@@ -184,7 +188,7 @@
         "F-29"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@f834341",
@@ -192,7 +196,8 @@
       "branch": "feature/HLX-011-postgres-api-utc-and-500s",
       "pr": 26,
       "evidence": [
-        "test_failed_field_validator_is_a_422_not_a_500; 422 no longer echoes input (test_validation_error_redaction fails before the fix)"
+        "test_failed_field_validator_is_a_422_not_a_500; 422 no longer echoes input (test_validation_error_redaction fails before the fix)",
+        "#26 merged into main as d4a28cb on 2026-12-16"
       ],
       "review": "python-reviewer APPROVE with should-fixes; fixed Alembic UTC pin, 422 input echo, expired-link test; open: production SHOW timezone / backfill decision"
     },
@@ -206,7 +211,7 @@
         "F-32"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@085da4c",
@@ -214,7 +219,8 @@
       "branch": "feature/HLX-011-postgres-api-utc-and-500s",
       "pr": 26,
       "evidence": [
-        "test_billing_plan_loads_for_a_new_team on PostgreSQL 15"
+        "test_billing_plan_loads_for_a_new_team on PostgreSQL 15",
+        "#26 merged into main as d4a28cb on 2026-12-16"
       ],
       "review": "python-reviewer APPROVE with should-fixes; fixed Alembic UTC pin, 422 input echo, expired-link test; open: production SHOW timezone / backfill decision"
     },
@@ -228,7 +234,7 @@
         "F-14"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@120af4c",
@@ -238,7 +244,8 @@
       "evidence": [
         "signup->onboarding->ingest->session sees data (API test on PostgreSQL)",
         "concurrency test: 3/3 fail without the row lock, 3/3 pass with it",
-        "full suite 953 passed, 6 skipped before review fixes"
+        "full suite 953 passed, 6 skipped before review fixes",
+        "#28 merged into main as cd6a4be on 2026-12-16"
       ],
       "review": "fastapi-reviewer REQUEST CHANGES -> fixed (row lock, IntegrityError 400, RBAC/rename/409/race tests)"
     },
@@ -252,7 +259,7 @@
         "F-20"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@5a426bf",
@@ -261,7 +268,8 @@
       "pr": 26,
       "evidence": [
         "UTC session pin (sync, async, Alembic); test_job_times_are_stored_in_utc_whatever_the_database_zone fails with an LA database zone before the fix",
-        "full suite 951 passed, 6 skipped on the ported commits"
+        "full suite 951 passed, 6 skipped on the ported commits",
+        "#26 merged into main as d4a28cb on 2026-12-16"
       ],
       "review": "python-reviewer APPROVE with should-fixes; fixed Alembic UTC pin, 422 input echo, expired-link test; open: production SHOW timezone / backfill decision"
     },
@@ -319,14 +327,16 @@
         "F-40"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "anonymous 401, session 200; test",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-019-session-limits",
+      "pr": 90,
+      "evidence": [
+        "#90 at d9be68b: SQLite 1407 passed, PostgreSQL 1406 passed; browser checks passed; security review APPROVE"
+      ]
     },
     {
       "id": "HLX-015",
@@ -432,14 +442,16 @@
         "F-02"
       ],
       "depends_on": [],
-      "status": "blocked",
-      "blocked_reason": "Needs owner decision",
-      "owner_decision": "Owner picks the session model (an auth-model change)",
+      "status": "in_review",
+      "blocked_reason": null,
+      "owner_decision": "Decided 2026-12-15: signed in while active, signed out after 1 idle hour, sign in again 12 hours after signing in",
       "source": "new",
-      "acceptance": "active user stays signed in for 8h; idle timeout enforced; tests",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "acceptance": "active past 30 minutes stays signed in; 1 idle hour and 12 hours after sign-in end the session on the server; one rule for every sign-in path; tests",
+      "branch": "feature/HLX-019-session-limits",
+      "pr": 90,
+      "evidence": [
+        "#90 at d9be68b: SQLite 1407 passed, PostgreSQL 1406 passed; browser checks passed; security review APPROVE"
+      ]
     },
     {
       "id": "HLX-020",
@@ -453,14 +465,16 @@
       "depends_on": [
         "HLX-019"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "pre-reset token returns 401 after reset; test",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-019-session-limits",
+      "pr": 90,
+      "evidence": [
+        "#90 at d9be68b: SQLite 1407 passed, PostgreSQL 1406 passed; browser checks passed; security review APPROVE"
+      ]
     },
     {
       "id": "HLX-021",
@@ -511,7 +525,8 @@
         "select_session_team: X-Team-Id must be one of the user's teams (403 other, 400 malformed); default = earliest-joined membership; used by all session resolvers, /me, /onboarding/status",
         "tests: 3 of 5 fail on the HLX-021 base, all pass after; costs list returns only the selected team's rows",
         "5700936: full suite 960 passed, 6 skipped; black + ruff clean; 230df51 targeted 11 passed; CI via #43",
-        "independent security review: APPROVE; applied onboarding status follow-up"
+        "independent security review: APPROVE; applied onboarding status follow-up",
+        "main merged after #28 at e5a5708; session checks kept, setup and the integration catalog use the same rule; review APPROVE"
       ]
     },
     {
@@ -1077,7 +1092,7 @@
         "HLX-005",
         "HLX-010"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -1091,7 +1106,8 @@
         "local: passed 3/3; same spec on unmodified main fails at onboarding (no Get started step)",
         "e2e review REQUEST_CHANGES -> applied (report upload, exact spend, precise waits, data-testid)",
         "CI-only PR #54: pending",
-        "#53 merged by owner into feature/HLX-010-onboarding-existing-team (not main); reaches main with #28/#26; CI-only #54 closed (#33 covers)"
+        "#53 merged by owner into feature/HLX-010-onboarding-existing-team (not main); reaches main with #28/#26; CI-only #54 closed (#33 covers)",
+        "#53 merged into main as 7c97c87 on 2026-12-13"
       ]
     },
     {
@@ -1586,7 +1602,7 @@
       "depends_on": [
         "HLX-010"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1597,7 +1613,8 @@
       "pr": 58,
       "evidence": [
         "4 PostgreSQL API tests (fail without change); full suite SQLite 962/PostgreSQL 962 passed at 34bdde1; review APPROVE, fixes applied",
-        "#58 merged by owner into feature/HLX-010-onboarding-existing-team (not main); CI-only #60 closed (#33 covers)"
+        "#58 merged by owner into feature/HLX-010-onboarding-existing-team (not main); CI-only #60 closed (#33 covers)",
+        "#58 merged into main as 9625a32 on 2026-12-13"
       ]
     },
     {
@@ -2557,7 +2574,9 @@
       "acceptance": "A signed-in user links and unlinks Google from settings; the link is never made by matching emails; another user's or team's link cannot be taken (tests); security review",
       "branch": "feature/HLX-119-link-google-account",
       "pr": 77,
-      "evidence": []
+      "evidence": [
+        "#77 at e3e9e3b: SQLite 1391 passed, PostgreSQL 1390 passed; CI passed; review APPROVE"
+      ]
     },
     {
       "id": "HLX-120",
@@ -2620,6 +2639,50 @@
       "branch": null,
       "pr": null,
       "evidence": []
+    },
+    {
+      "id": "HLX-123",
+      "title": "SAML sign-in works in a real browser",
+      "priority": "P1",
+      "day": null,
+      "area": "security",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-118"
+      ],
+      "status": "in_review",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "local session 2026-12-15",
+      "effort": "M",
+      "impact": "Teams on SAML can sign in",
+      "acceptance": "A person signs in through an identity provider in a real browser and reaches the app; responses are checked against the request (tests)",
+      "branch": "fix/HLX-123-saml-sign-in",
+      "pr": 85,
+      "evidence": [
+        "#85 at e1bc5d5: SQLite 1234 passed, PostgreSQL 1233 passed; CI passed; security review APPROVE"
+      ]
+    },
+    {
+      "id": "HLX-124",
+      "title": "After sign-in, return to the page the person asked for",
+      "priority": "P1",
+      "day": null,
+      "area": "security",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "in_review",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "local session 2026-12-15",
+      "effort": "M",
+      "impact": "People land where they were going",
+      "acceptance": "Sign-in opens the requested page, on this site only (tests)",
+      "branch": "fix/HLX-124-return-path",
+      "pr": 88,
+      "evidence": [
+        "#88 at d0bc9c0: web unit tests pass; review APPROVE"
+      ]
     }
   ]
 }

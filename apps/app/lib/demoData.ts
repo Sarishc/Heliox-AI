@@ -397,27 +397,4 @@ export function generateDemoCostByTeam() {
   });
 }
 
-/**
- * Check if demo mode is active
- */
-export function isDemoMode(): boolean {
-  if (typeof window === "undefined") return false;
-  return localStorage.getItem("heliox_demo_mode") === "true";
-}
-
-/**
- * Enable/disable demo mode
- */
-export function setDemoMode(enabled: boolean, reload = true) {
-  if (typeof window === "undefined") return;
-  
-  if (enabled) {
-    localStorage.setItem("heliox_demo_mode", "true");
-  } else {
-    localStorage.removeItem("heliox_demo_mode");
-  }
-  
-  if (reload) {
-    window.location.reload();
-  }
-}
+export { isDemoMode, isDemoModeAvailable, setDemoMode } from "./demo-mode";

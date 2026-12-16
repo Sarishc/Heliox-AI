@@ -111,6 +111,9 @@ async def get_current_user_optional(
         return None
 
     user = crud_user.get_by_email(db, email=token_data.email)
+    # Treat a deactivated user's still-valid token as anonymous.
+    if user is None or not user.is_active:
+        return None
     return user
 
 

@@ -14,6 +14,7 @@ _PRODUCTION = dict(
     REDIS_URL="rediss://cache.internal:6380/0",
     CORS_ORIGINS=["https://app.heliox.example"],
     FRONTEND_URL="https://app.heliox.example",
+    API_BASE_URL="https://api.heliox.example",
     INTEGRATIONS_ENCRYPTION_KEY=Fernet.generate_key().decode(),
 )
 

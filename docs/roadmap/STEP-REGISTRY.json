@@ -796,7 +796,7 @@
       "depends_on": [
         "HLX-031"
       ],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -1635,7 +1635,7 @@
       "depends_on": [
         "HLX-075"
       ],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1643,7 +1643,7 @@
       "impact": "No dead ends or invented numbers for new accounts (F-22, F-25, F-26)",
       "acceptance": "A new account visits every nav page: no 4xx/5xx and no placeholder numbers, and each page names its next step (Playwright)",
       "branch": "feature/HLX-077-empty-states",
-      "pr": null,
+      "pr": 74,
       "evidence": []
     },
     {
@@ -1822,15 +1822,15 @@
       "depends_on": [
         "HLX-049"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Number regressions are caught before customers see them",
       "acceptance": "One test asserts each `/costs/kpis`, idle-waste, attribution and forecast value against hand-computed figures",
-      "branch": null,
-      "pr": null,
+      "branch": "feature/HLX-085-golden-dataset",
+      "pr": 73,
       "evidence": []
     },
     {
@@ -2001,15 +2001,15 @@
       "area": "alerts",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "An alert becomes an action, not an investigation",
       "acceptance": "A planted spike is detected and the driver is named (test)",
-      "branch": null,
-      "pr": null,
+      "branch": "feature/HLX-093-explain-anomalies",
+      "pr": 78,
       "evidence": []
     },
     {
@@ -2043,15 +2043,15 @@
       "depends_on": [
         "HLX-053"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Teams onboard colleagues without support",
       "acceptance": "e2e: an owner invites, the invitee joins, the owner changes their role and then removes them",
-      "branch": null,
-      "pr": null,
+      "branch": "feature/HLX-095-members-ui",
+      "pr": 75,
       "evidence": []
     },
     {
@@ -2539,15 +2539,15 @@
       "depends_on": [
         "HLX-004"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
       "effort": "M",
       "impact": "After #29 only already-linked Google accounts can sign in with Google, and nothing creates a link",
       "acceptance": "A signed-in user links and unlinks Google from settings; the link is never made by matching emails; another user's or team's link cannot be taken (tests); security review",
-      "branch": null,
-      "pr": null,
+      "branch": "feature/HLX-119-link-google-account",
+      "pr": 77,
       "evidence": []
     }
   ]

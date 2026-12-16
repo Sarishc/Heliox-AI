@@ -16,14 +16,14 @@
     "dst_check": "simulated 2026-12-08..2027-11-08: one working fire per day (17Z in PST, 16Z in PDT)",
     "double_run_guard": "run_claim: the first fire that sees 09 Pacific claims the Pacific date by pushing run_claim before any install; a later fire for the same date stops"
   },
-  "current_step": "HLX-077",
+  "current_step": "HLX-078",
   "last_run": {
     "date": "2026-12-15",
     "kind": "scheduled",
     "steps_attempted": [
       "HLX-081"
     ],
-    "notes": "HLX-081 #70 (main-based, CI queued at push). #35 CI now green (11/11). No in_review PR newly merged into main (#53,#58 merged into stacked branches only). >8 PRs open so 1 new step. Next: HLX-081 e2e + CI check, HLX-077 (stack on HLX-010/#58), HLX-078, HLX-093."
+    "notes": "HLX-081 #70 (main-based, CI queued at push). #35 CI now green (11/11). No in_review PR newly merged into main (#53,#58 merged into stacked branches only). >8 PRs open so 1 new step. Later on 2026-12-15 a local session opened #72 (HLX-097), #73 (HLX-085), #74 (HLX-077), #75 (HLX-095), #77 (HLX-119), #78 (HLX-093). Next: HLX-078."
   },
   "owner_answers": {
     "HLX-003": null,

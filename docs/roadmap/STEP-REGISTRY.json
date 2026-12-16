@@ -119,7 +119,7 @@
         "F-36"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "todo",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@d66d3dd",
@@ -130,7 +130,8 @@
         "session reads assert 200; ingest-only key 403 on every read; session cannot POST /experiments (fails before review fix)",
         "full suite 953 passed, 6 skipped before review fixes"
       ],
-      "review": "fastapi-reviewer REQUEST CHANGES -> fixed (POST /experiments reverted to API-key only, 200 assertions, ingest-key test, generated reports removed)"
+      "review": "fastapi-reviewer REQUEST CHANGES -> fixed (POST /experiments reverted to API-key only, 200 assertions, ingest-key test, generated reports removed)",
+      "note": "#27 closed unmerged 2026-12-16 as redundant (code said to ship in #28). Re-verify on main: schedule.py already uses verify_team_api_key_or_session; usage/inference/plugins/assistant routes may still be API-key only."
     },
     {
       "id": "HLX-006",
@@ -283,7 +284,7 @@
         "F-22"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@e8e7bb9",
@@ -292,9 +293,11 @@
       "pr": 30,
       "evidence": [
         "/costs/resources hand-calculation test on PostgreSQL; pnpm build passes (retry after Next SecurityFatalError, see HLX-066); 21 frontend unit tests incl. CSV escaping",
-        "#30 at cf9fb68 with main merged: SQLite 1408 passed, PostgreSQL 1407 passed; review APPROVE"
+        "#30 at cf9fb68 with main merged: SQLite 1408 passed, PostgreSQL 1407 passed; review APPROVE",
+        "#30 merged into main as 7abfa8e on 2026-12-16 (recorded by run 2026-12-16)"
       ],
-      "review": "react-reviewer REQUEST CHANGES -> fixed (backend e702b01 included, CSV injection, stale filter, range-keyed results); open: demo-mode behaviour"
+      "review": "react-reviewer REQUEST CHANGES -> fixed (backend e702b01 included, CSV injection, stale filter, range-keyed results); open: demo-mode behaviour",
+      "merge_commit": "7abfa8e"
     },
     {
       "id": "HLX-013",
@@ -306,7 +309,7 @@
         "F-23"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@e8e7bb9",
@@ -315,9 +318,11 @@
       "pr": 30,
       "evidence": [
         "Topbar reads the team name; demo-mode behaviour left as an owner decision in PR #30",
-        "#30 at cf9fb68 with main merged: SQLite 1408 passed, PostgreSQL 1407 passed; review APPROVE"
+        "#30 at cf9fb68 with main merged: SQLite 1408 passed, PostgreSQL 1407 passed; review APPROVE",
+        "#30 merged into main as 7abfa8e on 2026-12-16 (recorded by run 2026-12-16)"
       ],
-      "review": "react-reviewer REQUEST CHANGES -> fixed (backend e702b01 included, CSV injection, stale filter, range-keyed results); open: demo-mode behaviour"
+      "review": "react-reviewer REQUEST CHANGES -> fixed (backend e702b01 included, CSV injection, stale filter, range-keyed results); open: demo-mode behaviour",
+      "merge_commit": "7abfa8e"
     },
     {
       "id": "HLX-014",
@@ -515,7 +520,7 @@
       "depends_on": [
         "HLX-021"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -529,8 +534,10 @@
         "5700936: full suite 960 passed, 6 skipped; black + ruff clean; 230df51 targeted 11 passed; CI via #43",
         "independent security review: APPROVE; applied onboarding status follow-up",
         "main merged after #28 at e5a5708; session checks kept, setup and the integration catalog use the same rule; review APPROVE",
-        "#42 at e5a5708: SQLite 1410 passed, PostgreSQL 1409 passed"
-      ]
+        "#42 at e5a5708: SQLite 1410 passed, PostgreSQL 1409 passed",
+        "#42 merged into main as 6d135c5 on 2026-12-16 (recorded by run 2026-12-16)"
+      ],
+      "merge_commit": "6d135c5"
     },
     {
       "id": "HLX-023",
@@ -565,7 +572,7 @@
       "depends_on": [
         "HLX-025"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -577,8 +584,10 @@
         "before (HLX-025 d006332 + test): viewer could POST /costs/, DELETE /costs/{id}, POST /analytics/business-metrics, POST /reports/{id}/share; after: all four owner/admin or API key",
         "refusals must be 401/403/404 (422 does not count); owner session and API key keep create/delete/share/metrics",
         "final head 1342393: full suite 963 passed, 6 skipped; black + ruff clean; CI via #47",
-        "independent security review: APPROVE; applied strict refusal codes + valid /alerts/email body"
-      ]
+        "independent security review: APPROVE; applied strict refusal codes + valid /alerts/email body",
+        "#45 merged into main as d55ab2b on 2026-12-16 (recorded by run 2026-12-16)"
+      ],
+      "merge_commit": "d55ab2b"
     },
     {
       "id": "HLX-025",
@@ -1185,7 +1194,7 @@
       "depends_on": [
         "HLX-024"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -1197,8 +1206,10 @@
         "GET/DELETE /teams/{id}/members; fixes admin privilege escalation (only owners grant, change or remove the owner role); last-owner guard with owner rows locked FOR UPDATE",
         "tests/test_team_members.py: 7 original tests fail on #45 head; 8 pass; full suite at 4aeeaf0 971 passed, 6 skipped; black/ruff clean",
         "security review APPROVE; owner-row lock applied; follow-ups: add-member without consent (pre-existing), removed member's API keys, open SSE streams, audit-after-commit",
-        "CI-only PR #52: all checks pass except Build Docker Image (base-image CVEs, PR #23)"
-      ]
+        "CI-only PR #52: all checks pass except Build Docker Image (base-image CVEs, PR #23)",
+        "#51 merged into main as d567de2 on 2026-12-16 (recorded by run 2026-12-16)"
+      ],
+      "merge_commit": "d567de2"
     },
     {
       "id": "HLX-054",
@@ -1319,7 +1330,7 @@
         "F-23"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -1327,8 +1338,10 @@
       "branch": "fix/hide-demo-mode",
       "pr": 87,
       "evidence": [
-        "#87 hides the button in customer builds (owner decision, 2026-12-15); review APPROVE on 918c9e3"
-      ]
+        "#87 hides the button in customer builds (owner decision, 2026-12-15); review APPROVE on 918c9e3",
+        "#87 merged into main as 31b8de4 on 2026-12-16 (recorded by run 2026-12-16)"
+      ],
+      "merge_commit": "31b8de4"
     },
     {
       "id": "HLX-061",
@@ -1661,7 +1674,7 @@
       "depends_on": [
         "HLX-075"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1671,8 +1684,10 @@
       "branch": "feature/HLX-077-empty-states",
       "pr": 74,
       "evidence": [
-        "#74 at 88e8105 with main merged: SQLite 1410 passed, PostgreSQL 1409 passed; browser tests passed; review APPROVE"
-      ]
+        "#74 at 88e8105 with main merged: SQLite 1410 passed, PostgreSQL 1409 passed; browser tests passed; review APPROVE",
+        "#74 merged into main as e76624d on 2026-12-16 (recorded by run 2026-12-16)"
+      ],
+      "merge_commit": "e76624d"
     },
     {
       "id": "HLX-078",
@@ -1854,7 +1869,7 @@
       "depends_on": [
         "HLX-049"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1863,7 +1878,10 @@
       "acceptance": "One test asserts each `/costs/kpis`, idle-waste, attribution and forecast value against hand-computed figures",
       "branch": "feature/HLX-085-golden-dataset",
       "pr": 73,
-      "evidence": []
+      "evidence": [
+        "#73 merged into main as 93f8144 on 2026-12-16 (recorded by run 2026-12-16)"
+      ],
+      "merge_commit": "93f8144"
     },
     {
       "id": "HLX-086",
@@ -2034,7 +2052,7 @@
       "area": "alerts",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2043,7 +2061,10 @@
       "acceptance": "A planted spike is detected and the driver is named (test)",
       "branch": "feature/HLX-093-explain-anomalies",
       "pr": 78,
-      "evidence": []
+      "evidence": [
+        "#78 merged into main as 6eb9a93 on 2026-12-16 (recorded by run 2026-12-16)"
+      ],
+      "merge_commit": "6eb9a93"
     },
     {
       "id": "HLX-094",
@@ -2268,7 +2289,7 @@
       "area": "reliability",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2277,7 +2298,10 @@
       "acceptance": "Two concurrent ticks on PostgreSQL produce one alert (test)",
       "branch": "feature/HLX-104-single-run-jobs",
       "pr": 71,
-      "evidence": []
+      "evidence": [
+        "#71 merged into main as 02696c8 on 2026-12-16 (recorded by run 2026-12-16)"
+      ],
+      "merge_commit": "02696c8"
     },
     {
       "id": "HLX-105",
@@ -2576,7 +2600,7 @@
       "depends_on": [
         "HLX-004"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
@@ -2586,8 +2610,10 @@
       "branch": "feature/HLX-119-link-google-account",
       "pr": 77,
       "evidence": [
-        "#77 at e3e9e3b: SQLite 1391 passed, PostgreSQL 1390 passed; CI passed; review APPROVE"
-      ]
+        "#77 at e3e9e3b: SQLite 1391 passed, PostgreSQL 1390 passed; CI passed; review APPROVE",
+        "#77 merged into main as 699cef8 on 2026-12-16 (recorded by run 2026-12-16)"
+      ],
+      "merge_commit": "699cef8"
     },
     {
       "id": "HLX-120",
@@ -2661,7 +2687,7 @@
       "depends_on": [
         "HLX-118"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
@@ -2671,8 +2697,10 @@
       "branch": "fix/HLX-123-saml-sign-in",
       "pr": 85,
       "evidence": [
-        "#85 at e1bc5d5: SQLite 1234 passed, PostgreSQL 1233 passed; CI passed; security review APPROVE"
-      ]
+        "#85 at e1bc5d5: SQLite 1234 passed, PostgreSQL 1233 passed; CI passed; security review APPROVE",
+        "#85 merged into main as 8234f63 on 2026-12-16 (recorded by run 2026-12-16)"
+      ],
+      "merge_commit": "8234f63"
     },
     {
       "id": "HLX-124",
@@ -2682,7 +2710,7 @@
       "area": "security",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
@@ -2692,8 +2720,10 @@
       "branch": "fix/HLX-124-return-path",
       "pr": 88,
       "evidence": [
-        "#88 at d0bc9c0: web unit tests pass; review APPROVE"
-      ]
+        "#88 at d0bc9c0: web unit tests pass; review APPROVE",
+        "#88 merged into main as eb52072 on 2026-12-16 (recorded by run 2026-12-16)"
+      ],
+      "merge_commit": "eb52072"
     },
     {
       "id": "HLX-125",

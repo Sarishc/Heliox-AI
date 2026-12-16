@@ -21,6 +21,8 @@ import { useDashboardFilters } from "@/components/DashboardFiltersContext";
 
 import {
   isDemoMode,
+  isDemoModeAvailable,
+  setDemoMode,
   generateExecutiveKPIs,
   generateTopTeams,
   generateTopModels,
@@ -639,7 +641,7 @@ function DashboardContent() {
                 className="mb-1"
                 style={{ fontSize: "16px", fontWeight: 700, color: "var(--foreground)" }}
               >
-                Connect your cloud data
+                Connect more cloud data
               </h3>
               <p
                 className="mb-4 max-w-lg"
@@ -649,8 +651,8 @@ function DashboardContent() {
                   lineHeight: 1.6,
                 }}
               >
-                You&apos;re seeing sample data above. Connect AWS, GCP, or Azure to see real GPU
-                costs, enable AI forecasting, and unlock optimization recommendations.
+                The figures above cover the data Heliox has received so far. Connect AWS, GCP, or
+                Azure to include the rest of your GPU costs.
               </p>
               <div className="flex flex-wrap gap-3">
                 <Button
@@ -661,17 +663,16 @@ function DashboardContent() {
                 >
                   Connect cloud data
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  icon={<Zap className="w-3.5 h-3.5" />}
-                  onClick={() => {
-                    localStorage.setItem("heliox_demo_mode", "true");
-                    window.location.reload();
-                  }}
-                >
-                  Enable demo mode
-                </Button>
+                {isDemoModeAvailable() && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={<Zap className="w-3.5 h-3.5" />}
+                    onClick={() => setDemoMode(true)}
+                  >
+                    Enable demo mode
+                  </Button>
+                )}
               </div>
             </div>
             <div className="hidden xl:flex flex-col gap-2.5 shrink-0">

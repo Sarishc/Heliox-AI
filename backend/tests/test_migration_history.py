@@ -45,7 +45,7 @@ def test_invoice_totals_follow_the_cost_ledger():
     assert _script().get_revision("039").down_revision == "038"
 
 
-def test_ingestion_errors_follow_the_invoice_totals():
+def test_040_follows_039():
     assert _script().get_revision("040").down_revision == "039"
 
 

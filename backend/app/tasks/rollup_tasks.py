@@ -5,6 +5,7 @@ from datetime import date, timedelta
 
 from app.celery_app import celery_app
 from app.core.db import SessionLocal
+from app.core.single_run import single_run
 from app.models.team import Team
 from app.services.rollups import compute_daily_rollup
 
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
     max_retries=3,
     default_retry_delay=300,
 )
+@single_run("compute_daily_rollups")
 def compute_daily_rollups(self, date_str: str | None = None):
     """
     Compute daily rollups for all teams.

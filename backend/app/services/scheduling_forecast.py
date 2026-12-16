@@ -37,6 +37,8 @@ class SchedulingForecastService:
                     f"Insufficient historical data. Need at least "
                     f"{MIN_DATA_POINTS_FOR_FORECAST} days, found {len(history)}."
                 ),
+                "days_found": len(history),
+                "days_needed": MIN_DATA_POINTS_FOR_FORECAST,
                 "projections": [],
             }
 

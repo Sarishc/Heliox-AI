@@ -5,6 +5,8 @@
  * Uses httpOnly cookies for auth - no token storage in localStorage.
  */
 
+import { isDemoMode } from "./demo-mode";
+
 // ── Demo block modal integration ─────────────────────────────────────────────
 // Components import DemoBlockModal directly and call showDemoBlockModal() to
 // trigger it from anywhere in the app without prop-drilling.
@@ -119,11 +121,13 @@ export async function fetchApi(
     const isStateChange = ["POST", "PUT", "DELETE", "PATCH"].includes(method);
     const csrfToken = isStateChange ? getCsrfToken() : null;
 
+    // A FormData body needs the browser to set the multipart boundary itself.
+    const isFormData = typeof FormData !== "undefined" && fetchOptions?.body instanceof FormData;
     const response = await fetch(url, {
       ...fetchOptions,
       credentials: "include",
       headers: {
-        "Content-Type": "application/json",
+        ...(isFormData ? {} : { "Content-Type": "application/json" }),
         ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
         ...fetchOptions?.headers,
       },
@@ -131,10 +135,7 @@ export async function fetchApi(
 
     if (response.status === 401 && !skipAuthRedirect) {
       // Don't redirect in demo mode — let components handle 401 gracefully
-      const isDemo =
-        typeof window !== "undefined" &&
-        localStorage.getItem("heliox_demo_mode") === "true";
-      if (!isDemo) {
+      if (!isDemoMode()) {
         redirectToLogin();
         throw new Error("Session expired. Redirecting to login.");
       }

@@ -1,5 +1,6 @@
 """Email notification service for Heliox alerts via Resend."""
 
+import html as html_lib
 import json
 import logging
 import os
@@ -406,7 +407,7 @@ async def send_anomaly_alert_email(
 """
     for a in anomalies[:5]:
         atype = a.get("type", "unknown")
-        msg = a.get("message", "")
+        msg = html_lib.escape(str(a.get("message", "")))  # names jobs and models, which the customer chooses
         sev = a.get("severity", "unknown")
         html += f"    <li><b>{atype}</b>: {msg} (Severity: {sev})</li>\n"
     if len(anomalies) > 5:

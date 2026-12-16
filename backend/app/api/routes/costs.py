@@ -268,7 +268,7 @@ def create_cost_snapshot(
     *,
     db: Session = Depends(get_db),
     snapshot_in: CostSnapshotCreate,
-    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
+    api_key: TeamAPIKey | TeamContext = Depends(require_team_admin_or_api_key),
 ) -> Any:
     """
     Create new cost snapshot.
@@ -385,7 +385,7 @@ def delete_cost_snapshot(
     *,
     db: Session = Depends(get_db),
     snapshot_id: UUID,
-    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
+    api_key: TeamAPIKey | TeamContext = Depends(require_team_admin_or_api_key),
 ) -> None:
     """
     Delete a cost snapshot. Scoped by team at DB level.

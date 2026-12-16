@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.models.cost import CostSnapshot, UsageSnapshot
 from app.models.team import Team
+from app.services.gpu_cost_attribution import job_hours_by_day
 
 
 @dataclass(frozen=True)
@@ -77,13 +78,17 @@ class AnomalyDetectionService:
         )
 
         anomalies: List[Dict] = []
-        for (provider, gpu_type), series in self._daily_series_by_resource(team_id, start_date, end_date).items():
+        spend_by_resource = self._daily_series_by_resource(
+            CostSnapshot, CostSnapshot.cost_usd, team_id, start_date, end_date
+        )
+        for (provider, gpu_type), series in spend_by_resource.items():
             anomalies.extend(
                 self._detect_spikes(
                     series, "spend", since, latest_only=alert_mode, provider=provider, gpu_type=gpu_type
                 )
             )
         anomalies.extend(self._detect_spikes(usage_series, "utilization", since, latest_only=alert_mode))
+        self._explain_drivers(team_id, anomalies, start_date, end_date)
         anomalies.sort(key=lambda a: (a["date"], a.get("excess_usd", 0.0)), reverse=True)
 
         team = self.db.query(Team).filter(Team.id == team_id).first()
@@ -127,13 +132,13 @@ class AnomalyDetectionService:
         return [(row[0], float(row[1] or 0.0)) for row in rows]
 
     def _daily_series_by_resource(
-        self, team_id: UUID, start_date: date, end_date: date
+        self, model, metric, team_id: UUID, start_date: date, end_date: date
     ) -> Dict[tuple[str, str], List[tuple[date, float]]]:
         stmt = (
-            select(CostSnapshot.date, CostSnapshot.provider, CostSnapshot.gpu_type, func.sum(CostSnapshot.cost_usd))
-            .where(CostSnapshot.team_id == team_id, CostSnapshot.date >= start_date, CostSnapshot.date <= end_date)
-            .group_by(CostSnapshot.date, CostSnapshot.provider, CostSnapshot.gpu_type)
-            .order_by(CostSnapshot.date)
+            select(model.date, model.provider, model.gpu_type, func.sum(metric))
+            .where(model.team_id == team_id, model.date >= start_date, model.date <= end_date)
+            .group_by(model.date, model.provider, model.gpu_type)
+            .order_by(model.date)
         )
         series: Dict[tuple[str, str], List[tuple[date, float]]] = {}
         for day, provider, gpu_type, total in self.db.execute(stmt).all():
@@ -160,7 +165,8 @@ class AnomalyDetectionService:
             if day < since or (latest_only and index != len(series) - 1):
                 continue
             window_start = day - timedelta(days=self.BASELINE_DAYS)
-            baseline = [v for d, v in series[:index] if d >= window_start]
+            window = [(d, v) for d, v in series[:index] if d >= window_start]
+            baseline = [v for _, v in window]
             if len(baseline) < self.MIN_POINTS - 1:
                 continue
             mean = sum(baseline) / len(baseline)
@@ -168,6 +174,9 @@ class AnomalyDetectionService:
             if mean <= 0 or value <= mean + self.SPIKE_STD_MULTIPLIER * std or value < mean * self.SPIKE_MIN_RATIO:
                 continue
             ratio = value / mean
+            period = f"the previous {self.BASELINE_DAYS} days"
+            if len(window) < self.BASELINE_DAYS:
+                period = f"the {len(window)} days with data in {period}"
             anomaly: Dict = {
                 "type": f"{label}_spike",
                 "date": str(day),
@@ -178,22 +187,110 @@ class AnomalyDetectionService:
                 "ratio": round(ratio, 2),
             }
             if label == "spend":
-                resource = f"{(provider or '').upper()} {(gpu_type or '').upper()}".strip()
+                resource = self._resource_name(provider, gpu_type)
                 anomaly.update(
                     provider=provider,
                     gpu_type=gpu_type,
                     excess_usd=round(value - mean, 2),
                     message=(
                         f"Spend on {resource} was ${value:,.2f} on {day}, "
-                        f"{ratio:.1f}x its usual ${mean:,.2f} a day."
+                        f"{ratio:.1f}x its ${mean:,.2f} average over {period}."
                     ),
                 )
             else:
                 anomaly["message"] = (
-                    f"{label.capitalize()} was {value:,.1f} GPU-hours on {day}, {ratio:.1f}x the usual {mean:,.1f}."
+                    f"{label.capitalize()} was {value:,.1f} GPU-hours on {day}, {ratio:.1f}x the "
+                    f"{mean:,.1f} average over {period}."
                 )
+            anomaly["_baseline_days"] = [d for d, _ in window]  # used, then removed, by _explain_drivers
             found.append(anomaly)
         return found
+
+    @staticmethod
+    def _resource_name(provider: Optional[str], gpu_type: Optional[str]) -> str:
+        return f"{(provider or '').upper()} {(gpu_type or '').upper()}".strip()
+
+    def _explain_drivers(self, team_id: UUID, anomalies: List[Dict], start_date: date, end_date: date) -> None:
+        """
+        Add to each spike what rose most that day against the same baseline days: for spend, the model
+        and its largest job on that provider and GPU type; for utilization, the provider and GPU type.
+        `driver` is None when nothing recorded rose; for spend, the message then says so.
+        """
+        jobs: Dict[tuple, Dict[str, Dict[str, float]]] = {}  # (day, provider, gpu) -> model -> job -> hours
+        spend_spikes = [a for a in anomalies if a["type"] == "spend_spike"]
+        if spend_spikes:
+            first = min(a["_baseline_days"][0] for a in spend_spikes)
+            last = date.fromisoformat(max(a["date"] for a in spend_spikes))
+            for key, job, hours in job_hours_by_day(self.db, team_id, first, last):
+                by_job = jobs.setdefault(key, {}).setdefault(job.model_name, {})
+                by_job[job.job_id] = by_job.get(job.job_id, 0.0) + hours
+        usage: Dict[tuple, Dict[tuple[str, str], float]] = {}  # day -> (provider, gpu) -> hours
+        if any(a["type"] == "utilization_spike" for a in anomalies):
+            for resource, series in self._daily_series_by_resource(
+                UsageSnapshot, UsageSnapshot.gpu_hours, team_id, start_date, end_date
+            ).items():
+                for day, hours in series:
+                    usage.setdefault(day, {})[resource] = hours
+
+        for anomaly in anomalies:
+            day, baseline_days = date.fromisoformat(anomaly["date"]), anomaly.pop("_baseline_days")
+            if anomaly["type"] == "spend_spike":
+                resource = (anomaly["provider"].lower().strip(), anomaly["gpu_type"].lower().strip())
+                by_model = jobs.get((day, *resource), {})
+                before = [
+                    {model: sum(by_job.values()) for model, by_job in jobs.get((d, *resource), {}).items()}
+                    for d in baseline_days
+                ]
+                rise = self._largest_rise({m: sum(j.values()) for m, j in by_model.items()}, before)
+                anomaly["driver"] = None
+                if rise is None:
+                    anomaly["message"] += (
+                        " The jobs recorded on it ran no longer than usual."
+                        if by_model
+                        else " No jobs were recorded on it that day."
+                    )
+                    continue
+                model, hours, usual = rise
+                job_id, job_hours = max(by_model[model].items(), key=lambda item: (item[1], item[0]))
+                anomaly["driver"] = {
+                    "model_name": model,
+                    "gpu_hours": round(hours, 2),
+                    "baseline_gpu_hours": round(usual, 2),
+                    "job_id": job_id,
+                    "job_gpu_hours": round(job_hours, 2),
+                }
+                anomaly["message"] += (
+                    f" The largest rise in job time was model {model}: {hours:,.1f} GPU-hours, "
+                    f"from {usual:,.1f} a day. Its longest job was {job_id} ({job_hours:,.1f})."
+                )
+            else:
+                rise = self._largest_rise(usage.get(day, {}), [usage.get(d, {}) for d in baseline_days])
+                if rise is None:
+                    anomaly["driver"] = None
+                    continue
+                (provider, gpu_type), hours, usual = rise
+                anomaly["driver"] = {
+                    "provider": provider,
+                    "gpu_type": gpu_type,
+                    "gpu_hours": round(hours, 2),
+                    "baseline_gpu_hours": round(usual, 2),
+                }
+                anomaly["message"] += (
+                    f" The largest rise was on {self._resource_name(provider, gpu_type)}: "
+                    f"{hours:,.1f} GPU-hours, from {usual:,.1f} a day."
+                )
+
+    @staticmethod
+    def _largest_rise(today: Dict, before: List[Dict]) -> Optional[tuple]:
+        """(name, value today, average before) of whatever rose most, or None if nothing rose."""
+        rises = []
+        for name, value in today.items():
+            usual = sum(day.get(name, 0.0) for day in before) / len(before)
+            rises.append((value - usual, name, value, usual))
+        if not rises or max(rises)[0] < 0.05:  # GPU-hours; less is rounding
+            return None
+        _, name, value, usual = max(rises)
+        return name, value, usual
 
     def _breach_probability(
         self, spend_series: List[tuple[date, float]], budget: Optional[float]

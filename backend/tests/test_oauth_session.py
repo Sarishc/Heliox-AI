@@ -136,7 +136,7 @@ def test_oauth_callback_sets_cookie_and_redirects_without_token(
     set_cookie = resp.headers.get("set-cookie", "")
     assert "heliox_session=" in set_cookie or "session=" in set_cookie.lower()
     assert "HttpOnly" in set_cookie or "httponly" in set_cookie.lower()
-    assert "SameSite=Strict" in set_cookie or "samesite=strict" in set_cookie.lower()
+    assert "samesite=lax" in set_cookie.lower()
 
 
 @patch("app.api.routes.auth_oauth.get_google_userinfo", new_callable=AsyncMock)

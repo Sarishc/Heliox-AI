@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Tuple
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
@@ -61,6 +61,46 @@ def _daily_costs(db: Session, team_id: Optional[UUID], start: date, end: date) -
     return costs
 
 
+def jobs_between(db: Session, team_id: UUID, start: date, end: date) -> List[Job]:
+    """The team's jobs that ran at any time in [start, end]."""
+    return (
+        db.query(Job)
+        .filter(
+            Job.team_id == team_id,
+            Job.start_time.isnot(None),
+            Job.start_time < datetime.combine(end + timedelta(days=1), time.min),
+            or_(Job.end_time.is_(None), Job.end_time > datetime.combine(start, time.min)),
+        )
+        .all()
+    )
+
+
+def seconds_by_day(start: datetime, end: datetime) -> Iterator[Tuple[date, float]]:
+    """Split a naive-UTC run between the days it spans."""
+    day_start = datetime.combine(start.date(), time.min)
+    while day_start < end:
+        day_end = day_start + timedelta(days=1)
+        overlap = (min(end, day_end) - max(start, day_start)).total_seconds()
+        if overlap > 0:
+            yield day_start.date(), overlap
+        day_start = day_end
+
+
+def job_hours_by_day(
+    db: Session, team_id: UUID, start: date, end: date, now: Optional[datetime] = None
+) -> Iterator[Tuple[Key, Job, float]]:
+    """GPU-hours of each job on each day in [start, end], counted as cost attribution counts them."""
+    now = _naive_utc(now or datetime.now(timezone.utc))
+    window_start = datetime.combine(start, time.min)
+    window_end = datetime.combine(end + timedelta(days=1), time.min)
+    for job in jobs_between(db, team_id, start, end):
+        job_start = max(_naive_utc(job.start_time), window_start)
+        # Still-running jobs count up to now
+        job_end = min(_naive_utc(job.end_time) if job.end_time else now, window_end)
+        for day, seconds in seconds_by_day(job_start, job_end):
+            yield (day, _norm(job.provider), _norm(job.gpu_type)), job, seconds / 3600
+
+
 # ── Attribution ────────────────────────────────────────────────────────────────
 
 
@@ -92,16 +132,7 @@ def attribute_cost_by_model(
     window_end = datetime.combine(end + timedelta(days=1), time.min)
 
     costs = _daily_costs(db, team_id, start, end)
-    jobs = (
-        db.query(Job)
-        .filter(
-            Job.team_id == team_id,
-            Job.start_time.isnot(None),
-            Job.start_time < window_end,
-            or_(Job.end_time.is_(None), Job.end_time > window_start),
-        )
-        .all()
-    )
+    jobs = jobs_between(db, team_id, start, end)
 
     models: Dict[str, ModelCost] = {}
     seconds: Dict[Key, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
@@ -116,14 +147,8 @@ def attribute_cost_by_model(
         model.job_count += 1
         model.gpu_hours += (job_end - job_start).total_seconds() / 3600
 
-        day_start = datetime.combine(job_start.date(), time.min)
-        while day_start < job_end:
-            day_end = day_start + timedelta(days=1)
-            overlap = (min(job_end, day_end) - max(job_start, day_start)).total_seconds()
-            if overlap > 0:
-                key = (day_start.date(), _norm(job.provider), _norm(job.gpu_type))
-                seconds[key][job.model_name] += overlap
-            day_start = day_end
+        for day, overlap in seconds_by_day(job_start, job_end):
+            seconds[(day, _norm(job.provider), _norm(job.gpu_type))][job.model_name] += overlap
 
     unattributed = 0.0
     for key, cost in costs.items():

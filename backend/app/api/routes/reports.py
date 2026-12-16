@@ -176,7 +176,7 @@ def create_share_link(
     payload: ReportShareCreate,
     request: Request,
     db: Session = Depends(get_db),
-    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(verify_team_api_key_or_session),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
 ) -> Any:
     team_id = get_effective_team_id(auth_ctx)
     report = db.query(SavedReport).filter(SavedReport.id == report_id, SavedReport.team_id == team_id).first()

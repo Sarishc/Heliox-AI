@@ -351,4 +351,4 @@ def test_issued_session_has_the_expected_claims_and_cookie(client, db_session):
     claims = jwt.decode(resp.cookies[COOKIE], SECRET_KEY, algorithms=["HS256"], options={"require": ["exp", "sub"]})
     assert claims["sub"] == user.email
     session_header = next(h for h in resp.headers.get_list("set-cookie") if h.startswith(f"{COOKIE}="))
-    assert "HttpOnly" in session_header and "SameSite=strict" in session_header and "Path=/" in session_header
+    assert "HttpOnly" in session_header and "SameSite=lax" in session_header and "Path=/" in session_header

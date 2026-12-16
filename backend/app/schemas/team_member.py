@@ -28,3 +28,14 @@ class TeamMemberResponse(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class TeamMemberListItem(BaseModel):
+    """A member as shown to the team's owners and admins."""
+
+    id: UUID
+    user_id: UUID
+    email: str
+    full_name: str | None = None
+    role: TeamRole
+    created_at: datetime

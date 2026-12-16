@@ -66,7 +66,9 @@ def pg_url():
 
 @pytest.fixture(scope="module")
 def engine(pg_url):
-    eng = create_engine(pg_url)
+    from app.core.db import make_engine
+
+    eng = make_engine(pg_url)  # the application's engine settings (UTC session zone)
     yield eng
     eng.dispose()
 
@@ -122,11 +124,12 @@ def _job_data(job_id, team_name, model_name="llama-70b", status="running", end_t
 
 
 async def _upsert(pg_url, job_data, team_id):
-    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+    from sqlalchemy.ext.asyncio import AsyncSession
 
+    from app.core.db import make_async_engine
     from app.services.job_ingestion import JobIngestionService
 
-    eng = create_async_engine(_async_url(pg_url))
+    eng = make_async_engine(pg_url)  # the application's async engine settings
     try:
         async with AsyncSession(eng, expire_on_commit=False) as session:
             result = await JobIngestionService(session).upsert_job(job_data, team_id)

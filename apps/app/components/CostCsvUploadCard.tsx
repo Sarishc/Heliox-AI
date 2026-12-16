@@ -55,47 +55,61 @@ export default function CostCsvUploadCard() {
   }
 
   return (
-    <Card data-testid="csv-upload-card">
-      <CardHeader>
-        <CardTitle>Upload cost CSV</CardTitle>
-        <CardDescription>
-          No cloud API access? Upload daily costs as a CSV with the columns{" "}
-          <code>date,provider,gpu_type,cost_usd</code> (date as YYYY-MM-DD). Re-uploading the same file
-          does not double count, but it replaces any existing figure for the same day, provider and GPU type.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="flex items-center gap-3">
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            aria-label="Cost CSV file"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-          <Button variant="primary" icon={<Upload className="w-4 h-4" />} onClick={upload} disabled={!file || busy}>
-            {busy ? "Uploading..." : "Upload"}
-          </Button>
-        </div>
-        {error && (
-          <p role="alert" className="mt-3 text-sm text-red-600">
-            {error}
-          </p>
-        )}
-        {result && (
-          <p role="status" className="mt-3 text-sm text-foreground">
-            Imported {result.imported} new rows, updated {result.updated}, rejected {result.rejected_count}.
-          </p>
-        )}
-        {(result?.rejected.length || errorRows.length) ? (
-          <ul className="mt-2 text-sm text-muted-foreground list-disc pl-5" data-testid="csv-rejected-rows">
-            {(result?.rejected ?? errorRows).map((r, i) => (
-              <li key={i}>
-                {r.row > 0 ? `Row ${r.row}` : "Row"}: {r.reason}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </CardContent>
-    </Card>
+    <div data-testid="csv-upload-card">
+      <Card>
+        <CardHeader>
+          <CardTitle>Upload cost CSV</CardTitle>
+          <CardDescription>
+            No cloud API access? Upload daily costs as a CSV with the columns{" "}
+            <code>date,provider,gpu_type,cost_usd</code> (date as YYYY-MM-DD). Re-uploading the same file
+            does not double count, but it replaces any existing figure for the same day, provider and GPU type.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center gap-3">
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              aria-label="Cost CSV file"
+              disabled={busy}
+              onChange={(e) => {
+                // The last outcome describes the previous file
+                setFile(e.target.files?.[0] ?? null);
+                setResult(null);
+                setError(null);
+                setErrorRows([]);
+              }}
+            />
+            <Button variant="primary" icon={<Upload className="w-4 h-4" />} onClick={upload} disabled={!file || busy}>
+              {busy ? "Uploading..." : "Upload"}
+            </Button>
+          </div>
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-red-600">
+              {error}
+            </p>
+          )}
+          {result && (
+            <p role="status" className="mt-3 text-sm text-foreground">
+              Imported {result.imported} new rows, updated {result.updated}, rejected {result.rejected_count}.
+            </p>
+          )}
+          {(result?.rejected.length || errorRows.length) ? (
+            <ul className="mt-2 text-sm text-muted-foreground list-disc pl-5" data-testid="csv-rejected-rows">
+              {(result?.rejected ?? errorRows).map((r, i) => (
+                <li key={i}>
+                  {r.row > 0 ? `Row ${r.row}` : "Row"}: {r.reason}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {result && result.rejected_count > result.rejected.length && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Showing the first {result.rejected.length} of {result.rejected_count} rejected rows.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }

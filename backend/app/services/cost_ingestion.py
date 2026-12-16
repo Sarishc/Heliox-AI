@@ -344,8 +344,12 @@ class CostIngestionService:
                         if cost_value <= 0:
                             errors.append(f"Row {row_num}: cost_usd must be positive, got {cost_str}")
                             continue
-                        if not cost_value.is_finite() or cost_value >= MAX_COST_USD:
+                        # Bounds are checked on the value that is stored (2 decimals)
+                        if not cost_value.is_finite() or cost_value >= MAX_COST_USD - Decimal("0.005"):
                             errors.append(f"Row {row_num}: cost_usd is too large, got {cost_str}")
+                            continue
+                        if round(cost_value, 2) == 0:
+                            errors.append(f"Row {row_num}: cost_usd rounds to 0.00, got {cost_str}")
                             continue
                     except (InvalidOperation, ValueError):
                         errors.append(f"Row {row_num}: Invalid cost_usd value '{cost_str}'. Expected decimal number")
@@ -367,8 +371,9 @@ class CostIngestionService:
                     error_messages = "; ".join(f"{err['loc'][0]}: {err['msg']}" for err in e.errors())
                     errors.append(f"Row {row_num}: {error_messages}")
                     continue
-                except Exception as e:
-                    errors.append(f"Row {row_num}: Unexpected error: {str(e)}")
+                except Exception:
+                    logger.exception("CSV row %s could not be read", row_num)
+                    errors.append(f"Row {row_num}: Could not be read")
                     continue
 
             return records, errors, rows

@@ -12,6 +12,7 @@ from app.auth.rbac import require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
 from app.core.db import get_db
 from app.core.tenant import get_effective_team_id
+from app.core.usage_tracking import record_api_usage
 from app.crud import cost_snapshot as crud_cost
 from app.models.cost import CostSnapshot as CostSnapshotModel
 from app.models.team_api_key import TeamAPIKey
@@ -22,6 +23,8 @@ from pydantic import BaseModel
 router = APIRouter()
 
 CSV_IMPORT_MAX_BYTES = 10 * 1024 * 1024
+# Rows are stored in one request and one commit, so the count is bounded too
+CSV_IMPORT_MAX_ROWS = 20_000
 
 
 class CsvImportResponse(BaseModel):
@@ -260,7 +263,14 @@ def import_cost_csv(
             detail={"message": "No valid rows in the CSV.", "rejected": [r.model_dump() for r in rejected[:100]]},
         )
 
+    if len(records) > CSV_IMPORT_MAX_ROWS:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File has more than {CSV_IMPORT_MAX_ROWS:,} rows. Split it into smaller files.",
+        )
+
     inserted, updated, refused = CostIngestionService(db).ingest_csv_rows(records, str(team_id))
+    record_api_usage(db, team_id=team_id, endpoint="import_cost_csv")
     rejected = sorted(rejected + refused, key=lambda r: r.row)
     return CsvImportResponse(
         imported=inserted,

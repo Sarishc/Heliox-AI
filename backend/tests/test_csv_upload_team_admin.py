@@ -205,3 +205,40 @@ def test_full_access_api_key_uploads_only_into_its_own_team(client, db_session):
     assert resp.status_code == 200, resp.text
     assert db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team.id).count() == 1
     assert db_session.query(CostSnapshot).filter(CostSnapshot.team_id == other.id).count() == 0
+
+
+def test_costs_are_bounded_after_rounding(client, db_session):
+    team = _member(db_session, TeamRole.ADMIN)
+    text = HEADER + "2026-01-01,aws,a100,0.001\n2026-01-02,aws,a100,9999999999.995\n2026-01-03,aws,a100,0.01\n"
+
+    body = _upload(client, text).json()
+
+    assert body["imported"] == 1
+    assert [(r["row"], r["reason"].split(",")[0]) for r in body["rejected"]] == [
+        (2, "cost_usd rounds to 0.00"),
+        (3, "cost_usd is too large"),
+    ]
+    assert float(db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team.id).one().cost_usd) == 0.01
+
+
+def test_too_many_rows_is_refused_and_stores_nothing(client, db_session, monkeypatch):
+    team = _member(db_session, TeamRole.ADMIN)
+    monkeypatch.setattr("app.api.routes.costs.CSV_IMPORT_MAX_ROWS", 2)
+    text = HEADER + "".join(f"2026-01-0{d},aws,a100,5\n" for d in (1, 2, 3))
+
+    resp = _upload(client, text)
+
+    assert resp.status_code == 413
+    assert "more than 2 rows" in resp.json()["message"]
+    assert db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team.id).count() == 0
+
+
+def test_an_upload_is_counted_as_api_usage(client, db_session):
+    from app.models.api_usage import ApiUsage
+
+    team = _member(db_session, TeamRole.ADMIN)
+
+    assert _upload(client, HEADER + "2026-01-01,aws,a100,5\n").status_code == 200
+
+    usage = db_session.query(ApiUsage).filter(ApiUsage.team_id == team.id).one()
+    assert (usage.endpoint, usage.count) == ("import_cost_csv", 1)

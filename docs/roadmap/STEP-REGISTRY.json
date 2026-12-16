@@ -291,7 +291,8 @@
       "branch": "feature/HLX-012-013-analytics-real-data",
       "pr": 30,
       "evidence": [
-        "/costs/resources hand-calculation test on PostgreSQL; pnpm build passes (retry after Next SecurityFatalError, see HLX-066); 21 frontend unit tests incl. CSV escaping"
+        "/costs/resources hand-calculation test on PostgreSQL; pnpm build passes (retry after Next SecurityFatalError, see HLX-066); 21 frontend unit tests incl. CSV escaping",
+        "#30 at cf9fb68 with main merged: SQLite 1408 passed, PostgreSQL 1407 passed; review APPROVE"
       ],
       "review": "react-reviewer REQUEST CHANGES -> fixed (backend e702b01 included, CSV injection, stale filter, range-keyed results); open: demo-mode behaviour"
     },
@@ -313,7 +314,8 @@
       "branch": "feature/HLX-012-013-analytics-real-data",
       "pr": 30,
       "evidence": [
-        "Topbar reads the team name; demo-mode behaviour left as an owner decision in PR #30"
+        "Topbar reads the team name; demo-mode behaviour left as an owner decision in PR #30",
+        "#30 at cf9fb68 with main merged: SQLite 1408 passed, PostgreSQL 1407 passed; review APPROVE"
       ],
       "review": "react-reviewer REQUEST CHANGES -> fixed (backend e702b01 included, CSV injection, stale filter, range-keyed results); open: demo-mode behaviour"
     },
@@ -526,7 +528,8 @@
         "tests: 3 of 5 fail on the HLX-021 base, all pass after; costs list returns only the selected team's rows",
         "5700936: full suite 960 passed, 6 skipped; black + ruff clean; 230df51 targeted 11 passed; CI via #43",
         "independent security review: APPROVE; applied onboarding status follow-up",
-        "main merged after #28 at e5a5708; session checks kept, setup and the integration catalog use the same rule; review APPROVE"
+        "main merged after #28 at e5a5708; session checks kept, setup and the integration catalog use the same rule; review APPROVE",
+        "#42 at e5a5708: SQLite 1410 passed, PostgreSQL 1409 passed"
       ]
     },
     {
@@ -590,7 +593,7 @@
         "HLX-011",
         "HLX-010"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@d78bdc4",
@@ -602,7 +605,8 @@
         "sweep: team B calls every tenant-scoped OpenAPI operation with team A's ids, plain and with X-Team-Id: A; fails on 2xx against A's resource, A's marker/team id/cost in a response, 5xx other than 503, or any change to A's data",
         "fixes: /admin/demo/status requires admin; duplicate POST /costs/ 500 -> 409; unknown integration provider 500 -> 400; recommendations apply/dismiss body 500 -> validated; billing usage string event types; forecast OSError",
         "final head d793cb6: full suite 961 passed, 6 skipped (PostgreSQL 15 + Redis); black + ruff clean; CI via #46",
-        "independent security review: APPROVE; applied X-Team-Id pass and value-based leak check; follow-ups: optional body ids, skipped-route snapshot"
+        "independent security review: APPROVE; applied X-Team-Id pass and value-based leak check; follow-ups: optional body ids, skipped-route snapshot",
+        "#44 merged into main as e93c55c on 2026-12-16"
       ]
     },
     {
@@ -639,14 +643,16 @@
         "F-24"
       ],
       "depends_on": [],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "without lightgbm the response names the fallback model; test",
       "branch": "fix/HLX-027-forecast-method",
-      "pr": null,
-      "evidence": []
+      "pr": 91,
+      "evidence": [
+        "#91 at c0672b4: SQLite 1410 passed, PostgreSQL 1409 passed; review APPROVE"
+      ]
     },
     {
       "id": "HLX-028",
@@ -1313,14 +1319,16 @@
         "F-23"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "button absent for non-demo accounts",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/hide-demo-mode",
+      "pr": 87,
+      "evidence": [
+        "#87 hides the button in customer builds (owner decision, 2026-12-15); review APPROVE on 918c9e3"
+      ]
     },
     {
       "id": "HLX-061",
@@ -1514,7 +1522,8 @@
         "full backend suite on Py3.11 + PG16(UTC) + Redis: 995 passed, 6 skipped",
         "black --check and ruff check clean",
         "commit 4e928c5; stacked on #36; CI-only PR #41 (required checks pending; Docker build fails until #23 merges)",
-        "terraform ECS change UNVERIFIED (no terraform available)"
+        "terraform ECS change UNVERIFIED (no terraform available)",
+        "#40 at 58de5e5: suite at b6a78d7 SQLite 1398 passed, PostgreSQL 1397 passed; review APPROVE on 6bb4409"
       ],
       "review": "independent subagent (diff only): no correctness/security findings"
     },
@@ -1661,7 +1670,9 @@
       "acceptance": "A new account visits every nav page: no 4xx/5xx and no placeholder numbers, and each page names its next step (Playwright)",
       "branch": "feature/HLX-077-empty-states",
       "pr": 74,
-      "evidence": []
+      "evidence": [
+        "#74 at 88e8105 with main merged: SQLite 1410 passed, PostgreSQL 1409 passed; browser tests passed; review APPROVE"
+      ]
     },
     {
       "id": "HLX-078",

@@ -30,6 +30,7 @@ NOT_TENANT_SCOPED = (
     "/api/v1/billing/plans",  # public catalogue
     "/api/v1/invite/{token}",  # the unguessable token is the credential
     "/share/{token}",  # likewise
+    "/api/v1/share/{token}",  # the same route, as the web app's proxy reaches it
     "/api/v1/events/stream",  # long-lived stream; scoped by the same dependency as /events/recent
     "/api/v1/health",
     "/health",

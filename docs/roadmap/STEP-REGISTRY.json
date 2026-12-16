@@ -1677,7 +1677,7 @@
       "depends_on": [
         "HLX-030"
       ],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1690,7 +1690,8 @@
         "commits 3eb39f9, 0254a20; GET /api/v1/integrations/health-summary; hourly stale check (Celery beat, :20) alerting once per stale episode via Slack/email; stale badge, rows imported and plain-language errors on Settings > Integrations",
         "36 tests in test_integration_health.py (36 h boundary both ways, one alert across 3 checks, re-alert after recovery, failed delivery retried, redaction, Slack escaping, ingest-only key 403)",
         "review REQUEST_CHANGES (HIGH: secrets in error detail shown to viewers; double-send race; Slack mrkdwn injection) -> all applied",
-        "full suite 0254a20: SQLite 1067 passed, PostgreSQL 1066 passed"
+        "full suite 0254a20: SQLite 1067 passed, PostgreSQL 1066 passed",
+        "#65 merged into main as 56b0f9a on 2026-12-15"
       ]
     },
     {
@@ -1795,7 +1796,7 @@
       "area": "numbers",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1809,7 +1810,8 @@
         "25 tests in test_bill_reconciliation.py (known gap -4.76% flagged, 0.50% not, exactly 1.00% not, 1.01% flagged, audit trail, ingest-only key refused)",
         "review APPROVE with medium findings (boundary tests, audit trail, timezone-free CHECK) -> applied",
         "full suite 11a0902: SQLite 983 passed, PostgreSQL 982 passed",
-        "draft PR #64 into main; CI all checks pass"
+        "draft PR #64 into main; CI all checks pass",
+        "#64 merged into main as f829d34 on 2026-12-15"
       ]
     },
     {
@@ -2167,7 +2169,7 @@
       "depends_on": [
         "HLX-049"
       ],
-      "status": "in_review",
+      "status": "merged",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2180,7 +2182,8 @@
         "commit 75fab46: docs/QUICKSTART.md rewritten; scripts/doc_test_quickstart.py runs every bash block and checks expected outputs; CI job 'Quickstart Doc Test'; 66 root docs moved to docs/archive/",
         "doc test passes on fresh PostgreSQL (6 blocks, 6 outputs); fails with exit 1 when an expected value is wrong",
         "commit 54a0da2: review REQUEST_CHANGES (HIGH: missing backend/.env step; MEDIUM: session cookie committable, pip inside the timed agent window, agent data not checked) -> all applied",
-        "doc test on fresh PostgreSQL: 9 blocks ran, 8 expected outputs matched (incl. mock-gpu usage landing); draft PR #66"
+        "doc test on fresh PostgreSQL: 9 blocks ran, 8 expected outputs matched (incl. mock-gpu usage landing); draft PR #66",
+        "#66 merged into main as 1bc546e on 2026-12-15"
       ]
     },
     {

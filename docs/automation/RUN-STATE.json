@@ -87,7 +87,7 @@
     "51": "feature/HLX-024-viewer-rbac-matrix",
     "59": "main",
     "63": "main",
-    "67": "feature/HLX-084-bill-reconciliation",
+    "67": "main",
     "69": "main",
     "70": "main"
   },
@@ -175,6 +175,34 @@
       "into": "feature/HLX-088-recommendation-evidence",
       "date": "2026-12-13",
       "by": "owner"
+    },
+    {
+      "pr": 63,
+      "step": "HLX-035",
+      "commit": "0a5d965",
+      "date": "2026-12-15",
+      "by": "owner request"
+    },
+    {
+      "pr": 64,
+      "step": "HLX-084",
+      "commit": "f829d34",
+      "date": "2026-12-15",
+      "by": "owner request"
+    },
+    {
+      "pr": 65,
+      "step": "HLX-079",
+      "commit": "56b0f9a",
+      "date": "2026-12-15",
+      "by": "owner request"
+    },
+    {
+      "pr": 66,
+      "step": "HLX-101",
+      "commit": "1bc546e",
+      "date": "2026-12-15",
+      "by": "owner request"
     }
   ],
   "market_readiness_roadmap": {

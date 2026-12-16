@@ -153,6 +153,26 @@ def test_usage_summary_requires_auth(client: TestClient, team_with_api_key):
     assert resp.status_code == 401
 
 
+def test_a_team_that_never_bought_sees_the_free_plan_without_calling_stripe(
+    client: TestClient, team_with_api_key, db_session: Session, monkeypatch
+):
+    """Opening Billing used to create a Stripe customer, and failed whenever Stripe did."""
+
+    def stripe_is_down(**_):
+        raise AssertionError("viewing a plan must not call Stripe")
+
+    monkeypatch.setattr("app.api.routes.billing.create_stripe_customer", stripe_is_down)
+    team, api_key = team_with_api_key
+
+    response = client.get("/api/v1/billing/subscription", headers={"X-API-Key": api_key})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["plan"], body["status"], body["stripe_customer_id"]) == ("free", "active", None)
+    assert body["limits"] and body["features"]
+    assert db_session.query(TeamSubscription).filter_by(team_id=team.id).count() == 0
+
+
 def test_subscription_serializes_string_backed_enums(client: TestClient, team_with_api_key, db_session: Session):
     """A persisted subscription returns plan/status strings instead of raising 500."""
     team, api_key = team_with_api_key

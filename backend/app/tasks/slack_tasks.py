@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.celery_app import celery_app
 from app.core.cache import get_redis
 from app.core.db import SessionLocal
+from app.core.single_run import single_run
 from app.services.anomaly import AnomalyDetectionService
 from app.services.slack_notifications import (
     check_and_send_burn_rate_alert,
@@ -138,6 +139,7 @@ def _run_for_teams(
     max_retries=3,
     default_retry_delay=300,  # 5 minutes
 )
+@single_run("check_burn_rate_task")
 def check_burn_rate_task(self, date_str: Optional[str] = None, team_ids: Optional[list[str]] = None):
     """Alert teams whose burn rate passed their threshold on `date_str` (YYYY-MM-DD, default yesterday)."""
 
@@ -157,6 +159,7 @@ def check_burn_rate_task(self, date_str: Optional[str] = None, team_ids: Optiona
     max_retries=3,
     default_retry_delay=300,  # 5 minutes
 )
+@single_run("check_idle_spend_task")
 def check_idle_spend_task(self, team_ids: Optional[list[str]] = None):
     """Alert teams with high-severity idle spend."""
     return {"alert_sent": _run_for_teams(self, "Idle spend check", check_and_send_idle_spend_alert, team_ids, _daily)}
@@ -168,6 +171,7 @@ def check_idle_spend_task(self, team_ids: Optional[list[str]] = None):
     max_retries=3,
     default_retry_delay=600,  # 10 minutes
 )
+@single_run("send_daily_summary_task")
 def send_daily_summary_task(self, team_ids: Optional[list[str]] = None):
     """Send the daily summary to each team with alerts enabled."""
     return {"sent": _run_for_teams(self, "Daily summary", send_daily_summary_report, team_ids)}
@@ -179,6 +183,7 @@ def send_daily_summary_task(self, team_ids: Optional[list[str]] = None):
     max_retries=3,
     default_retry_delay=300,
 )
+@single_run("check_anomalies_task")
 def check_anomalies_task(self, team_ids: Optional[list[str]] = None):
     """Alert teams about detected anomalies."""
     return {
@@ -194,6 +199,7 @@ def check_anomalies_task(self, team_ids: Optional[list[str]] = None):
     max_retries=3,
     default_retry_delay=600,
 )
+@single_run("send_weekly_report_task")
 def send_weekly_report_task(self, team_ids: Optional[list[str]] = None):
     """Send the weekly report to each team with alerts enabled."""
     return {"sent": _run_for_teams(self, "Weekly report", send_weekly_report_report, team_ids)}

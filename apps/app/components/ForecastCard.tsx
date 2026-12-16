@@ -26,8 +26,10 @@ import {
   ReferenceArea,
 } from "recharts";
 
-interface ForecastData {
+export interface ForecastData {
   error?: string;
+  days_found?: number;
+  days_needed?: number;
   provider: string | null;
   gpu_type: string | null;
   horizon_days: number;
@@ -114,7 +116,7 @@ const CustomForecastTooltip = ({ active, payload, label }: any) => {
 
 const RUNWAY_EXPAND_FLAG = "heliox_runway_expand_after_budget";
 
-export default function ForecastCard() {
+export default function ForecastCard({ onData }: { onData?: (data: ForecastData | null) => void }) {
   const apiBaseUrl = getApiBaseUrl();
   const [forecastData, setForecastData] = useState<ForecastData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -145,6 +147,11 @@ export default function ForecastCard() {
       setRunwayExpanded(true);
     }
   }, []);
+
+  const usable = !loading && !error && forecastData ? forecastData : null;
+  useEffect(() => {
+    onData?.(usable);
+  }, [usable, onData]);
 
   const fetchForecast = async () => {
     setLoading(true);
@@ -354,7 +361,9 @@ export default function ForecastCard() {
               lineHeight: 1.5,
             }}
           >
-            Collect 7+ days of GPU spend data to enable AI-powered cost predictions.
+            {forecastData?.days_found !== undefined || !error
+              ? `A forecast needs ${forecastData?.days_needed ?? 7} days of spend data; you have ${forecastData?.days_found ?? 0}.`
+              : `Could not load the forecast: ${error}`}
           </p>
           <div className="flex flex-col items-center gap-2">
             <Link

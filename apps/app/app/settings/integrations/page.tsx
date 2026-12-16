@@ -57,6 +57,9 @@ interface IntegrationConnection {
   updated_at: string;
 }
 
+/** Providers with a connect form. Anything else the API lists is shown as coming soon. */
+const CONNECTABLE = new Set(["aws", "aws_cost_explorer", "azure", "gcp_billing_bigquery"]);
+
 function IntegrationsContent() {
   const [available, setAvailable] = useState<AvailableIntegration[]>([]);
   const [connections, setConnections] = useState<IntegrationConnection[]>([]);
@@ -153,6 +156,7 @@ function IntegrationsContent() {
       />
 
       {/* Available Integrations */}
+      <div id="available-integrations" />
       <Card className="mb-8">
         <CardHeader>
           <CardTitle>Available Integrations</CardTitle>
@@ -165,6 +169,7 @@ function IntegrationsContent() {
                 key={integration.provider}
                 integration={integration}
                 isConnected={connections.some((c) => c.provider === integration.provider)}
+                comingSoon={!CONNECTABLE.has(integration.provider)}
                 onConnect={() => {
                   if (integration.provider === "aws" || integration.provider === "aws_cost_explorer") {
                     setShowAWSForm(true);
@@ -223,8 +228,12 @@ function IntegrationsContent() {
               <p className="text-sm text-muted-foreground mb-6">
                 Connect a cloud provider to start importing cost data
               </p>
-              <Button variant="primary" icon={<Plus className="w-4 h-4" />}>
-                Add Integration
+              <Button
+                variant="primary"
+                icon={<Plus className="w-4 h-4" />}
+                onClick={() => document.getElementById("available-integrations")?.scrollIntoView({ behavior: "smooth" })}
+              >
+                Choose a provider
               </Button>
             </div>
           ) : (

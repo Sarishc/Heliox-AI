@@ -5,7 +5,7 @@
  * Cloud provider integrations management
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Plus,
   RefreshCw,
@@ -57,11 +57,24 @@ interface IntegrationConnection {
   updated_at: string;
 }
 
+// HLX-079: per-connection health from GET /api/v1/integrations/health-summary
+interface ConnectionHealth {
+  connection_id: string;
+  health: "healthy" | "failing" | "stale" | "pending" | "disabled";
+  stale: boolean;
+  stale_hours: number | null;
+  last_successful_sync_at: string | null;
+  rows_imported_last_sync: number | null;
+  error: { message: string; detail: string } | null;
+}
+
 function IntegrationsContent() {
   const [available, setAvailable] = useState<AvailableIntegration[]>([]);
   const [connections, setConnections] = useState<IntegrationConnection[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState<Record<string, boolean>>({});
+  const [health, setHealth] = useState<Record<string, ConnectionHealth>>({});
+  const healthRequest = useRef(0); // only the newest health response may land
   const [showAWSForm, setShowAWSForm] = useState(false);
   const [showAzureForm, setShowAzureForm] = useState(false);
   const [showGCPForm, setShowGCPForm] = useState(false);
@@ -82,6 +95,17 @@ function IntegrationsContent() {
       ]);
       setAvailable(availableData);
       setConnections(connectionsResponse?.connections ?? []);
+      // Health is extra detail: if it can't load, the cards still show the basic status
+      const request = ++healthRequest.current;
+      fetchJson<{ connections: ConnectionHealth[] }>("/api/v1/integrations/health-summary")
+        .then((res) => {
+          if (request === healthRequest.current) {
+            setHealth(Object.fromEntries(res.connections.map((h) => [h.connection_id, h])));
+          }
+        })
+        .catch(() => {
+          if (request === healthRequest.current) setHealth({});
+        });
     } catch (err: any) {
       console.error("Failed to load integrations:", err);
       if (!isDemoMode()) showError("Failed to load", err.message || "Could not load integrations");
@@ -233,6 +257,7 @@ function IntegrationsContent() {
                 <ConnectionCard
                   key={connection.id}
                   connection={connection}
+                  health={health[connection.id]}
                   onSync={() => handleSync(connection.id)}
                   onDelete={() => setDeleteConfirm(connection.id)}
                   syncing={syncing[connection.id]}
@@ -383,11 +408,13 @@ function IntegrationCard({
 
 function ConnectionCard({
   connection,
+  health,
   onSync,
   onDelete,
   syncing,
 }: {
   connection: IntegrationConnection;
+  health?: ConnectionHealth;
   onSync: () => void;
   onDelete: () => void;
   syncing?: boolean;
@@ -417,10 +444,18 @@ function ConnectionCard({
               </p>
             )}
           </div>
-          <Badge variant={color as any} size="sm">
-            <StatusIcon className="w-3 h-3 mr-1" />
-            {text}
-          </Badge>
+          <div className="flex items-center gap-2">
+            {health?.stale && (
+              <Badge variant="warning" size="sm" data-testid="stale-badge">
+                <AlertCircle className="w-3 h-3 mr-1" aria-hidden="true" />
+                Stale: no sync for {health.stale_hours} h
+              </Badge>
+            )}
+            <Badge variant={color as any} size="sm">
+              <StatusIcon className="w-3 h-3 mr-1" aria-hidden="true" />
+              {text}
+            </Badge>
+          </div>
         </div>
 
         <div className="flex items-center gap-4 text-xs text-muted-foreground mb-3">
@@ -431,6 +466,11 @@ function ConnectionCard({
           ) : (
             <span>Never synced</span>
           )}
+          {health?.rows_imported_last_sync != null && (
+            <span data-testid="rows-imported">
+              {health.rows_imported_last_sync.toLocaleString()} rows imported
+            </span>
+          )}
           {connection.auto_sync_enabled && (
             <span className="flex items-center gap-1">
               <RefreshCw className="w-3 h-3" />
@@ -439,13 +479,28 @@ function ConnectionCard({
           )}
         </div>
 
-        {connection.last_error && (
-          <div className="flex items-start gap-2 p-2 rounded bg-danger-50 dark:bg-danger-500/10 mb-3">
-            <AlertCircle className="w-4 h-4 text-danger-600 flex-shrink-0 mt-0.5" />
-            <p className="text-xs text-danger-900 dark:text-danger-100">
-              {connection.last_error}
-            </p>
+        {health?.error ? (
+          <div
+            role="status"
+            data-testid="integration-error"
+            className="flex items-start gap-2 p-2 rounded bg-danger-50 dark:bg-danger-500/10 mb-3"
+          >
+            <AlertCircle className="w-4 h-4 text-danger-600 flex-shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="text-xs text-danger-900 dark:text-danger-100">
+              <p>{health.error.message}</p>
+              <details className="mt-1">
+                <summary className="cursor-pointer">Technical detail</summary>
+                <p className="mt-1 break-all font-mono">{health.error.detail}</p>
+              </details>
+            </div>
           </div>
+        ) : (
+          connection.last_error && (
+            <div className="flex items-start gap-2 p-2 rounded bg-danger-50 dark:bg-danger-500/10 mb-3">
+              <AlertCircle className="w-4 h-4 text-danger-600 flex-shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="text-xs text-danger-900 dark:text-danger-100">{connection.last_error}</p>
+            </div>
+          )
         )}
 
         <div className="flex items-center gap-2">

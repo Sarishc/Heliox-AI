@@ -23,7 +23,7 @@
         "F-41"
       ],
       "depends_on": [],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -405,7 +405,7 @@
         "F-27"
       ],
       "depends_on": [],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@3680103",
@@ -472,7 +472,7 @@
         "F-10"
       ],
       "depends_on": [],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -600,7 +600,7 @@
         "F-28"
       ],
       "depends_on": [],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@2c3df4c",
@@ -662,7 +662,7 @@
         "F-17"
       ],
       "depends_on": [],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@ae9a27c",
@@ -706,7 +706,7 @@
         "F-04"
       ],
       "depends_on": [],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@d7ff41d",
@@ -796,7 +796,7 @@
       "depends_on": [
         "HLX-031"
       ],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -1409,7 +1409,7 @@
       "area": "frontend",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (found 2026-12-07 while building HLX-012)",
@@ -1677,7 +1677,7 @@
       "depends_on": [
         "HLX-030"
       ],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1798,7 +1798,7 @@
       "area": "numbers",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1845,7 +1845,7 @@
       "area": "numbers",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1892,7 +1892,7 @@
       "area": "savings",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1917,7 +1917,7 @@
       "depends_on": [
         "HLX-088"
       ],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2172,7 +2172,7 @@
       "depends_on": [
         "HLX-049"
       ],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2300,7 +2300,7 @@
       "area": "security",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2524,7 +2524,7 @@
       "area": "security",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "merged",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",

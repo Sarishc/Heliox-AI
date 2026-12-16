@@ -222,6 +222,8 @@ def test_accept_invite_new_user(client: TestClient, owner_user: tuple[User, Team
     assert resp.status_code == 200
     data = resp.json()
     assert "team_id" in data
+    # Not Strict: the session must survive Google's redirect back, or linking an account fails
+    assert "samesite=lax" in resp.headers["set-cookie"].lower()
 
     # Verify membership created
     from app.crud import user as crud_user

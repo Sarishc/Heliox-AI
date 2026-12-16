@@ -421,7 +421,7 @@ async def google_oauth_callback(
             max_age=settings.AUTH_COOKIE_MAX_AGE,
             httponly=True,
             secure=secure,
-            samesite="strict",
+            samesite="lax",  # as at password login; Google's redirect back must carry the session to link
             path="/",
         )
         _clear_tx_cookie(response)

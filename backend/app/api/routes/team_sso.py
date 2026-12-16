@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 
 from typing import Union
 
+from app.auth.deps import get_current_user_optional
+from app.core.tenant import require_team_access
 from app.auth.rbac import require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
 from app.core.db import get_db
@@ -18,10 +20,26 @@ from app.core.plan_enforcement import require_plan_for_team
 from app.core.plans import PlanTier
 from app.models.team_api_key import TeamAPIKey
 from app.models.team import Team
+from app.models.team_member import TeamRole
 from app.models.team_saml_config import TeamSamlConfig
+from app.models.user import User
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+def require_saml_owner(
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
+) -> TeamContext:
+    """Only a signed-in owner may change the team's identity provider."""
+    if isinstance(auth_ctx, TeamAPIKey) or current_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Sign in as a team owner to change SAML settings"
+        )
+    require_team_access(db, user=current_user, team_id=auth_ctx.team_id, allowed_roles=[TeamRole.OWNER])
+    return auth_ctx
 
 
 # Pydantic schemas
@@ -37,7 +55,7 @@ class SSOSettingsResponse(BaseModel):
 
 
 class SamlConfigRequest(BaseModel):
-    """SAML IdP configuration (owner/admin only)."""
+    """SAML IdP configuration (owner only)."""
 
     idp_entity_id: str = Field(..., min_length=1, max_length=512)
     idp_sso_url: str = Field(..., min_length=1, max_length=1024)
@@ -193,7 +211,7 @@ async def get_saml_config(
 async def update_saml_config(
     *,
     db: Session = Depends(get_db),
-    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_saml_owner),
     request_data: SamlConfigRequest,
 ):
     """Create or update SAML config. Requires Enterprise plan."""
@@ -254,9 +272,9 @@ async def update_saml_config(
 async def delete_saml_config(
     *,
     db: Session = Depends(get_db),
-    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_saml_owner),
 ):
-    """Remove SAML config (owner/admin only)."""
+    """Remove SAML config (owner only)."""
     team = db.query(Team).filter(Team.id == auth_ctx.team_id).first()
     if not team:
         raise HTTPException(status_code=404, detail="Team not found")

@@ -14,11 +14,12 @@ REPORTS = [
     (slack_tasks.send_daily_summary_task, "send_daily_summary_report"),
     (slack_tasks.send_weekly_report_task, "send_weekly_report_report"),
 ]
-TASKS = REPORTS + [
+ALERTS = [
     (slack_tasks.check_burn_rate_task, "check_and_send_burn_rate_alert"),
     (slack_tasks.check_idle_spend_task, "check_and_send_idle_spend_alert"),
     (slack_tasks.check_anomalies_task, "check_and_send_anomaly_alert"),
 ]
+TASKS = REPORTS + ALERTS
 
 
 @pytest.fixture
@@ -94,3 +95,25 @@ def test_teams_with_slack_or_email_enabled_are_found(db_session):
     )
     db_session.commit()
     assert set(slack_tasks._team_ids_with_alerts_enabled(db_session)) == {slack.id, email.id}
+
+
+@pytest.mark.parametrize("task,sender", ALERTS)
+def test_an_alert_is_sent_once_a_day_per_team(run, task, sender, monkeypatch):
+    failed = run.teams[0]
+    run(task, sender, failing=(failed,))
+    assert run(task, sender)[0] == [failed]  # the two already alerted are skipped, the failed one is not
+    assert run(task, sender)[0] == []
+
+    monkeypatch.setattr(slack_tasks, "_today", lambda: "2099-01-01")
+    assert run(task, sender)[0] == run.teams
+
+
+@pytest.mark.parametrize("task,sender", ALERTS)
+def test_alerts_are_sent_when_redis_is_down(run, task, sender, monkeypatch):
+    monkeypatch.setattr(slack_tasks, "get_redis", lambda: None)
+    assert run(task, sender)[0] == run(task, sender)[0] == run.teams
+
+
+@pytest.mark.parametrize("task,sender", REPORTS)
+def test_a_report_can_be_sent_again_on_request(run, task, sender):
+    assert run(task, sender)[0] == run(task, sender)[0] == run.teams

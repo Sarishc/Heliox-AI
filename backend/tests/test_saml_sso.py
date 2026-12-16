@@ -299,34 +299,16 @@ def test_the_login_error_is_encoded_not_written_into_a_page(client) -> None:
     assert "<" not in response.headers["location"] and response.body == b""
 
 
-def _saml_session(db: Session, team, email: str, monkeypatch) -> str:
-    """A session issued by the real sign-in code, with the signature check replaced by a fake IdP answer."""
+def _saml_session(db: Session, team, config, email: str) -> str:
+    """A session from the real sign-in code, for a response signed by a test IdP."""
     from app.auth import saml
+    import saml_idp
 
-    class FakeAuth:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def process_response(self):
-            pass
-
-        def get_errors(self):
-            return []
-
-        def get_attributes(self):
-            return {"email": [email]}
-
-        def get_nameid(self):
-            return email
-
-    class FakeSettings:
-        def get_settings_data(self):
-            return {}
-
-    monkeypatch.setattr(saml, "_get_saml_classes", lambda: (FakeAuth, None, None))
-    monkeypatch.setattr(saml, "_build_saml_settings", lambda *a, **k: FakeSettings())
-    state = saml.store_saml_state(str(team.id))
-    _, _, token = saml.process_saml_response(db=db, saml_response="x", relay_state=state)
+    config.idp_entity_id, config.idp_sso_url = saml_idp.ISSUER, saml_idp.SSO_URL
+    config.idp_x509_cert = saml_idp.key_and_cert("idp")[1]
+    db.commit()
+    url, state, binding = saml.init_saml_login(db, str(team.id))
+    _, _, token = saml.process_saml_response(db, saml_idp.respond(url, email), state, binding)
     return token
 
 
@@ -348,7 +330,7 @@ def _reaches(client: TestClient, token: str) -> dict:
 
 
 def test_a_saml_session_ends_when_the_account_joins_another_team(
-    client, db_session, team_with_saml, other_team, monkeypatch
+    client, db_session, team_with_saml, other_team
 ) -> None:
     from datetime import datetime, timedelta, timezone
 
@@ -357,7 +339,7 @@ def test_a_saml_session_ends_when_the_account_joins_another_team(
 
     team, _, config = team_with_saml
     email = "later@customer.com"
-    idp_session = _saml_session(db_session, team, email, monkeypatch)
+    idp_session = _saml_session(db_session, team, config, email)
     user = db_session.query(User).filter_by(email=email).one()
     client.cookies.clear()
     assert client.get("/api/v1/teams/", headers=_bearer(idp_session)).status_code == 200

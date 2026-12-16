@@ -7,6 +7,7 @@ from uuid import UUID
 
 from app.celery_app import celery_app
 from app.core.db import SessionLocal
+from app.core.single_run import single_run
 from app.services.slack_notifications import (
     check_and_send_burn_rate_alert,
     check_and_send_idle_spend_alert,
@@ -49,6 +50,7 @@ def _team_ids_with_alerts_enabled(db) -> list[UUID]:
     max_retries=3,
     default_retry_delay=300,  # 5 minutes
 )
+@single_run("check_burn_rate_task")
 def check_burn_rate_task(self, date_str: Optional[str] = None):
     """
     Celery task to check burn rate and send alert if threshold exceeded.
@@ -94,6 +96,7 @@ def check_burn_rate_task(self, date_str: Optional[str] = None):
     max_retries=3,
     default_retry_delay=300,  # 5 minutes
 )
+@single_run("check_idle_spend_task")
 def check_idle_spend_task(self):
     """
     Celery task to check for idle spend and send alert if high-severity issues found.
@@ -135,6 +138,7 @@ def check_idle_spend_task(self):
     max_retries=3,
     default_retry_delay=600,  # 10 minutes
 )
+@single_run("send_daily_summary_task")
 def send_daily_summary_task(self):
     """
     Celery task to send daily summary report.
@@ -175,6 +179,7 @@ def send_daily_summary_task(self):
     max_retries=3,
     default_retry_delay=300,
 )
+@single_run("check_anomalies_task")
 def check_anomalies_task(self):
     """
     Celery task to check anomalies and send alerts.
@@ -208,6 +213,7 @@ def check_anomalies_task(self):
     max_retries=3,
     default_retry_delay=600,
 )
+@single_run("send_weekly_report_task")
 def send_weekly_report_task(self):
     """Celery task to send weekly reports to all teams with alerts enabled."""
     logger.info("Starting weekly report task")

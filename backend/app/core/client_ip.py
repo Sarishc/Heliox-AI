@@ -106,6 +106,12 @@ def _is_trusted(addr: IPAddress, trusted: Tuple[IPNetwork, ...]) -> bool:
     return any(addr.version == net.version and addr in net for net in trusted)
 
 
+def is_internal_peer(request: Request) -> bool:
+    """True if the TCP peer has a non-routable address: our own web app or load balancer, not a browser on the internet."""
+    peer = parse_ip(request.client.host) if request.client and request.client.host else None
+    return peer is not None and _is_trusted(peer, INTERNAL_NETWORKS)
+
+
 def _identity(addr: IPAddress, forwarded: bool = False) -> ClientAddress:
     return ClientAddress(ip=str(addr), shared=_is_trusted(addr, INTERNAL_NETWORKS), forwarded=forwarded)
 

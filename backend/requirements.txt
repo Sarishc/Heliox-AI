@@ -8,7 +8,7 @@ opentelemetry-sdk>=1.22.0
 opentelemetry-instrumentation-fastapi>=0.42b0
 opentelemetry-exporter-otlp-proto-http>=1.22.0
 prometheus-client>=0.19.0
-sentry-sdk[fastapi]>=1.39.0
+sentry-sdk[fastapi]>=1.39.0,<3  # 3.x drops sentry_sdk.scrubber and the fastapi extra
 
 # Pydantic
 pydantic==2.13.4

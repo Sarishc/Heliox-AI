@@ -1,18 +1,23 @@
 """Celery tasks for integration syncs."""
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 
 from app.celery_app import celery_app
 from app.core.db import get_db
+from app.core.single_run import single_run
 from app.integrations.base import IntegrationProvider, IntegrationStatus, SyncStatus
 from app.integrations.encryption import get_encryption
 from app.integrations.models import IntegrationConnection, IntegrationSyncRun
 from app.integrations.registry import integration_registry
 
 logger = logging.getLogger(__name__)
+
+# A sync is limited to 5 minutes (celery task_time_limit). A run still RUNNING after this long was
+# abandoned by its worker and no longer holds up the next sync.
+SYNC_RUN_STALE_AFTER = timedelta(minutes=15)
 
 
 @celery_app.task(bind=True, max_retries=3)
@@ -175,6 +180,7 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
 
 
 @celery_app.task
+@single_run("run_scheduled_syncs")
 def run_scheduled_syncs():
     """
     Run scheduled syncs for all enabled integrations.
@@ -188,7 +194,7 @@ def run_scheduled_syncs():
 
     try:
         # Find connections that need syncing
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
 
         # Query for connections where:
         # - auto_sync_enabled = True
@@ -204,14 +210,30 @@ def run_scheduled_syncs():
             .all()
         )
 
+        # last_sync_at moves only when a sync finishes, so a slow one still looks due at the next tick
+        syncing = {
+            connection_id
+            for (connection_id,) in db.query(IntegrationSyncRun.connection_id).filter(
+                IntegrationSyncRun.pipeline == "legacy",
+                IntegrationSyncRun.status == SyncStatus.RUNNING,
+                IntegrationSyncRun.started_at > now - SYNC_RUN_STALE_AFTER,
+            )
+        }
+
         synced_count = 0
 
         for connection in connections:
+            if connection.id in syncing:
+                continue
+
             # Check if sync is due
             if connection.last_sync_at is None:
                 should_sync = True
             else:
-                minutes_since_sync = (now - connection.last_sync_at).total_seconds() / 60
+                last_sync_at = connection.last_sync_at
+                if last_sync_at.tzinfo is None:  # SQLite drops the zone; values are stored in UTC
+                    last_sync_at = last_sync_at.replace(tzinfo=timezone.utc)
+                minutes_since_sync = (now - last_sync_at).total_seconds() / 60
                 should_sync = minutes_since_sync >= connection.sync_interval_minutes
 
             if should_sync:

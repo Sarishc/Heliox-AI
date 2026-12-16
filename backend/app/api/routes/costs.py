@@ -4,19 +4,36 @@ from datetime import date as date_type, timedelta, date
 from typing import Any, List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.auth.rbac import require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
 from app.core.db import get_db
 from app.core.tenant import get_effective_team_id
+from app.core.usage_tracking import record_api_usage
 from app.crud import cost_snapshot as crud_cost
 from app.models.cost import CostSnapshot as CostSnapshotModel
 from app.models.team_api_key import TeamAPIKey
 from app.schemas.cost import CostSnapshot, CostSnapshotCreate
+from app.services.cost_ingestion import CostIngestionService, CsvRowError
+from pydantic import BaseModel
 
 router = APIRouter()
+
+CSV_IMPORT_MAX_BYTES = 10 * 1024 * 1024
+# Rows are stored in one request and one commit, so the count is bounded too
+CSV_IMPORT_MAX_ROWS = 20_000
+
+
+class CsvImportResponse(BaseModel):
+    """Outcome of a team CSV upload: what was stored and which rows were refused, with reasons."""
+
+    imported: int
+    updated: int
+    rejected: List[CsvRowError]
+    rejected_count: int
 
 
 @router.get("/kpis", summary="Get cost KPI metrics")
@@ -210,6 +227,64 @@ def create_cost_snapshot(
     team_id = get_effective_team_id(api_key)
     snapshot = crud_cost.create(db, obj_in=snapshot_in.model_copy(update={"team_id": team_id}))
     return snapshot
+
+
+@router.post(
+    "/import-csv",
+    response_model=CsvImportResponse,
+    summary="Import cost rows from a CSV file (team admins)",
+)
+def import_cost_csv(
+    *,
+    file: UploadFile = File(..., description="CSV with columns date,provider,gpu_type,cost_usd"),
+    db: Session = Depends(get_db),
+    auth_ctx: TeamAPIKey | TeamContext = Depends(require_team_admin_or_api_key),
+) -> Any:
+    """
+    Import daily GPU cost rows for the caller's team. Valid rows are stored, bad rows are
+    rejected with their row number and reason. Re-uploading the same file stores nothing new
+    (rows are keyed by team, date, provider and GPU type). A team_id column, if present, must
+    match the caller's team.
+    """
+    team_id = auth_ctx.team_id
+    content = file.file.read(CSV_IMPORT_MAX_BYTES + 1)
+    if len(content) > CSV_IMPORT_MAX_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="File exceeds the 10MB limit. Split it into smaller files.",
+        )
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The CSV must be UTF-8 encoded.")
+    if not text.strip():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The CSV file is empty.")
+
+    try:
+        records, rejected = CostIngestionService.parse_csv_rows(text)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    if not records:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"message": "No valid rows in the CSV.", "rejected": [r.model_dump() for r in rejected[:100]]},
+        )
+
+    if len(records) > CSV_IMPORT_MAX_ROWS:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File has more than {CSV_IMPORT_MAX_ROWS:,} rows. Split it into smaller files.",
+        )
+
+    inserted, updated, refused = CostIngestionService(db).ingest_csv_rows(records, str(team_id))
+    record_api_usage(db, team_id=team_id, endpoint="import_cost_csv")
+    rejected = sorted(rejected + refused, key=lambda r: r.row)
+    return CsvImportResponse(
+        imported=inserted,
+        updated=updated,
+        rejected=rejected[:100],
+        rejected_count=len(rejected),
+    )
 
 
 @router.get("/total", response_model=dict, summary="Get total cost aggregated")

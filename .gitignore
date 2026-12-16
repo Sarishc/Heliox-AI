@@ -89,3 +89,8 @@ Desktop.ini
 
 # Report files generated at runtime (and by the test suite); they hold team data
 backend/app/data/reports/
+# Generated report files written by tests and the reports service
+backend/app/data/reports/
+# Dev mail outbox (EMAIL_DEV_OUTBOX_DIR): local emails with reset and verification links
+.dev-outbox/
+backend/.dev-outbox/

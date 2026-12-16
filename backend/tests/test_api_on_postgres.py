@@ -40,6 +40,26 @@ def test_share_link_opens_without_a_session(pg_api):
     assert opened.json()["name"] == "Weekly GPU"
 
 
+def test_expired_share_link_is_404(pg_api):
+    from datetime import datetime, timezone
+
+    from app.models.reporting import ReportShareLink
+
+    client = pg_api.signed_in("share-expired")
+    end = date.today()
+    report = client.post(
+        "/api/v1/reports",
+        json={"name": "Old", "config": {"start_date": str(end - timedelta(days=7)), "end_date": str(end)}},
+    )
+    share = client.post(f"/api/v1/reports/{report.json()['id']}/share", json={"expires_in_days": 7})
+    token = share.json()["share_url"].rsplit("/", 1)[-1]
+    with pg_api.session() as db:
+        link = db.query(ReportShareLink).filter(ReportShareLink.report_id == report.json()["id"]).one()
+        link.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+    assert pg_api.anonymous().get(f"/share/{token}").status_code == 404
+
+
 def test_failed_field_validator_is_a_422_not_a_500(pg_api):
     client = pg_api.signed_in("validator")
     response = client.post(
@@ -182,3 +202,70 @@ def test_concurrent_onboarding_mints_one_key(pg_api):
         codes = sorted(pool.map(lambda c: _welcome(c, name).status_code, [client, twin]))
     assert codes == [201, 409], codes
     assert _team_state(client)[2] == 1
+
+
+_RANGE = "start_date=2026-01-01&end_date=2026-01-31"
+SESSION_READS = [
+    ("get", "/api/v1/schedule/forecast", None),
+    ("get", "/api/v1/plugins", None),
+    ("get", f"/api/v1/usage/summary?{_RANGE}", None),
+    ("get", f"/api/v1/usage/total?{_RANGE}", None),
+    ("get", "/api/v1/usage/", None),
+    ("get", "/api/v1/inference/summary", None),
+    ("get", "/api/v1/inference/models", None),
+    ("get", "/api/v1/inference/cost-per-request", None),
+    ("post", "/api/v1/assistant/query", {"question": "What was my total GPU spend last month?"}),
+]
+
+
+def test_dashboard_endpoints_accept_a_signed_in_session(pg_api):
+    """The web app authenticates with the session cookie; a 401 here logs the user out."""
+    client = pg_api.signed_in("session")
+    failed = []
+    for method, path, body in SESSION_READS:
+        response = client.request(method, path, json=body)
+        ok = response.status_code == 200
+        # A new team has no history: the forecast answers with a 400 explaining that, past auth.
+        if path.startswith("/api/v1/schedule/forecast"):
+            ok = response.status_code == 200 or (response.status_code == 400 and "historical data" in response.text)
+        if not ok:
+            failed.append((path, response.status_code, response.text[:120]))
+    assert failed == []
+
+
+def test_dashboard_endpoints_still_require_authentication(pg_api):
+    anonymous = pg_api.anonymous()
+    for method, path, body in SESSION_READS:
+        assert anonymous.request(method, path, json=body).status_code == 401, path
+
+
+def test_ingest_only_key_still_cannot_read_dashboard_endpoints(pg_api):
+    """Accepting a session must not let an ingest-only key fall through to a read."""
+    owner = pg_api.signed_in("ingestkey")
+    created = owner.post(
+        f"/api/v1/teams/{owner.team_id}/api-keys",
+        json={"team_id": owner.team_id, "key_name": "agent", "scope": "ingest"},
+    )
+    assert created.status_code == 200, created.text
+    key = created.json()["api_key"]
+    keyed = pg_api.anonymous()
+    for method, path, body in SESSION_READS:
+        response = keyed.request(method, path, json=body, headers={"X-API-Key": key})
+        assert response.status_code == 403, (path, response.status_code, response.text[:120])
+
+
+def test_session_cannot_create_experiments(pg_api):
+    """Experiment results are readable with a session; creating one still needs an API key."""
+    client = pg_api.signed_in("experiments")
+    today = date.today()
+    response = client.post(
+        "/api/v1/experiments",
+        json={
+            "name": "session write",
+            "baseline_policy": "fifo",
+            "optimized_policy": "packed",
+            "start_date": str(today),
+            "end_date": str(today + timedelta(days=7)),
+        },
+    )
+    assert response.status_code == 401, response.text

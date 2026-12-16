@@ -24,7 +24,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
   useEffect(() => {
     const loadReport = async () => {
       try {
-        const response = await fetch(getApiUrl(`/share/${token}`));
+        const response = await fetch(getApiUrl(`/api/v1/share/${encodeURIComponent(token)}`));
         if (!response.ok) {
           setError("This share link is unavailable.");
           return;

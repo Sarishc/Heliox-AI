@@ -43,8 +43,10 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 # pip is only needed to build; drop it (and the libraries it vendors) from the runtime image
 RUN python -m pip uninstall -y pip
 
-# Install gosu for Celery Beat entrypoint (drop root after fixing volume permissions)
-RUN apt-get update && apt-get install -y --no-install-recommends gosu \
+# Apply Debian security updates the base image doesn't have yet (glibc, OpenSSL, zstd fixes),
+# then install gosu for the Celery Beat entrypoint (drop root after fixing volume permissions)
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends gosu \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user for security

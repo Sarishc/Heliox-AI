@@ -3,6 +3,7 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -13,6 +14,7 @@ from app.core.plan_enforcement import get_team_plan
 from app.core.plans import PlanTier
 from app.crud import team as crud_team
 from app.crud import team_member as crud_team_member
+from app.models.cost import CostSnapshot, UsageSnapshot
 from app.models.team import Team
 from app.models.user import User
 from app.models.team_api_key import SCOPE_FULL, SCOPE_INGEST, TeamAPIKey
@@ -28,6 +30,21 @@ from app.schemas.team import TeamCreate
 from app.schemas.team_member import TeamMemberCreate
 
 router = APIRouter()
+
+
+def _data_received(db: Session, team_id) -> dict:
+    """When the team's first and latest cost/usage rows arrived, and how many cost days exist."""
+    first, last = None, None
+    for model in (CostSnapshot, UsageSnapshot):
+        lo, hi = db.query(func.min(model.created_at), func.max(model.updated_at)).filter(model.team_id == team_id).one()
+        if lo is not None and (first is None or lo < first):
+            first = lo
+        if hi is not None and (last is None or hi > last):
+            last = hi
+    cost_days = (
+        db.query(func.count(func.distinct(CostSnapshot.date))).filter(CostSnapshot.team_id == team_id).scalar() or 0
+    )
+    return {"has_data": first is not None, "first_data_at": first, "last_data_at": last, "cost_days": cost_days}
 
 
 @router.get(
@@ -72,6 +89,7 @@ def get_onboarding_status(
         has_slack_webhook=has_slack,
         can_manage=can_manage,
         role=membership.role.value,
+        **_data_received(db, team_id),
     )
 
 

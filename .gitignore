@@ -86,3 +86,9 @@ Thumbs.db
 Desktop.ini
 
 .claude/
+
+# Generated report files written by tests and the reports service
+backend/app/data/reports/
+# Dev mail outbox (EMAIL_DEV_OUTBOX_DIR): local emails with reset and verification links
+.dev-outbox/
+backend/.dev-outbox/

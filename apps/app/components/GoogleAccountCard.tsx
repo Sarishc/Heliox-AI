@@ -54,7 +54,8 @@ export function GoogleAccountCard() {
         window.location.assign(body.auth_url);
         return; // stay busy until the browser leaves
       }
-      setError(typeof body?.detail === "string" ? body.detail : (googleLinkMessage(body?.detail?.code) ?? GENERIC_ERROR));
+      // API errors carry their text in `message`, and a code when there is a fixed text for it here
+      setError(googleLinkMessage(body.code) ?? (typeof body.message === "string" ? body.message : GENERIC_ERROR));
     } catch {
       setError(GENERIC_ERROR);
     }

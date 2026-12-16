@@ -255,3 +255,14 @@ def test_cancelling_at_google_returns_to_settings(client, member):
     assert _result(
         _callback(client, _state(_begin(client, user)), sub="s", email="e@example.com", exchange_error=Exception("x"))
     ) == ("oauth_failed")
+
+
+def test_cookie_sessions_need_the_csrf_token_to_change_a_link(client, member):
+    """Google's sign-in routes skip the CSRF check; these must not."""
+    user, _ = member
+    client.cookies.set(COOKIE, create_access_token({"sub": user.email}))
+    for call in (client.delete(LINK), client.post(f"{LINK}/start", json={"password": PASSWORD})):
+        assert call.status_code == 403 and "CSRF" in call.text
+
+    client.cookies.set("heliox_csrf", "token")
+    assert client.delete(LINK, headers={"X-CSRF-Token": "token"}).status_code == 204

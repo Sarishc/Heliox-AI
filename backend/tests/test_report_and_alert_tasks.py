@@ -1,10 +1,12 @@
 """HLX-121: scheduled reports and alerts reach every team, and one team's failure affects only that team."""
 
 import asyncio
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from celery.exceptions import Retry
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.models.alert_settings import AlertSettings
 from app.models.team import Team
@@ -23,7 +25,15 @@ TASKS = REPORTS + ALERTS
 
 
 @pytest.fixture
-def run(monkeypatch):
+def anomalies(monkeypatch):
+    found = [{"type": "spend_spike", "date": "2026-12-14", "provider": "aws", "gpu_type": "a100", "severity": "medium"}]
+    result = SimpleNamespace(anomalies=found)
+    monkeypatch.setattr(slack_tasks.AnomalyDetectionService, "detect", lambda self, *, team_id: result)
+    return found
+
+
+@pytest.fixture
+def run(monkeypatch, anomalies):
     """Run a task's body against three teams; returns the teams it reached and how it retried."""
     teams = [uuid4() for _ in range(3)]
 
@@ -110,8 +120,29 @@ def test_an_alert_is_sent_once_a_day_per_team(run, task, sender, monkeypatch):
 
 @pytest.mark.parametrize("task,sender", ALERTS)
 def test_alerts_are_sent_when_redis_is_down(run, task, sender, monkeypatch):
-    monkeypatch.setattr(slack_tasks, "get_redis", lambda: None)
-    assert run(task, sender)[0] == run(task, sender)[0] == run.teams
+    class Down:
+        def __getattr__(self, name):
+            def fail(*args, **kwargs):
+                raise RedisConnectionError("down")
+
+            return fail
+
+    for client in (None, Down()):
+        monkeypatch.setattr(slack_tasks, "get_redis", lambda: client)
+        for _ in range(2):
+            reached, retried = run(task, sender)
+            assert reached == run.teams and not retried  # sent once each, not retried as failures
+
+
+def test_a_new_or_worse_anomaly_is_alerted_the_same_day(run, anomalies):
+    task, sender = slack_tasks.check_anomalies_task, "check_and_send_anomaly_alert"
+    assert run(task, sender)[0] == run.teams
+    assert run(task, sender)[0] == []
+    anomalies[0]["severity"] = "high"
+    assert run(task, sender)[0] == run.teams
+    anomalies.append({**anomalies[0], "gpu_type": "h100"})
+    assert run(task, sender)[0] == run.teams
+    assert run(task, sender)[0] == []
 
 
 @pytest.mark.parametrize("task,sender", REPORTS)

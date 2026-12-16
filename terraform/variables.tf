@@ -16,7 +16,7 @@ variable "environment" {
 }
 
 variable "api_base_url" {
-  description = "Public HTTPS URL the API is served at (e.g. https://api.heliox.company.com). Used for the SAML ACS URL and SP entity ID; the API refuses to start in production if it is missing, not https, or localhost."
+  description = "Public HTTPS URL people reach /api on: the web app's own address (e.g. https://heliox.company.com), because the sign-in cookies belong to that host. Used for the SAML ACS URL and SP entity ID; the API refuses to start in production if it is missing, not https, or localhost."
   type        = string
 }
 

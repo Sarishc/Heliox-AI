@@ -19,10 +19,10 @@ _PRODUCTION_BASE = dict(
     CORS_ORIGINS=["https://app.heliox.example"],
     INTEGRATIONS_ENCRYPTION_KEY=Fernet.generate_key().decode(),
     FRONTEND_URL="https://app.heliox.example",
-    API_BASE_URL="https://api.heliox.example",
+    API_BASE_URL="https://app.heliox.example",
 )
 _GOOGLE = dict(GOOGLE_CLIENT_ID="cid.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET="secret")
-_GOOD = "https://api.heliox.example/api/v1/auth/google/callback"
+_GOOD = "https://app.heliox.example/api/v1/auth/google/callback"
 
 
 def _production(**overrides) -> Settings:
@@ -39,7 +39,7 @@ def test_production_accepts_public_https_redirect_uri():
         "http://localhost:8000/api/v1/auth/google/callback",  # the default
         "https://localhost:8000/api/v1/auth/google/callback",
         "https://127.0.0.1/api/v1/auth/google/callback",
-        "http://api.heliox.example/api/v1/auth/google/callback",  # not HTTPS
+        "http://app.heliox.example/api/v1/auth/google/callback",  # not HTTPS
         "",
     ],
 )

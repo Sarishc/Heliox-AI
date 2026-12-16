@@ -1,7 +1,9 @@
 """Observability: OpenTelemetry tracing, Prometheus metrics, Sentry."""
 
 import logging
-from typing import Optional
+import re
+from typing import Any, Optional
+from urllib.parse import parse_qsl
 
 from app.core.config import get_settings
 
@@ -40,6 +42,120 @@ _SENTRY_SCRUB_KEYS = frozenset(
         "private_key",
     }
 )
+
+# OAuth callbacks (e.g. /api/v1/auth/google/callback) carry one-time credentials
+# in the query string: code, state, and provider error details. Sentry copies a
+# request's query string into each error event and transaction it builds, and
+# its HTTP integrations put query strings into span and breadcrumb data. For
+# callback paths the query is filtered on every one of those surfaces; the path,
+# status, error type and trace ids are kept.
+_FILTERED = "[Filtered]"
+_OAUTH_CALLBACK_PATH = re.compile(r"/api/v1/auth/[A-Za-z0-9_-]+/callback/?(?=[?#\s\"'<>]|$)")
+_OAUTH_CALLBACK_QUERY = re.compile(r"(/api/v1/auth/[A-Za-z0-9_-]+/callback/?)\?[^\s\"'<>#]*")
+_QUERY_KEYS = frozenset({"query_string", "query", "http.query", "url.query"})
+
+
+def _mentions_oauth_callback(value: Any) -> bool:
+    return isinstance(value, str) and _OAUTH_CALLBACK_PATH.search(value) is not None
+
+
+def _scrub_oauth_callbacks(value: Any, in_callback: bool = False) -> Any:
+    """
+    Filter OAuth callback query strings anywhere in a Sentry payload.
+
+    Any text containing a callback URL loses its query. In a mapping that names a
+    callback (a request, span or breadcrumb whose URL, route or transaction is a
+    callback path), or anywhere inside an event about a callback, query fields are
+    replaced outright, since they hold the query without the path.
+    """
+    if isinstance(value, str):
+        return _OAUTH_CALLBACK_QUERY.sub(rf"\1?{_FILTERED}", value)
+    if isinstance(value, dict):
+        callback = in_callback or any(_mentions_oauth_callback(item) for item in value.values())
+        return {
+            key: (_FILTERED if callback and key in _QUERY_KEYS and item else _scrub_oauth_callbacks(item, callback))
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return type(value)(_scrub_oauth_callbacks(item, in_callback) for item in value)
+    return value
+
+
+def _event_is_oauth_callback(event: dict) -> bool:
+    request = event.get("request")
+    url = request.get("url") if isinstance(request, dict) else None
+    return _mentions_oauth_callback(event.get("transaction")) or _mentions_oauth_callback(url)
+
+
+# Stack frames carry local variables. In the OAuth modules those include the
+# code, state, browser binding, Google tokens and the client secret, and in any
+# frame of a callback request (httpx included) the same values can appear as
+# arguments. Those frames keep their function, file and line but lose `vars`.
+_OAUTH_MODULES = ("app.auth.oauth_google", "app.api.routes.auth_oauth")
+# Values shorter than this are not searched for: too likely to match unrelated text
+_MIN_SECRET_LENGTH = 8
+
+
+def _strip_frame_vars(value: Any, every_frame: bool) -> None:
+    if isinstance(value, dict):
+        frames = value.get("frames")
+        if isinstance(frames, list):
+            for frame in frames:
+                if isinstance(frame, dict) and (
+                    every_frame or str(frame.get("module") or "").startswith(_OAUTH_MODULES)
+                ):
+                    frame.pop("vars", None)
+        for item in value.values():
+            _strip_frame_vars(item, every_frame)
+    elif isinstance(value, list):
+        for item in value:
+            _strip_frame_vars(item, every_frame)
+
+
+def _known_oauth_secrets(event: dict) -> set:
+    """The callback's own query values and the Google client secret: removed wherever they appear."""
+    values: set[str] = set()
+    request = event.get("request")
+    query = request.get("query_string") if isinstance(request, dict) else None
+    if isinstance(query, str):
+        values.update(value for _, value in parse_qsl(query, keep_blank_values=True))
+    values.add(settings.GOOGLE_CLIENT_SECRET or "")
+    return {value for value in values if len(value) >= _MIN_SECRET_LENGTH and value != _FILTERED}
+
+
+def _replace_values(value: Any, secrets: set) -> Any:
+    if isinstance(value, str):
+        for secret in secrets:
+            if secret in value:
+                value = value.replace(secret, _FILTERED)
+        return value
+    if isinstance(value, dict):
+        return {key: _replace_values(item, secrets) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_replace_values(item, secrets) for item in value)
+    return value
+
+
+def _sentry_redact_oauth_callback(event: Any, hint: Any) -> Any:
+    """
+    before_send_transaction / before_send_span / before_send_log, and the last step
+    of before_send: OAuth callback queries, the values they carried, the Google
+    client secret, and local variables of OAuth frames never leave the process.
+    """
+    if not isinstance(event, dict):
+        return event
+    callback = _event_is_oauth_callback(event)
+    secrets = _known_oauth_secrets(event) if callback else _known_oauth_secrets({})
+    event = _scrub_oauth_callbacks(event, callback)
+    _strip_frame_vars(event, every_frame=callback)
+    return _replace_values(event, secrets) if secrets else event
+
+
+def _sentry_before_breadcrumb(crumb: Any, hint: Any) -> Any:
+    """Breadcrumbs (HTTP client calls, log records) lose OAuth callback queries too."""
+    if not isinstance(crumb, dict):
+        return crumb
+    return _scrub_oauth_callbacks(crumb)
 
 
 def _sentry_before_send(event: dict, hint: dict) -> Optional[dict]:
@@ -82,7 +198,34 @@ def _sentry_before_send(event: dict, hint: dict) -> Optional[dict]:
         if "webhook" in url.lower() or "hooks.slack" in url.lower():
             request["url"] = "[Filtered]"
 
-    return event
+    return _sentry_redact_oauth_callback(event, hint)
+
+
+def _sentry_privacy_options() -> dict:
+    """
+    Settings both Sentry clients (API and Celery) share, so neither sends credentials.
+
+    - include_local_variables=False: stack frames keep their function, file and line
+      but carry no local variables. Frame variables held plaintext passwords (the
+      parsed request body, Pydantic models such as UserCreate, hashing arguments),
+      and a model's repr can't be scrubbed by key. This is the primary protection.
+    - EventScrubber(recursive=True): Sentry's default key denylist (password, secret,
+      token, api_key, cookie, authorization, ...) applied at every depth of the
+      request, extra, user, breadcrumb and span data, not only the top level.
+    - send_default_pii=False and the before_send hooks are unchanged.
+    """
+    from sentry_sdk.scrubber import EventScrubber
+
+    return {
+        "send_default_pii": False,
+        "include_local_variables": False,
+        "event_scrubber": EventScrubber(recursive=True, send_default_pii=False),
+        "before_send": _sentry_before_send,
+        "before_send_transaction": _sentry_redact_oauth_callback,
+        "before_send_span": _sentry_redact_oauth_callback,
+        "before_send_log": _sentry_redact_oauth_callback,
+        "before_breadcrumb": _sentry_before_breadcrumb,
+    }
 
 
 def _should_enable_sentry() -> bool:
@@ -110,9 +253,8 @@ def init_sentry() -> None:
             release=settings.SENTRY_RELEASE or None,
             traces_sample_rate=0.1,
             profiles_sample_rate=0.1,
-            send_default_pii=False,
             max_request_body_size="never",  # Avoid sending request bodies (may contain secrets)
-            before_send=_sentry_before_send,
+            **_sentry_privacy_options(),
             integrations=[
                 FastApiIntegration(transaction_style="url"),
                 SqlalchemyIntegration(),
@@ -137,8 +279,8 @@ def init_sentry_celery() -> None:
             environment=settings.SENTRY_ENVIRONMENT or settings.ENV,
             release=settings.SENTRY_RELEASE or None,
             traces_sample_rate=0.1,
-            send_default_pii=False,
-            before_send=_sentry_before_send,
+            max_request_body_size="never",
+            **_sentry_privacy_options(),
             integrations=[
                 CeleryIntegration(monitor_beat_tasks=False),
             ],

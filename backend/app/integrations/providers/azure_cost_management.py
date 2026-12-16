@@ -428,16 +428,30 @@ class AzureCostManagementIntegration(IntegrationBase):
                     data = resp.json()
                     rows = data.get("properties", {}).get("rows", [])
 
-                    # Columns order: [ServiceName, Date, Cost] from our grouping+aggregation
+                    # Azure lists the aggregation first and adds UsageDate and Currency itself, so
+                    # the column order is not ours to assume: find every value by its column name.
+                    columns = [str(c.get("name", "")).lower() for c in data.get("properties", {}).get("columns", [])]
+                    cost_idx = None
+                    cost_is_usd = False
+                    for name, is_usd in (("costusd", True), ("cost", False), ("pretaxcost", False)):
+                        if name in columns:
+                            cost_idx, cost_is_usd = columns.index(name), is_usd
+                            break
+                    if cost_idx is None:
+                        errors.append(f"Subscription {sub_id}: response has no cost column")
+                        continue
+                    date_idx = next((columns.index(n) for n in ("usagedate", "date") if n in columns), None)
+                    service_idx = columns.index("servicename") if "servicename" in columns else None
+                    currency_idx = columns.index("currency") if "currency" in columns else None
+
                     for row in rows:
                         records_fetched += 1
-                        if len(row) < 3:
+                        if len(row) != len(columns):
                             records_skipped += 1
                             continue
 
-                        cost_val = row[-1]
                         try:
-                            cost = Decimal(str(cost_val))
+                            cost = Decimal(str(row[cost_idx]))
                         except Exception:
                             cost = Decimal("0")
 
@@ -445,8 +459,18 @@ class AzureCostManagementIntegration(IntegrationBase):
                             records_skipped += 1
                             continue
 
-                        service_name = str(row[0]) if len(row) > 0 else "Unknown"
-                        date_val = row[1] if len(row) > 1 else None
+                        if not cost_is_usd and currency_idx is not None:
+                            currency = str(row[currency_idx] or "").upper()
+                            if currency and currency != "USD":
+                                # cost_usd must hold dollars; no conversion rate is available here
+                                records_skipped += 1
+                                msg = f"Subscription {sub_id}: skipped {currency} amounts (not USD)"
+                                if msg not in errors:
+                                    errors.append(msg)
+                                continue
+
+                        service_name = str(row[service_idx]) if service_idx is not None else "Unknown"
+                        date_val = row[date_idx] if date_idx is not None else None
 
                         if date_val is not None:
                             try:

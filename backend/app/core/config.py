@@ -65,6 +65,14 @@ class Settings(BaseSettings):
             "Local dev: redis://localhost:6379/0"
         )
     )
+    REDIS_SSL_CA_CERTS: str = Field(
+        default="",
+        description=(
+            "Path to a PEM bundle of CA certificates for rediss:// connections, for providers "
+            "whose server certificate is not signed by a CA in the system trust store. Empty = "
+            "system trust store. Certificates and hostnames are always verified for rediss://."
+        ),
+    )
 
     # CORS
     CORS_ENABLED: bool = Field(default=True, description="Enable CORS")
@@ -397,19 +405,20 @@ class Settings(BaseSettings):
             api_base_problem = _public_https_url_problem(self.API_BASE_URL)
             if api_base_problem:
                 raise ValueError(
-                    f"API_BASE_URL must be the public HTTPS URL of this API in production "
-                    f"({api_base_problem}). Set API_BASE_URL, e.g. https://api.example.com."
+                    f"API_BASE_URL must be the public HTTPS URL people reach /api on (the web app's) in production "
+                    f"({api_base_problem}). Set API_BASE_URL, e.g. https://app.example.com."
                 )
 
             # GOOGLE_REDIRECT_URI is the callback Google sends users back to; its default is
-            # localhost. Only enforced when Google sign-in is configured (it is optional).
+            # localhost. It must be on the web app's host: the sign-in cookies are set there, and the
+            # app passes /api on to the API. Only enforced when Google sign-in is configured (it is optional).
             if self.GOOGLE_CLIENT_ID and self.GOOGLE_CLIENT_SECRET:
                 google_problem = _public_https_url_problem(self.GOOGLE_REDIRECT_URI)
                 if google_problem:
                     raise ValueError(
                         f"GOOGLE_REDIRECT_URI must be a public HTTPS URL in production when Google "
                         f"sign-in is enabled ({google_problem}). Set GOOGLE_REDIRECT_URI, e.g. "
-                        f"https://api.example.com/api/v1/auth/google/callback."
+                        f"https://app.example.com/api/v1/auth/google/callback."
                     )
 
         # Encryption key: required in production/staging; warn loudly in dev

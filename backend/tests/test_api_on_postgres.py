@@ -269,7 +269,7 @@ def test_top_models_reports_measured_utilisation_not_cost_share(pg_api):
 
 _RANGE = "start_date=2026-01-01&end_date=2026-01-31"
 SESSION_READS = [
-    ("get", "/api/v1/schedule/forecast", None),
+    ("get", "/api/v1/schedule/forecast?allow_empty=true", None),
     ("get", "/api/v1/plugins", None),
     ("get", f"/api/v1/usage/summary?{_RANGE}", None),
     ("get", f"/api/v1/usage/total?{_RANGE}", None),
@@ -287,11 +287,7 @@ def test_dashboard_endpoints_accept_a_signed_in_session(pg_api):
     failed = []
     for method, path, body in SESSION_READS:
         response = client.request(method, path, json=body)
-        ok = response.status_code == 200
-        # A new team has no history: the forecast answers with a 400 explaining that, past auth.
-        if path.startswith("/api/v1/schedule/forecast"):
-            ok = response.status_code == 200 or (response.status_code == 400 and "historical data" in response.text)
-        if not ok:
+        if response.status_code != 200:
             failed.append((path, response.status_code, response.text[:120]))
     assert failed == []
 
@@ -332,3 +328,12 @@ def test_session_cannot_create_experiments(pg_api):
         },
     )
     assert response.status_code == 401, response.text
+
+
+def test_a_new_team_is_told_how_much_history_a_forecast_needs(pg_api):
+    """HLX-077: the pages say "needs 7 days, you have 0" from these fields."""
+    client = pg_api.signed_in("nohistory")
+    for path in ("/api/v1/forecast/spend", "/api/v1/schedule/forecast"):
+        body = client.get(f"{path}?allow_empty=true").json()
+        assert (body["days_found"], body["days_needed"]) == (0, 7), path
+        assert client.get(path).status_code == 400, path

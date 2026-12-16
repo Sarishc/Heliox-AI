@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import {
   PieChart,
   Pie,
@@ -10,6 +9,7 @@ import {
   Tooltip,
   Legend,
 } from "recharts";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { fetchJson } from "@/lib/api";
 import { isDemoMode, generateDemoCostByTeam } from "@/lib/demoData";
 
@@ -153,16 +153,16 @@ const renderCustomLegend = (props: any) => {
 export default function CostByTeamChart({ startDate, endDate }: CostByTeamChartProps) {
   const [data, setData] = useState<TeamCost[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showingSample, setShowingSample] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
+      setError(null);
 
       if (isDemoMode()) {
         await new Promise((r) => setTimeout(r, 350));
         setData(generateDemoCostByTeam());
-        setShowingSample(false);
         setLoading(false);
         return;
       }
@@ -171,16 +171,10 @@ export default function CostByTeamChart({ startDate, endDate }: CostByTeamChartP
         const url = `/api/v1/analytics/cost/by-team?start=${startDate}&end=${endDate}`;
         const result = await fetchJson<TeamCost[] | CostByTeamResponse>(url);
         const items = Array.isArray(result) ? result : (result.items ?? []);
-        if (items.length > 0) {
-          setData(items);
-          setShowingSample(false);
-        } else {
-          setData(generateDemoCostByTeam());
-          setShowingSample(true);
-        }
-      } catch {
-        setData(generateDemoCostByTeam());
-        setShowingSample(true);
+        setData(items.filter((item) => item.total_cost_usd > 0));
+      } catch (err) {
+        setData([]);
+        setError(err instanceof Error ? err.message : "Unable to load costs.");
       } finally {
         setLoading(false);
       }
@@ -190,6 +184,22 @@ export default function CostByTeamChart({ startDate, endDate }: CostByTeamChartP
   }, [startDate, endDate]);
 
   if (loading) return <ChartSkeleton />;
+  if (error) {
+    return (
+      <p role="alert" className="py-12 text-center text-sm text-rose-600">
+        Could not load costs: {error}
+      </p>
+    );
+  }
+  if (data.length === 0) {
+    return (
+      <EmptyState
+        title="No team costs in this period"
+        description="Costs appear here once GPU jobs report cost data."
+        link={{ label: "Connect a data source", href: "/settings/integrations" }}
+      />
+    );
+  }
 
   const chartData = data.map((item) => ({
     name: item.team_name,
@@ -200,24 +210,6 @@ export default function CostByTeamChart({ startDate, endDate }: CostByTeamChartP
 
   return (
     <div className="relative">
-      {showingSample && (
-        <div
-          className="absolute top-0 right-0 z-10 flex items-center gap-1.5 rounded-full px-2.5 py-1"
-          style={{
-            background: "rgba(245,158,11,0.08)",
-            border: "1px solid rgba(245,158,11,0.2)",
-          }}
-        >
-          <span
-            className="h-1.5 w-1.5 rounded-full"
-            style={{ background: "#f59e0b" }}
-          />
-          <span style={{ fontSize: "11px", fontWeight: 600, color: "#d97706" }}>
-            Sample data
-          </span>
-        </div>
-      )}
-
       <div>
         <ResponsiveContainer width="100%" height={320}>
           <PieChart>
@@ -244,20 +236,6 @@ export default function CostByTeamChart({ startDate, endDate }: CostByTeamChartP
         </ResponsiveContainer>
       </div>
 
-      {showingSample && (
-        <div className="mt-1 flex items-center justify-between">
-          <p style={{ fontSize: "12px", color: "var(--heliox-text-muted)" }}>
-            Tag GPU jobs with team metadata to see real allocation
-          </p>
-          <Link
-            href="/settings/integrations"
-            style={{ fontSize: "12px", fontWeight: 600, color: "#6366f1" }}
-            className="hover:underline shrink-0"
-          >
-            Connect data →
-          </Link>
-        </div>
-      )}
     </div>
   );
 }

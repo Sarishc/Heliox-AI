@@ -11,6 +11,8 @@ import { ReactNode, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard,
+  Bell,
+  FileText,
   TrendingUp,
   AlertTriangle,
   Settings,
@@ -24,6 +26,7 @@ import {
   FileWarning,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand/BrandLogo";
+import { SystemStatus } from "./SystemStatus";
 
 interface NavItem {
   label: string;
@@ -47,6 +50,7 @@ const navigationSections: NavSection[] = [
       { label: "Analytics",    href: "/analytics", icon: <BarChart3       className="h-[15px] w-[15px]" /> },
       { label: "ROI & Savings",href: "/roi",        icon: <PiggyBank       className="h-[15px] w-[15px]" /> },
       { label: "Forecasting",  href: "/forecast",  icon: <TrendingUp      className="h-[15px] w-[15px]" /> },
+      { label: "Reports",      href: "/reports",   icon: <FileText        className="h-[15px] w-[15px]" /> },
     ],
   },
   {
@@ -54,7 +58,8 @@ const navigationSections: NavSection[] = [
     defaultOpen: true,
     items: [
       { label: "Opportunities",   href: "/optimization", icon: <Sparkles     className="h-[15px] w-[15px]" /> },
-      { label: "Budgets & Alerts",href: "/budgets",      icon: <AlertTriangle className="h-[15px] w-[15px]" /> },
+      { label: "Budgets",         href: "/budgets",      icon: <AlertTriangle className="h-[15px] w-[15px]" /> },
+      { label: "Alerts",          href: "/alerts",       icon: <Bell         className="h-[15px] w-[15px]" /> },
       { label: "Bill Reconciliation", href: "/reconciliation", icon: <Scale className="h-[15px] w-[15px]" /> },
     ],
   },
@@ -221,26 +226,7 @@ export function Sidebar() {
         className="px-3 py-3"
         style={{ borderTop: "1px solid var(--border)" }}
       >
-        <div
-          className="rounded-sm px-2.5 py-2"
-          style={{
-            background: "rgba(16,185,129,0.06)",
-            border: "1px solid rgba(16,185,129,0.15)",
-          }}
-        >
-          <div className="mb-0.5 flex items-center gap-2">
-            <span
-              className="inline-block h-1.5 w-1.5 rounded-full"
-              style={{
-                background: "var(--ops-healthy)",
-              }}
-            />
-            <p className="text-[11px] font-semibold text-foreground">All Systems Operational</p>
-          </div>
-          <p className="pl-[14px] text-[10px]" style={{ color: "var(--heliox-text-muted)" }}>
-            Checked 30s ago · API · Sync
-          </p>
-        </div>
+        <SystemStatus />
       </div>
     </aside>
   );

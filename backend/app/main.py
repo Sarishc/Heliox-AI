@@ -345,24 +345,27 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     Returns detailed validation error information.
     """
     request_id = get_request_id()
+    # Drop "input": it echoes the submitted value back, which for /auth/login or /auth/register
+    # would put a password in the response body and in the logs.
+    errors = [{k: v for k, v in error.items() if k != "input"} for error in exc.errors()]
 
     logger.warning(
-        f"Validation error: {exc.errors()}",
+        f"Validation error: {jsonable_encoder(errors, custom_encoder={Exception: str})}",
         extra={"request_id": request_id, "path": request.url.path},
     )
 
     # HLX-083: a team's refused ingest request goes into its rejection log (best effort)
     if request.method == "POST" and request.headers.get("X-API-Key") and is_ingest_path(request.url.path):
-        await run_in_threadpool(record_validation_rejection, request, exc.errors(), exc.body)
+        await run_in_threadpool(record_validation_rejection, request, errors, exc.body)
 
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
             "error": "Validation error",
             "message": "Request validation failed",
-            # jsonable_encoder: error contexts can hold Decimals or exceptions (e.g. cost_usd <= 0),
-            # which plain JSON cannot encode; without it a bad record returned 500 instead of 422
-            "details": jsonable_encoder(exc.errors(), custom_encoder={Exception: str}),
+            # Error contexts can hold a raised exception or a Decimal (e.g. cost_usd <= 0), which plain
+            # JSON cannot encode; without this a bad record returned 500 instead of 422
+            "details": jsonable_encoder(errors, custom_encoder={Exception: str}),
             "request_id": request_id,
         },
     )
@@ -477,6 +480,8 @@ from app.services.ingest_rejections import is_ingest_path, record_validation_rej
 from app.api.routes import share
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+# The web app proxies /api/* only, and serves its own page at /share/{token}
+app.include_router(share.router, prefix=settings.API_V1_PREFIX)
 app.include_router(share.router)
 
 

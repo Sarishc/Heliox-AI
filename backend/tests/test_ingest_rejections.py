@@ -78,15 +78,32 @@ def test_a_bad_ingest_appears_in_the_log_with_its_reason_key_and_time(client, db
     assert item["received_at"]
 
 
-def test_submitted_values_are_never_stored(client, db_session, team):
+@pytest.mark.parametrize(
+    "path, body",
+    [
+        ("cost", {"records": [{**GOOD, "gpu_type": "CUSTOMER-VALUE-" + "x" * 200}]}),
+        ("cost", {"records": [{**GOOD, "provider": ["CUSTOMER-VALUE"]}]}),
+        ("cost", {"records": [{**GOOD, "date": "CUSTOMER-VALUE"}]}),
+        ("cost", {"records": [{**GOOD, "cost_usd": "CUSTOMER-VALUE"}]}),
+        ("cost", {"records": "CUSTOMER-VALUE"}),
+        ("cost", ["CUSTOMER-VALUE"]),
+        (
+            "usage",
+            {"metrics": [{"timestamp": "CUSTOMER-VALUE", "gpu_hours": "CUSTOMER-VALUE", "tags": "CUSTOMER-VALUE"}]},
+        ),
+    ],
+)
+def test_submitted_values_are_never_stored_returned_or_printed(client, db_session, team, caplog, path, body):
     key = _key(db_session, team)
-    client.post(
-        "/api/v1/ingest/cost",
-        json={"records": [{**GOOD, "gpu_type": "SECRET-MODEL-NAME-" + "x" * 200}]},
-        headers={"X-API-Key": key},
-    )
+    resp = client.post(f"/api/v1/ingest/{path}", json=body, headers={"X-API-Key": key})
+
+    assert resp.status_code == 422
     [row] = _rows(db_session, team)
-    assert "SECRET-MODEL-NAME" not in json.dumps(row.reasons)
+    assert row.reasons
+    log = _errors(client, _key(db_session, team, name="admin"))
+    assert log.status_code == 200
+    for text in (json.dumps(row.reasons), log.text, resp.text, caplog.text):
+        assert "CUSTOMER-VALUE" not in text
 
 
 def test_another_team_cannot_see_it(client, db_session, team):
@@ -144,7 +161,9 @@ def test_malformed_json_is_logged_against_the_request_body(client, db_session, t
 
 def test_records_refused_inside_ingestion_are_logged(client, db_session, team, monkeypatch):
     def partly_fails(self, records, team_id=None):
-        return IngestionResult(total_records=3, inserted=2, updated=0, failed=1, errors=["Record 2: duplicate row"])
+        return IngestionResult(
+            total_records=3, inserted=2, updated=0, failed=1, errors=["Record 2: duplicate CUSTOMER-VALUE"]
+        )
 
     monkeypatch.setattr(CostIngestionService, "ingest_cost_records", partly_fails)
     resp = client.post(
@@ -153,7 +172,7 @@ def test_records_refused_inside_ingestion_are_logged(client, db_session, team, m
     assert resp.status_code == 200
     [row] = _rows(db_session, team)
     assert row.rejected_count == 1
-    assert row.reasons == [{"field": "records[1]", "message": "duplicate row"}]
+    assert row.reasons == [{"field": "records[1]", "message": ingest_rejections.NOT_SAVED_MESSAGE}]
 
 
 def test_only_the_newest_entries_are_kept(client, db_session, team, monkeypatch):
@@ -238,7 +257,7 @@ def test_database_errors_never_put_sql_or_values_in_the_log(client, db_session, 
     monkeypatch.setattr(CostIngestionService, "ingest_cost_records", db_fails)
     client.post("/api/v1/ingest/cost", json={"records": [GOOD]}, headers={"X-API-Key": _key(db_session, team)})
     [row] = _rows(db_session, team)
-    assert row.reasons == [{"field": "records[0]", "message": ingest_rejections.DB_ERROR_MESSAGE}]
+    assert row.reasons == [{"field": "records[0]", "message": ingest_rejections.NOT_SAVED_MESSAGE}]
     assert "CUSTOMER-SECRET-VALUE" not in json.dumps(row.reasons)
 
 

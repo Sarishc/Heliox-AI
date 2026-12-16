@@ -4,6 +4,7 @@
  */
 
 import { ReactNode } from "react";
+import Link from "next/link";
 import { Button } from "./Button";
 
 interface EmptyStateProps {
@@ -15,6 +16,8 @@ interface EmptyStateProps {
     onClick: () => void;
     icon?: ReactNode;
   };
+  /** The next step, when it is another page. */
+  link?: { label: string; href: string };
   className?: string;
 }
 
@@ -23,6 +26,7 @@ export function EmptyState({
   title,
   description,
   action,
+  link,
   className = "",
 }: EmptyStateProps) {
   return (
@@ -44,6 +48,14 @@ export function EmptyState({
         >
           {action.label}
         </Button>
+      )}
+      {link && (
+        <Link
+          href={link.href}
+          className="inline-flex items-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+        >
+          {link.label}
+        </Link>
       )}
     </div>
   );

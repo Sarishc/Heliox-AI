@@ -146,6 +146,69 @@ jobs:
           flags: backend
         continue-on-error: true
 
+  # ── Quickstart doc test: every command in docs/QUICKSTART.md runs against a migrated API (HLX-101) ──
+  quickstart-doc-test:
+    name: Quickstart Doc Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    services:
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: heliox_quickstart
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    env:
+      DATABASE_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/heliox_quickstart
+      REDIS_URL: redis://localhost:6379/0
+      SECRET_KEY: ci-quickstart-secret-key-at-least-32-characters
+      ENV: dev
+      FRONTEND_URL: http://localhost:3000
+      STRIPE_SECRET_KEY: sk_test_ci_dummy_key_not_real
+      STRIPE_WEBHOOK_SECRET: whsec_ci_dummy_not_real
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Migrate the database
+        working-directory: backend
+        run: alembic upgrade head
+
+      - name: Run the quickstart's commands
+        run: python scripts/doc_test_quickstart.py --start-api --base-url http://127.0.0.1:8000
+
+      - name: API log on failure
+        if: failure()
+        run: cat /tmp/heliox-doc-test-api.log || true
+
   frontend:
     name: Frontend Build
     runs-on: ubuntu-latest
@@ -169,6 +232,124 @@ jobs:
 
       - name: API proxy unit tests
         run: pnpm --filter app test:unit
+
+  # ── Golden path end to end: signup -> key -> ingest -> dashboard -> forecast (HLX-049) ──
+  # Real API (uvicorn, migrated PostgreSQL, Redis) behind the built app's /api proxy.
+  # Independent of the Docker image build, so it runs on every PR.
+  e2e-golden-path:
+    name: E2E Golden Path
+    # Pinned: Playwright 1.58 has no Chromium build for ubuntu-latest (26.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    services:
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: heliox_e2e
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    env:
+      DATABASE_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/heliox_e2e
+      REDIS_URL: redis://localhost:6379/0
+      SECRET_KEY: ci-e2e-secret-key-at-least-32-characters-long
+      ENV: dev
+      FRONTEND_URL: http://localhost:3000
+      CORS_ORIGINS: '["http://localhost:3000"]'
+      STRIPE_SECRET_KEY: sk_test_ci_dummy_key_not_real
+      STRIPE_WEBHOOK_SECRET: whsec_ci_dummy_not_real
+      ADMIN_API_KEY: ci-admin-key-for-e2e-only
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Migrate the database
+        working-directory: backend
+        run: alembic upgrade head
+
+      - name: Start the API
+        working-directory: backend
+        run: |
+          nohup uvicorn app.main:app --port 8000 > /tmp/heliox-api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8000/health && exit 0; sleep 2; done
+          cat /tmp/heliox-api.log; exit 1
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and start the app
+        working-directory: apps/app
+        env:
+          API_PROXY_TARGET: http://localhost:8000
+        run: |
+          pnpm build
+          nohup pnpm exec next start -p 3000 > /tmp/heliox-web.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3000/login && exit 0; sleep 2; done
+          cat /tmp/heliox-web.log; exit 1
+
+      - name: Install Chromium
+        working-directory: apps/app
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run the golden path
+        working-directory: apps/app
+        env:
+          PLAYWRIGHT_BASE_URL: http://localhost:3000
+          PLAYWRIGHT_API_URL: http://localhost:8000
+        run: pnpm exec playwright test e2e/golden-path.spec.ts e2e/empty-states.spec.ts --reporter=line,html
+
+      - name: Server logs on failure
+        if: failure()
+        run: |
+          tail -100 /tmp/heliox-api.log || true
+          tail -50 /tmp/heliox-web.log || true
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-golden-path
+          path: |
+            apps/app/playwright-report
+            apps/app/test-results
+          if-no-files-found: warn
+          retention-days: 7
 
   # ── GPU agent: test, build image, publish on main ─────────────────────────────
   agent:

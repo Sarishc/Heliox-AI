@@ -2,8 +2,8 @@
 
 When a request to POST /api/v1/ingest/* carries a valid team API key but Heliox refuses its records,
 one row is kept: endpoint, key, time, how many records were refused, and up to 20 reasons
-(field path and message). The submitted records are not stored: they are the team's data and
-may be large. A message can still name the one value it complains about, cut to 300 characters. Requests without a valid key are not logged here (no team to show them to).
+(field path and message). Submitted values are not stored, in full or in part. Requests without a
+valid key are not logged here (no team to show them to).
 
 Recording is best effort: a failure to log never changes the ingestion response.
 """
@@ -57,21 +57,16 @@ def reasons_from_validation(errors: Sequence[Dict[str, Any]]) -> List[Dict[str, 
     ]
 
 
-# Database driver errors quote the SQL and its parameters (the submitted values): never log those
-_DB_ERROR = re.compile(r"\[SQL:|\[parameters:|psycopg|sqlite3\.|IntegrityError|DataError|OperationalError|sqlalche\.me")
-DB_ERROR_MESSAGE = "Could not be saved: the database rejected this record"
+# What went wrong while saving is not copied: database errors quote the SQL and the submitted values
+NOT_SAVED_MESSAGE = "Could not be saved: the database rejected this record"
 
 
 def reasons_from_service(errors: Sequence[str]) -> List[Dict[str, str]]:
-    """Cost ingestion reports 'Record N: message' (N counts from 1)."""
+    """Cost ingestion reports 'Record N: message' (N counts from 1). Only the record number is kept."""
     out = []
     for raw in list(errors)[:MAX_REASONS]:
-        m = re.match(r"Record (\d+): (.*)", raw, re.S)
-        field = f"records[{int(m.group(1)) - 1}]" if m else "records"
-        message = m.group(2) if m else raw
-        if _DB_ERROR.search(message):
-            message = DB_ERROR_MESSAGE
-        out.append({"field": field, "message": message[:MAX_MESSAGE]})
+        m = re.match(r"Record (\d+):", raw)
+        out.append({"field": f"records[{int(m.group(1)) - 1}]" if m else "records", "message": NOT_SAVED_MESSAGE})
     return out
 
 

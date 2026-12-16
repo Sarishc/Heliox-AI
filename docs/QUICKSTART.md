@@ -1,150 +1,197 @@
-## Heliox Quickstart (15 minutes)
+# Heliox quickstart
 
-### Prerequisites
-- Docker + Docker Compose
-- `curl`
+From nothing to your own GPU spend on the dashboard: start Heliox, create an account and an API key,
+send data with `curl` or the agent, and see it arrive.
 
-### 1) Start the stack
+**Every `bash` block on this page runs in CI** (`scripts/doc_test_quickstart.py`, the *Quickstart
+Doc Test* job) against a freshly migrated API, and each *Expected output* is checked. If a command
+here stops working, CI fails. The only blocks CI skips are the ones that start services; they are
+marked, and CI starts the same API itself.
+
+You need Docker with Docker Compose, `curl`, Python 3.10 or newer, and (for the dashboard) Node 22
+with pnpm.
+
+## 1. Start Heliox
+
+Run everything on this page from the root of your clone. First give the API its settings file,
+with a random secret key (an existing `backend/.env` is left alone):
+
+```bash
+[ -f backend/.env ] || cp backend/.env.example backend/.env
+if grep -q '^SECRET_KEY=$' backend/.env; then
+  sed -i.bak "s/^SECRET_KEY=$/SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_hex(32))')/" backend/.env
+  rm backend/.env.bak
+fi
+grep -q '^SECRET_KEY=.\{32,\}' backend/.env && echo "backend/.env is ready"
 ```
+
+Expected output:
+
+```text
+backend/.env is ready
+```
+
+Then start the database, Redis and the API, and create the tables:
+
+<!-- doc-test: skip (starts services; CI starts the same API from the same code) -->
+```bash
 docker compose up -d --build
-```
-
-### 2) Run migrations
-```
 docker compose exec api alembic upgrade head
 ```
 
-### 3) Create a user + get access token
-```
-curl -s -X POST http://localhost:8000/api/v1/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"email":"founder@example.com","password":"password123","full_name":"Founder"}'
+The API is now on `http://localhost:8000` (interactive docs at `http://localhost:8000/docs`).
 
-curl -s -X POST http://localhost:8000/api/v1/auth/login \
+## 2. Create your account and sign in
+
+Signing in sets a session cookie, which `curl` keeps in `heliox-cookies.txt`. Requests that change
+something with that cookie also need the CSRF token the API sets beside it.
+
+```bash
+curl -sf -X POST http://localhost:8000/api/v1/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"founder@example.com","password":"change-me-1234","full_name":"Founder"}' > /dev/null
+
+curl -sf -c heliox-cookies.txt -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/x-www-form-urlencoded" \
-  -d "username=founder@example.com&password=password123"
+  -d "username=founder@example.com&password=change-me-1234"
+CSRF=$(awk '$6 == "heliox_csrf" {print $7}' heliox-cookies.txt)
 ```
-Copy the `access_token` from the login response.
 
-### 4) Create team + first API key (welcome)
+Expected output:
+
+```text
+"message":"Login successful"
 ```
-curl -s -X POST http://localhost:8000/api/v1/onboarding/welcome \
-  -H "Authorization: Bearer <ACCESS_TOKEN>" \
+
+## 3. Create your team and API key
+
+```bash
+API_KEY=$(curl -sf -b heliox-cookies.txt -X POST http://localhost:8000/api/v1/onboarding/welcome \
+  -H "X-CSRF-Token: $CSRF" \
   -H "Content-Type: application/json" \
-  -d '{"team_name":"Acme AI","api_key_name":"Founder key","monthly_budget_usd":25000}'
-```
-Save:
-- `team_id`
-- `api_key` (shown only once)
-
-Alternative (admin one-liner):
-```
-ADMIN_API_KEY=dev-admin-key-change-me TEAM_NAME="Acme AI" KEY_NAME="Founder key" \
-  scripts/create-team-key.sh
+  -d '{"team_name":"Acme AI","api_key_name":"Quickstart key"}' \
+  | python3 -c 'import json, sys; print(json.load(sys.stdin)["api_key"])')
+echo "Got an API key (${#API_KEY} characters)"
 ```
 
-### 5) Send mock usage data
+Expected output:
+
+```text
+Got an API key (43 characters)
 ```
-curl -s -X POST http://localhost:8000/api/v1/ingest/usage \
-  -H "X-API-Key: <API_KEY>" \
+
+The full key is shown only once: keep it somewhere safe. The steps below send data with it, in the
+`X-API-Key` header. On the free plan a key can only send data, so the steps that read data use your
+sign-in cookie instead.
+
+## 4. Send data
+
+### With curl
+
+Daily cost per provider and GPU type:
+
+```bash
+curl -sf -X POST http://localhost:8000/api/v1/ingest/cost \
+  -H "X-API-Key: $API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "metrics":[
-      {"timestamp":"2026-01-01T00:00:00Z","provider":"aws","gpu_type":"a100","gpu_hours":1.5},
-      {"timestamp":"2026-01-01T01:00:00Z","provider":"aws","gpu_type":"a100","gpu_hours":1.2}
-    ]
-  }'
+  -d '{"records":[
+        {"date":"2026-01-01","provider":"aws","gpu_type":"a100","cost_usd":1000},
+        {"date":"2026-01-02","provider":"aws","gpu_type":"a100","cost_usd":1200}
+      ]}'
 ```
 
-### 6) (Optional) Run the agent in mock mode
-```
-python -m venv agent-venv
-source agent-venv/bin/activate
-pip install -r agent/requirements.txt
-HELIOX_API_KEY=<API_KEY> python agent/heliox_agent.py \
-  --endpoint http://localhost:8000 \
-  --interval 60 \
-  --mock \
-  --tags '{"env":"local","cluster":"dev"}'
+Expected output:
+
+```text
+"status":"success"
 ```
 
-### 7) Send mock cost data
-```
-curl -s -X POST http://localhost:8000/api/v1/ingest/cost \
-  -H "X-API-Key: <API_KEY>" \
+GPU-hours used (this is what idle waste and utilization are measured from):
+
+```bash
+curl -sf -X POST http://localhost:8000/api/v1/ingest/usage \
+  -H "X-API-Key: $API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "records":[
-      {"date":"2026-01-01","provider":"aws","gpu_type":"a100","cost_usd":1000},
-      {"date":"2026-01-02","provider":"aws","gpu_type":"a100","cost_usd":1200}
-    ]
-  }'
+  -d '{"metrics":[
+        {"timestamp":"2026-01-01T00:00:00Z","provider":"aws","gpu_type":"a100","gpu_hours":1.5},
+        {"timestamp":"2026-01-01T01:00:00Z","provider":"aws","gpu_type":"a100","gpu_hours":1.2}
+      ]}'
 ```
 
-### 8) Ingest KPI metrics (revenue/users/requests)
-```
-curl -s -X POST http://localhost:8000/api/v1/analytics/business-metrics \
-  -H "X-API-Key: <API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "metrics":[
-      {"date":"2026-01-01","revenue_usd":5000,"active_users":200,"requests":12000},
-      {"date":"2026-01-02","revenue_usd":5200,"active_users":210,"requests":13000}
-    ]
-  }'
+Expected output:
+
+```text
+"status":"success"
 ```
 
-### 9) Configure Slack webhook (team admin/owner)
-```
-curl -s -X POST http://localhost:8000/api/v1/alerts/webhook \
-  -H "Authorization: Bearer <ACCESS_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"team_id":"<TEAM_ID>","slack_webhook_url":"https://hooks.slack.com/services/..."}'
-```
+### With the agent
 
-### 10) Create a budget policy
-```
-curl -s -X POST http://localhost:8000/api/v1/budgets \
-  -H "X-API-Key: <API_KEY>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "environment":"prod",
-    "project": null,
-    "monthly_budget_usd": 25000,
-    "alert_thresholds": [0.7, 0.85, 1.0],
-    "is_enabled": true
-  }'
+On a GPU machine the agent reads NVIDIA's management library and reports every interval. `--mock`
+reports a pretend GPU, so you can try it anywhere. It runs until you stop it with Ctrl-C (CI stops
+it after 40 seconds).
 
-curl -s http://localhost:8000/api/v1/budgets/status \
-  -H "X-API-Key: <API_KEY>"
+```bash
+python3 -m venv heliox-agent-venv
+heliox-agent-venv/bin/pip install -q -r agent/requirements.txt
 ```
 
-### 11) Verify analytics + forecast
-```
-curl -s "http://localhost:8000/api/v1/analytics/cost/by-team?start=2026-01-01&end=2026-01-02" \
-  -H "X-API-Key: <API_KEY>"
-
-curl -s "http://localhost:8000/api/v1/forecast/spend?provider=aws&gpu_type=a100&horizon_days=7" \
-  -H "X-API-Key: <API_KEY>"
-
-curl -s "http://localhost:8000/api/v1/analytics/business-efficiency?window_days=7" \
-  -H "X-API-Key: <API_KEY>"
+<!-- doc-test: run for 40s -->
+```bash
+HELIOX_API_KEY=$API_KEY heliox-agent-venv/bin/python agent/heliox_agent.py \
+  --endpoint http://localhost:8000 --interval 10 --sample-seconds 2 --mock
 ```
 
-### 12) Open the dashboard
-- Product UI: `http://localhost:3000`
+Expected output, every 10 seconds:
 
-### 13) Create your first board-ready report in 2 minutes
-1. Navigate to `Reports` in the left nav.
-2. Click **Save report** after choosing:
-   - Date range
-   - Sections (KPIs, daily spend, idle waste, top models, top recommendations)
-3. Click **Export CSV** or **Export PDF** to download.
-4. Click **Create share link** and copy the URL for a read-only view.
+```text
+[heliox-agent] Sent usage
+```
 
----
+Its readings are in Heliox under the GPU type `mock-gpu`:
 
-### Expected outputs
-- `/ingest/usage` returns `status=success`
-- `/ingest/cost` returns `status=success`
-- Analytics/forecast endpoints return JSON data scoped to your team
+```bash
+curl -sf "http://localhost:8000/api/v1/usage/?start_date=$(date -u +%F)" -b heliox-cookies.txt
+```
+
+Expected output:
+
+```text
+"gpu_type":"mock-gpu"
+```
+
+On a real GPU host, drop `--mock`, use the default interval (60 s), and run it as a service. See
+`agent/README.md` for the DaemonSet and systemd setups.
+
+Uploading a CSV of costs from the dashboard is not self-serve yet; use `/api/v1/ingest/cost` as above.
+
+## 5. Check it arrived
+
+```bash
+curl -sf "http://localhost:8000/api/v1/analytics/spend?start=2026-01-01&end=2026-01-02" \
+  -b heliox-cookies.txt
+```
+
+Expected output:
+
+```text
+"value":2200.0
+```
+
+## 6. Open the dashboard
+
+<!-- doc-test: skip (starts the web app; this test covers the API steps only) -->
+```bash
+pnpm install
+API_PROXY_TARGET=http://localhost:8000 pnpm --filter app dev
+```
+
+Open `http://localhost:3000`, sign in as `founder@example.com`, and the Overview shows the $2,200
+you just sent.
+
+## Next
+
+- Connect AWS, GCP or Azure billing under **Settings → Integrations**.
+- Set a monthly budget under **Budgets & Alerts**, and a Slack webhook or email for alerts.
+- API reference: `http://localhost:8000/docs`.
+- `heliox-cookies.txt` holds your signed-in session: delete it when you are done
+  (`rm heliox-cookies.txt`). It and `heliox-agent-venv/` are git-ignored.

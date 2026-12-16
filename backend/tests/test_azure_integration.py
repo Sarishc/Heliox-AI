@@ -171,3 +171,176 @@ def test_azure_connection_encryption(db_session):
 
     decrypted = encryption.decrypt_config(encrypted)
     assert decrypted["azure_client_secret"] == "my-secret-value"
+
+
+def _sync_with_response(db_session, team_id, response):
+    import asyncio
+
+    config = {
+        "azure_tenant_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+        "azure_client_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+        "azure_client_secret": "a" * 40,
+        "subscription_ids": ["ffffffff-0000-1111-2222-333333333333"],
+    }
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = response
+    with (
+        patch(
+            "app.integrations.providers.azure_cost_management.get_db",
+            return_value=iter([db_session]),
+        ),
+        patch(
+            "app.integrations.providers.azure_cost_management._get_access_token",
+            return_value="mock-token",
+        ),
+        patch("httpx.AsyncClient") as mock_httpx,
+    ):
+        mock_httpx.return_value.__aenter__.return_value.post = AsyncMock(return_value=mock_resp)
+        return asyncio.run(AzureCostManagementIntegration(config).sync(team_id=str(team_id)))
+
+
+def test_azure_sync_reads_documented_response_by_column_name(db_session):
+    """HLX-029: Azure returns the aggregation first and a Currency column last
+    (Cost, UsageDate, ServiceName, Currency). Reading row[-1] as the cost saw "USD" and dropped
+    every row; the parser must find each value by its column name."""
+    from datetime import date
+    from decimal import Decimal
+
+    from app.models.cost import CostSnapshot
+
+    team = Team(name="Azure Parse")
+    db_session.add(team)
+    db_session.commit()
+    response = {
+        "properties": {
+            "columns": [
+                {"name": "Cost", "type": "Number"},
+                {"name": "UsageDate", "type": "Number"},
+                {"name": "ServiceName", "type": "String"},
+                {"name": "Currency", "type": "String"},
+            ],
+            "rows": [
+                [125.5, 20260401, "Virtual Machines", "USD"],
+                [42.0, 20260401, "Azure Machine Learning", "USD"],
+                [10.25, 20260402, "Virtual Machines", "USD"],
+                [0.0, 20260402, "Storage", "USD"],
+            ],
+        }
+    }
+
+    team_id = team.id
+    result = _sync_with_response(db_session, team_id, response)
+
+    rows = {
+        (r.date, r.gpu_type): r.cost_usd for r in db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team_id)
+    }
+    assert rows == {
+        (date(2026, 4, 1), "azure_vm"): Decimal("125.50"),
+        (date(2026, 4, 1), "azure_ml"): Decimal("42.00"),
+        (date(2026, 4, 2), "azure_vm"): Decimal("10.25"),
+    }
+    assert result["records_saved"] == 3
+    assert result["records_skipped"] == 1  # the zero-cost row
+    assert result["errors"] == []
+
+
+def test_azure_sync_refuses_to_book_non_usd_amounts_as_dollars(db_session):
+    from app.models.cost import CostSnapshot
+
+    team = Team(name="Azure Currency")
+    db_session.add(team)
+    db_session.commit()
+    response = {
+        "properties": {
+            "columns": [
+                {"name": "PreTaxCost", "type": "Number"},
+                {"name": "UsageDate", "type": "Number"},
+                {"name": "ServiceName", "type": "String"},
+                {"name": "Currency", "type": "String"},
+            ],
+            "rows": [[100.0, 20260401, "Virtual Machines", "EUR"]],
+        }
+    }
+
+    team_id = team.id
+    result = _sync_with_response(db_session, team_id, response)
+
+    assert db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team_id).count() == 0
+    assert result["records_saved"] == 0
+    assert any("EUR" in e for e in result["errors"])
+
+
+def test_azure_sync_prefers_cost_usd_column_when_present(db_session):
+    from decimal import Decimal
+
+    from app.models.cost import CostSnapshot
+
+    team = Team(name="Azure CostUSD")
+    db_session.add(team)
+    db_session.commit()
+    response = {
+        "properties": {
+            "columns": [
+                {"name": "Cost", "type": "Number"},
+                {"name": "CostUSD", "type": "Number"},
+                {"name": "UsageDate", "type": "Number"},
+                {"name": "ServiceName", "type": "String"},
+                {"name": "Currency", "type": "String"},
+            ],
+            "rows": [[92.0, 100.0, 20260401, "Virtual Machines", "EUR"]],
+        }
+    }
+
+    team_id = team.id
+    _sync_with_response(db_session, team_id, response)
+
+    snap = db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team_id).one()
+    assert snap.cost_usd == Decimal("100.00")
+
+
+def test_azure_sync_mixed_currencies_keep_usd_rows_with_one_error(db_session):
+    from app.models.cost import CostSnapshot
+
+    team = Team(name="Azure Mixed")
+    db_session.add(team)
+    db_session.commit()
+    response = {
+        "properties": {
+            "columns": [
+                {"name": "Cost", "type": "Number"},
+                {"name": "UsageDate", "type": "Number"},
+                {"name": "ServiceName", "type": "String"},
+                {"name": "Currency", "type": "String"},
+            ],
+            "rows": [
+                [10.0, 20260401, "Virtual Machines", "USD"],
+                [20.0, 20260402, "Virtual Machines", "EUR"],
+                [30.0, 20260403, "Virtual Machines", "EUR"],
+            ],
+        }
+    }
+    team_id = team.id
+    result = _sync_with_response(db_session, team_id, response)
+
+    assert db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team_id).count() == 1
+    assert result["records_saved"] == 1
+    assert result["records_skipped"] == 2
+    assert len([e for e in result["errors"] if "EUR" in e]) == 1
+
+
+def test_azure_sync_without_a_cost_column_reports_an_error(db_session):
+    team = Team(name="Azure NoCost")
+    db_session.add(team)
+    db_session.commit()
+    response = {
+        "properties": {
+            "columns": [{"name": "UsageDate", "type": "Number"}, {"name": "ServiceName", "type": "String"}],
+            "rows": [[20260401, "Virtual Machines"]],
+        }
+    }
+    team_id = team.id
+    result = _sync_with_response(db_session, team_id, response)
+
+    assert result["records_saved"] == 0
+    assert any("no cost column" in e for e in result["errors"])

@@ -255,6 +255,14 @@ class Settings(BaseSettings):
 
     # Slack Notifications
     SLACK_WEBHOOK_URL: str = Field(default="", description="Slack Incoming Webhook URL for alerts")
+    SLACK_WEBHOOK_ALLOWED_HOSTS: str = Field(
+        default="hooks.slack.com",
+        description="Comma-separated hosts that team webhook URLs may point at (https only); see webhook_url_policy",
+    )
+    SLACK_WEBHOOK_ALLOW_LOOPBACK: bool = Field(
+        default=False,
+        description="Local development only: also allow http(s)://localhost webhooks (needs ENV=dev as well)",
+    )
 
     # Email Notifications (Resend)
     RESEND_API_KEY: str = Field(
@@ -264,6 +272,13 @@ class Settings(BaseSettings):
     EMAIL_FROM: str = Field(
         default="Heliox Alerts <alerts@heliox.ai>",
         description="From address for alert emails (must be verified domain in Resend)",
+    )
+    EMAIL_DEV_OUTBOX_DIR: str = Field(
+        default="",
+        description=(
+            "Development only: when set and RESEND_API_KEY is empty, emails are written to this "
+            "folder (one .json and one .html file each) instead of being sent. Refused in production/staging."
+        ),
     )
 
     # Scheduling
@@ -402,10 +417,26 @@ class Settings(BaseSettings):
                 "Set INTEGRATIONS_ENCRYPTION_KEY in your .env for persistent encryption."
             )
 
+        # The dev mail outbox writes reset and verification links to disk: only when ENV is dev
+        # (an allow-list: any other environment refuses it).
+        if self.EMAIL_DEV_OUTBOX_DIR and not is_development_env(self.ENV):
+            raise ValueError(
+                f"EMAIL_DEV_OUTBOX_DIR is for local development only (ENV one of {sorted(DEVELOPMENT_ENVS)}); "
+                f"unset it for ENV={self.ENV!r}."
+            )
+
         # Tenant safety: if multi-tenant is disabled, require a single team ID
         if not self.MULTI_TENANT:
             if not self.SINGLE_TENANT_TEAM_ID:
                 raise ValueError("SINGLE_TENANT_TEAM_ID must be set when MULTI_TENANT is false.")
+
+
+# validate_env lower-cases ENV and allows only dev, staging and production.
+DEVELOPMENT_ENVS = frozenset({"dev"})
+
+
+def is_development_env(env: str) -> bool:
+    return (env or "").strip().lower() in DEVELOPMENT_ENVS
 
 
 @lru_cache

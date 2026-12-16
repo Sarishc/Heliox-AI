@@ -40,6 +40,26 @@ def test_share_link_opens_without_a_session(pg_api):
     assert opened.json()["name"] == "Weekly GPU"
 
 
+def test_expired_share_link_is_404(pg_api):
+    from datetime import datetime, timezone
+
+    from app.models.reporting import ReportShareLink
+
+    client = pg_api.signed_in("share-expired")
+    end = date.today()
+    report = client.post(
+        "/api/v1/reports",
+        json={"name": "Old", "config": {"start_date": str(end - timedelta(days=7)), "end_date": str(end)}},
+    )
+    share = client.post(f"/api/v1/reports/{report.json()['id']}/share", json={"expires_in_days": 7})
+    token = share.json()["share_url"].rsplit("/", 1)[-1]
+    with pg_api.session() as db:
+        link = db.query(ReportShareLink).filter(ReportShareLink.report_id == report.json()["id"]).one()
+        link.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+    assert pg_api.anonymous().get(f"/share/{token}").status_code == 404
+
+
 def test_failed_field_validator_is_a_422_not_a_500(pg_api):
     client = pg_api.signed_in("validator")
     response = client.post(

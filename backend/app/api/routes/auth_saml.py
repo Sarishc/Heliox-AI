@@ -26,6 +26,9 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
+# Real responses are a few KB; certificates and many group attributes can make them larger
+MAX_ACS_BYTES = 512 * 1024
+
 
 class SamlLoginRequest(BaseModel):
     """Request to initiate SAML login."""
@@ -97,6 +100,9 @@ async def saml_acs(
     Receives POST from IdP with SAMLResponse and RelayState.
     Validates assertion, creates session, redirects to dashboard.
     """
+    size = request.headers.get("content-length", "")
+    if not size.isdigit() or int(size) > MAX_ACS_BYTES:
+        return _redirect_to_login_error("response_too_large")
     form = await request.form()
     saml_response = form.get("SAMLResponse")
     relay_state = form.get("RelayState", "")
@@ -113,8 +119,11 @@ async def saml_acs(
             binding=request.cookies.get(SAML_TX_COOKIE),
         )
     except ValueError as e:
-        logger.warning(f"SAML ACS validation failed: {e}")
+        logger.warning("SAML ACS validation failed: %r", e)
         return _redirect_to_login_error(str(e))
+    except HTTPException as e:  # Redis is down: nothing is accepted, and the person is back at the login page
+        logger.error("SAML ACS unavailable: %s", e.detail)
+        return _redirect_to_login_error("temporarily_unavailable")
 
     frontend_url = settings.FRONTEND_URL or "http://localhost:3000"
     dashboard_url = f"{frontend_url.rstrip('/')}/"

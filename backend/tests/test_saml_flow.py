@@ -3,6 +3,7 @@
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.auth import saml
@@ -11,6 +12,7 @@ from app.core.db import get_db
 from app.main import app
 from app.models.team import Team
 from app.models.team_saml_config import TeamSamlConfig
+from app.models.user import User
 import saml_idp
 
 HOSTS = ["https://app.example.com", "https://app.example.com/", "https://app.example.com:8443", "http://localhost:8000"]
@@ -95,14 +97,67 @@ def test_the_direct_link_starts_sign_in_too(browser, team) -> None:
         {"audience": "https://other.example.com/api/v1/auth/saml/metadata"},
         {"request_id": "_another-request"},
         {"minutes": -10},
+        {"unsolicited": True},
+        {"sha1": True},
+        {"sign": "nothing"},
+        {"sign": "envelope"},
     ],
-    ids=["wrong key", "another address", "another service", "another request", "expired"],
+    ids=[
+        "wrong key",
+        "another address",
+        "another service",
+        "another request",
+        "expired",
+        "no request",
+        "SHA-1",
+        "unsigned",
+        "only the envelope signed",
+    ],
 )
 def test_an_answer_meant_for_something_else_is_refused(browser, team, answer) -> None:
     client = browser()
     auth_url = _start(client, team)
     response = _finish(client, auth_url, saml_idp.respond(auth_url, "new@customer.com", **answer))
     assert "validation failed" in _refused(response)
+
+
+def test_a_forged_assertion_beside_the_signed_one_is_refused(browser, team, db_session) -> None:
+    client = browser()
+    auth_url = _start(client, team)
+    answer = saml_idp.wrap(saml_idp.respond(auth_url, "real@customer.com"), "boss@customer.com")
+    assert "validation failed" in _refused(_finish(client, auth_url, answer))
+    assert db_session.query(User).count() == 0
+
+
+def test_a_comment_cannot_shorten_the_email(browser, team, db_session) -> None:
+    client = browser()
+    auth_url = _start(client, team)
+    _finish(client, auth_url, saml_idp.respond(auth_url, "boss@customer.com<!-- -->.evil.com"))
+    assert [u.email for u in db_session.query(User)] == ["boss@customer.com.evil.com"]
+
+
+def test_only_an_email_address_names_an_account(browser, team) -> None:
+    client = browser()
+    auth_url = _start(client, team)
+    assert "email" in _refused(_finish(client, auth_url, saml_idp.respond(auth_url, "a@b@customer.com")))
+
+
+def test_an_oversized_answer_is_refused_unread(browser, team) -> None:
+    client = browser()
+    assert _refused(_finish(client, _start(client, team), "A" * 600_000)) == "response_too_large"
+
+
+def test_nothing_is_accepted_while_redis_is_down(browser, team, monkeypatch) -> None:
+    client = browser()
+    auth_url = _start(client, team)
+    answer = saml_idp.respond(auth_url, "new@customer.com")
+
+    def down():
+        raise HTTPException(status_code=503, detail="Cache service unavailable")
+
+    monkeypatch.setattr(saml, "require_redis", down)
+    assert _refused(_finish(client, auth_url, answer)) == "temporarily_unavailable"
+    assert client.post("/api/v1/auth/saml/login", json={"team_id": str(team.id)}).status_code == 503
 
 
 def test_an_unreadable_answer_is_refused(browser, team) -> None:

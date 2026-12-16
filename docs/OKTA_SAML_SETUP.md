@@ -28,6 +28,7 @@ Configure Okta as the identity provider (IdP) for Heliox team SSO.
   - Local: `http://localhost:3000/api/v1/auth/saml/metadata`
 - **Name ID format:** EmailAddress
 - **Application username:** Email
+- **Assertion Signature:** Signed, with **RSA-SHA256** (Okta's defaults). Heliox refuses unsigned assertions and SHA-1.
 - **Attribute statements (optional):**
   - `email` → `user.email`
   - `name` → `user.firstName` + `user.lastName`

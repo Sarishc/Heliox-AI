@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional, Tuple
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from email_validator import EmailNotValidError, validate_email
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -104,6 +105,8 @@ def _build_saml_settings(
     config = {
         "strict": True,
         "debug": settings.ENV == "dev",
+        # The assertion itself must be signed, not only the envelope around it, and not with SHA-1
+        "security": {"wantAssertionsSigned": True, "rejectDeprecatedAlgorithm": True},
         "sp": sp_config,
         "idp": {
             "entityId": saml_config.idp_entity_id,
@@ -199,6 +202,21 @@ def _prepare_request_for_toolkit(post_data: Optional[Dict] = None) -> Dict[str, 
     }
 
 
+def _answers_request(response_xml: str, request_id: str) -> bool:
+    """
+    True if the signed assertion names our request. The library accepts an assertion that names none, and
+    the envelope's InResponseTo may be unsigned, so either would let an old assertion be used again.
+    """
+    from onelogin.saml2.constants import OneLogin_Saml2_Constants
+    from onelogin.saml2.xml_utils import OneLogin_Saml2_XML
+
+    confirmations = OneLogin_Saml2_XML.to_etree(response_xml).iter(
+        f"{{{OneLogin_Saml2_Constants.NS_SAML}}}SubjectConfirmationData"
+    )
+    named = {c.get("InResponseTo") for c in confirmations}
+    return named == {request_id}
+
+
 def process_saml_response(
     db: Session,
     saml_response: str,
@@ -239,12 +257,15 @@ def process_saml_response(
         # Only the answer to the request this browser started
         auth.process_response(request_id=state_data["request_id"])
     except Exception as exc:  # the library raises on input it cannot parse
-        logger.warning(f"Unreadable SAML response: {exc}")
+        logger.warning("Unreadable SAML response: %r", exc)
         raise ValueError("SAML validation failed: unreadable response") from exc
     errors = auth.get_errors()
     if errors:
-        logger.warning(f"SAML validation errors: {errors} ({auth.get_last_error_reason()})")
+        logger.warning("SAML validation errors: %s (%r)", errors, auth.get_last_error_reason())
         raise ValueError(f"SAML validation failed: {errors[0] if errors else 'Unknown'}")
+
+    if not _answers_request(auth.get_last_response_xml(), state_data["request_id"]):
+        raise ValueError("SAML validation failed: not an answer to this sign-in")
 
     attrs = auth.get_attributes()
     name_id = auth.get_nameid()
@@ -260,6 +281,10 @@ def process_saml_response(
     )
     if not email:
         raise ValueError("SAML assertion missing email")
+    try:
+        validate_email(email, check_deliverability=False)
+    except EmailNotValidError as exc:
+        raise ValueError("SAML assertion has no valid email address") from exc
 
     # Domain check if team enforces
     if team.sso_enforce_domain and team.allowed_email_domains:

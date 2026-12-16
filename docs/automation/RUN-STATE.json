@@ -65,7 +65,6 @@
     65,
     66,
     67,
-    70,
     80,
     81,
     82
@@ -222,6 +221,13 @@
       "commit": "7c3104c",
       "date": "2026-12-15",
       "by": "owner request"
+    },
+    {
+      "pr": 70,
+      "step": "HLX-081",
+      "commit": "cb3085d",
+      "date": "2026-12-16",
+      "by": "owner"
     }
   ],
   "market_readiness_roadmap": {

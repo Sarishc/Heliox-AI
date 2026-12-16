@@ -1723,7 +1723,7 @@
         "F-16"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1738,9 +1738,11 @@
         "pnpm --filter app build exits 1 on the Next.js security-advisory gate (HLX-066/#31), compile+typecheck pass: UNVERIFIED full build",
         "no Playwright e2e written: acceptance asks for e2e, still open; UI not viewed in a browser: UNVERIFIED",
         "CI on #70 head 31104c6: 11/11 checks pass (incl. Frontend Build, Integration Tests, Trivy, Docker); the local build failure was the sandbox advisory gate only",
-        "d7e1883 was pushed by the owner's local Claude session, not by the owner: Playwright test (2 passed against a real API, PostgreSQL and Redis; not run in CI) plus second-review fixes. Second review: APPROVE, no HIGH, all five earlier points confirmed fixed"
+        "d7e1883 was pushed by the owner's local Claude session, not by the owner: Playwright test (2 passed against a real API, PostgreSQL and Redis; not run in CI) plus second-review fixes. Second review: APPROVE, no HIGH, all five earlier points confirmed fixed",
+        "PR #70 merged into main by owner 2026-12-16T03:42Z; CI 12/12 on head 9302f7c"
       ],
-      "review": "independent subagent, diff only: REQUEST_CHANGES (batch loss on out-of-range cost, row numbers, duplicates, key tests); all applied in 31104c6, not re-reviewed"
+      "review": "independent subagent, diff only: REQUEST_CHANGES (batch loss on out-of-range cost, row numbers, duplicates, key tests); all applied in 31104c6, not re-reviewed",
+      "merge_commit": "cb3085d"
     },
     {
       "id": "HLX-082",

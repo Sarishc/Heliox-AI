@@ -43,17 +43,15 @@ heliox/
 ## Quick Start
 
 ```bash
-# Start all services
-docker-compose up -d
-
-# Apply DB migrations
-docker-compose exec api alembic upgrade head
-
-# API docs
-open http://localhost:8000/docs
+docker compose up -d --build
+docker compose exec api alembic upgrade head
 ```
 
-For the full 15-minute founder onboarding flow, see `docs/QUICKSTART.md`.
+The API is then on `http://localhost:8000` (docs at `/docs`). To create an account and an API key,
+send data with `curl` or the agent, and see it on the dashboard, follow
+[`docs/QUICKSTART.md`](docs/QUICKSTART.md). Its commands run in CI on every pull request.
+
+Older status reports, audits and guides are in [`docs/archive/`](docs/archive/); they may be out of date.
 
 ## How Heliox Calculates Cost
 

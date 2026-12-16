@@ -119,11 +119,13 @@ export async function fetchApi(
     const isStateChange = ["POST", "PUT", "DELETE", "PATCH"].includes(method);
     const csrfToken = isStateChange ? getCsrfToken() : null;
 
+    // A FormData body needs the browser to set the multipart boundary itself.
+    const isFormData = typeof FormData !== "undefined" && fetchOptions?.body instanceof FormData;
     const response = await fetch(url, {
       ...fetchOptions,
       credentials: "include",
       headers: {
-        "Content-Type": "application/json",
+        ...(isFormData ? {} : { "Content-Type": "application/json" }),
         ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
         ...fetchOptions?.headers,
       },

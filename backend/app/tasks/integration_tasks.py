@@ -271,3 +271,34 @@ def run_scheduled_syncs():
 
     finally:
         db.close()
+
+
+@celery_app.task(bind=True, max_retries=2)
+def check_stale_integrations_task(self):
+    """HLX-079: alert once per stale episode when a source has not synced successfully for 36 h."""
+    import asyncio
+
+    from app.core.db import SessionLocal
+    from app.services.integration_health import alert_stale_integrations
+
+    from app.core.cache import get_redis
+
+    # One run at a time: two overlapping runs could both alert before either records it
+    redis_client = get_redis()
+    lock_key = "heliox:lock:integration-stale-check"
+    if redis_client is not None and not redis_client.set(lock_key, "1", nx=True, ex=600):
+        logger.info("Stale-integration check already running; skipping this tick")
+        return {"alerts_sent": 0, "skipped": True}
+
+    db = SessionLocal()
+    try:
+        sent = asyncio.run(alert_stale_integrations(db))
+        logger.info("Stale-integration check: %s alert(s) sent", sent)
+        return {"alerts_sent": sent}
+    except Exception as e:
+        logger.error(f"Stale-integration check failed: {e}", exc_info=True)
+        raise self.retry(exc=e, countdown=300)
+    finally:
+        db.close()
+        if redis_client is not None:
+            redis_client.delete(lock_key)

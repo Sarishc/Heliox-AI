@@ -14,6 +14,7 @@ previous scheme (``rl:ip:<peer>``) simply age out.
 import hashlib
 import json
 import logging
+import time
 from typing import Optional
 
 from fastapi import HTTPException, Request, status
@@ -94,8 +95,6 @@ def is_rate_limited(client_id: str, path: str, limit: Optional[int] = None) -> t
 
     Raises HTTP 503 if Redis is unavailable — failing open is not acceptable.
     """
-    import time
-
     current_time = int(time.time())
     window_start = current_time - (current_time % RATE_LIMIT_WINDOW_SECONDS)
     key = f"rl:{client_id}:{window_start}"

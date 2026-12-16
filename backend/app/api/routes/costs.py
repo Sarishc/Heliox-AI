@@ -72,6 +72,10 @@ def get_cost_kpis(
         or 0
     )
 
+    # Newest day that has data: lets the UI say how current the numbers are (HLX-086).
+    data_through = db.query(func.max(CostSnapshotModel.date)).filter(CostSnapshotModel.team_id == team_id).scalar()
+    as_of = data_through.isoformat() if isinstance(data_through, date) else None
+
     mtd_float = float(mtd)
     last_month_float = float(last_month)
     change = ((mtd_float - last_month_float) / last_month_float * 100) if last_month_float else 0
@@ -86,6 +90,7 @@ def get_cost_kpis(
             "format": "currency",
             "change": round(change, 1),
             "changeLabel": "vs last month",
+            "asOf": as_of,
         },
         {
             "label": "Active GPU Types",
@@ -93,6 +98,7 @@ def get_cost_kpis(
             "format": "number",
             "change": 0,
             "changeLabel": "this month",
+            "asOf": as_of,
         },
         {
             "label": "Total Spend (All Time)",
@@ -100,6 +106,7 @@ def get_cost_kpis(
             "format": "currency",
             "change": 0,
             "changeLabel": "all time",
+            "asOf": as_of,
         },
     ]
 

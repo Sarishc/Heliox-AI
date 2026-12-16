@@ -145,14 +145,14 @@ def test_history_has_one_head_and_038_follows_037():
     cfg = Config(str(BACKEND / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND / "alembic"))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["038"]
+    assert len(script.get_heads()) == 1  # later migrations (039+) build on 038; these tests pin 038
     assert script.get_revision("038").down_revision == "037"
 
 
 def test_upgrade_preserves_every_row_and_total(db_037):
     url, engine = db_037
     before, cols = snapshot(engine)
-    alembic(url, "upgrade", "head")
+    alembic(url, "upgrade", "038")
     after, _ = snapshot(engine, cols)
     assert alembic_version(engine) == ["038"]
     assert after == before
@@ -180,7 +180,7 @@ def test_upgrade_leaves_pre_existing_objects_of_altered_tables_untouched(db_037)
     url, engine = db_037
     with engine.connect() as conn:
         before = fingerprint(conn)
-    alembic(url, "upgrade", "head")
+    alembic(url, "upgrade", "038")
     with engine.connect() as conn:
         after = fingerprint(conn)
     assert {k: after.get(k) for k in before} == before
@@ -193,14 +193,14 @@ def test_untouched_downgrade_restores_037_exactly(db_037):
     before, cols = snapshot(engine)
     with engine.connect() as conn:
         schema_037 = fingerprint(conn)
-    alembic(url, "upgrade", "head")
+    alembic(url, "upgrade", "038")
     alembic(url, "downgrade", "037")
     assert alembic_version(engine) == ["037"]
     assert _new_tables_present(engine) == []
     with engine.connect() as conn:
         assert fingerprint(conn) == schema_037
     assert snapshot(engine, cols)[0] == before
-    alembic(url, "upgrade", "head")
+    alembic(url, "upgrade", "038")
     assert alembic_version(engine) == ["038"]
     assert snapshot(engine, cols)[0] == before
 
@@ -230,7 +230,7 @@ LEDGER_DATA = {
 @pytest.mark.parametrize("statement", LEDGER_DATA.values(), ids=LEDGER_DATA.keys())
 def test_downgrade_refuses_to_destroy_ledger_data(db_037, statement):
     url, engine = db_037
-    alembic(url, "upgrade", "head")
+    alembic(url, "upgrade", "038")
     with engine.begin() as conn:
         conn.exec_driver_sql(statement)
     before, cols = snapshot(engine)
@@ -248,7 +248,7 @@ def test_failed_upgrade_rolls_back_completely(db_037):
     # An index name 038 creates near its end already exists: the upgrade fails after most DDL ran
     with engine.begin() as conn:
         conn.execute(text("CREATE TABLE blocker (x int); CREATE INDEX ix_usage_ledger_stream ON blocker (x)"))
-    result = run_alembic(url, "upgrade", "head")
+    result = run_alembic(url, "upgrade", "038")
     assert result.returncode != 0
     assert 'relation "ix_usage_ledger_stream" already exists' in result.stderr
     assert alembic_version(engine) == ["037"]
@@ -270,7 +270,7 @@ def test_upgrade_refuses_a_schema_that_already_has_ledger_objects(db_037):
     url, engine = db_037
     with engine.begin() as conn:
         conn.execute(text("CREATE TABLE cost_source_streams (id uuid)"))
-    result = run_alembic(url, "upgrade", "head")
+    result = run_alembic(url, "upgrade", "038")
     assert result.returncode != 0
     assert "038 refused: schema is not what 037 left" in result.stderr
     assert alembic_version(engine) == ["037"]
@@ -278,7 +278,7 @@ def test_upgrade_refuses_a_schema_that_already_has_ledger_objects(db_037):
 
 def test_live_pathways_are_rejected_right_after_upgrade(db_037):
     url, engine = db_037
-    alembic(url, "upgrade", "head")
+    alembic(url, "upgrade", "038")
     for statement, constraint in (
         (
             f"INSERT INTO team_cost_ledger_settings (team_id, ledger_mode) VALUES ('{T1}', 'live')",
@@ -327,7 +327,7 @@ def test_full_history_runs_as_an_ordinary_owner_role():
             .set(database=database, username=role, password=password)
             .render_as_string(hide_password=False)
         )
-        alembic(url, "upgrade", "head")
+        alembic(url, "upgrade", "038")
         engine = create_engine(url)
         assert alembic_version(engine) == ["038"]
         with engine.connect() as conn:

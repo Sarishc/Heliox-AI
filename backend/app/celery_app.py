@@ -3,6 +3,7 @@
 from celery import Celery, signals
 from celery.schedules import crontab
 
+from app.core.cache import redis_tls_options
 from app.core.config import get_settings
 
 
@@ -33,6 +34,12 @@ celery_app.conf.update(
     worker_max_tasks_per_child=1000,
     beat_schedule_filename="celerybeat-schedule.db",  # Local; use /app/data in Docker
 )
+
+# rediss://: the broker and result backend verify the server certificate and
+# hostname like every other Redis client here (see app.core.cache).
+_redis_tls = redis_tls_options(settings.REDIS_URL)
+if _redis_tls:
+    celery_app.conf.update(broker_use_ssl=dict(_redis_tls), redis_backend_use_ssl=dict(_redis_tls))
 
 # Celery Beat schedule
 celery_app.conf.beat_schedule = {
@@ -74,6 +81,11 @@ celery_app.conf.beat_schedule = {
     "integration-syncs": {
         "task": "app.tasks.integration_tasks.run_scheduled_syncs",
         "schedule": crontab(minute="*/5"),
+    },
+    # HLX-079: alert once when a data source has not synced successfully for 36 h
+    "integration-stale-check": {
+        "task": "app.tasks.integration_tasks.check_stale_integrations_task",
+        "schedule": crontab(minute=20),
     },
     # Usage metering: Daily rollup at 02:00 UTC
     "usage-daily-rollup": {

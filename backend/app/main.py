@@ -468,6 +468,8 @@ from app.api import api_router
 from app.api.routes import share
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+# The web app proxies /api/* only, and serves its own page at /share/{token}
+app.include_router(share.router, prefix=settings.API_V1_PREFIX)
 app.include_router(share.router)
 
 

@@ -6,9 +6,13 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
-from app.api.routes.reports import create_report, get_report, list_reports
+from app.api.routes import reports as reports_routes
+from app.api.routes.reports import create_report, create_share_link, get_report, list_reports
 from app.api.routes.share import get_shared_report
+from app.core.db import get_db
+from app.main import app
 from app.models.cost import CostSnapshot, UsageSnapshot
 from app.models.job import Job
 from app.models.reporting import ReportShareLink
@@ -17,6 +21,7 @@ from app.schemas.reporting import (
     ReportConfig,
     ReportFilters,
     ReportSection,
+    ReportShareCreate,
     SavedReportCreate,
 )
 from app.services import reports as reports_service
@@ -130,6 +135,42 @@ def test_share_token_access_and_expiry(db_session):
     with pytest.raises(HTTPException) as exc:
         get_shared_report(token=token, db=db_session)
     assert exc.value.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "share_base, expected",
+    [("", "https://app.example.com"), ("https://reports.example.com/", "https://reports.example.com")],
+)
+def test_new_share_link_opens_on_the_web_app(db_session, monkeypatch, share_base, expected):
+    monkeypatch.setattr(reports_routes.settings, "FRONTEND_URL", "https://app.example.com/")
+    monkeypatch.setattr(reports_routes.settings, "REPORT_SHARE_BASE_URL", share_base)
+    team = Team(name="Share Link Team")
+    db_session.add(team)
+    db_session.commit()
+    report = _seed_report(db_session, team.id)
+    _seed_metrics(db_session, team.id)
+
+    shared = create_share_link(
+        report_id=report.id,
+        payload=ReportShareCreate(),
+        request=None,  # the address the API was called on must not matter
+        db=db_session,
+        auth_ctx=_api_key(team.id),
+    )
+    base, _, token = shared.share_url.rpartition("/share/")
+    assert base == expected
+
+    # The page reads the report through the /api proxy, signed out
+    app.dependency_overrides[get_db] = lambda: db_session
+    try:
+        client = TestClient(app)
+        response = client.get(f"/api/v1/share/{token}")
+        wrong = client.get(f"/api/v1/share/{token}x")
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+    assert response.status_code == 200
+    assert response.json()["id"] == str(report.id)
+    assert wrong.status_code == 404
 
 
 def test_report_csv_schema(db_session, tmp_path, monkeypatch):

@@ -93,7 +93,7 @@ class Settings(BaseSettings):
     )
     REPORT_SHARE_BASE_URL: str = Field(
         default="",
-        description="Base URL for share links (e.g., https://app.example.com)",
+        description="Base URL for share links (e.g., https://app.example.com). Empty uses FRONTEND_URL.",
     )
 
     # Multi-tenant mode

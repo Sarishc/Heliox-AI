@@ -5,6 +5,7 @@ from typing import Optional
 
 import jwt
 from passlib.context import CryptContext
+from passlib.exc import UnknownHashError
 
 from app.core.config import get_settings
 
@@ -31,7 +32,11 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     Returns:
         True if password matches, False otherwise
     """
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        return pwd_context.verify(plain_password, hashed_password)
+    except UnknownHashError:
+        # Accounts created by SSO hold a random value, not a hash: no password matches until one is set
+        return False
 
 
 def get_password_hash(password: str) -> str:

@@ -20,6 +20,16 @@ test("anything else opens the dashboard", () => {
   for (const path of others) assert.equal(safeReturnPath(path, ORIGIN), "/", String(path));
 });
 
+test("the result always stays on this site, however the path is written", () => {
+  const parts = ["/", "//", ".", "..", "\\", "/./", "/../", "a/..", "%2f", "%2e", "\t", "@", ":", "other.example"];
+  for (const a of parts) for (const b of parts) for (const c of parts) for (const d of parts) {
+    const path = `/${a}${b}${c}${d}`;
+    const result = safeReturnPath(path, ORIGIN);
+    assert.equal(new URL(result, ORIGIN).origin, ORIGIN, JSON.stringify(path));
+    assert.equal(safeReturnPath(result, ORIGIN), result, JSON.stringify(path));
+  }
+});
+
 test("the login page opens only checked paths", () => {
   const page = readFileSync(new URL("../app/login/page.tsx", import.meta.url), "utf8");
   for (const use of page.matchAll(/searchParams\.get\("redirect"\)/g)) {

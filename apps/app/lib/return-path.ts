@@ -3,7 +3,9 @@ export function safeReturnPath(path: string | null | undefined, origin: string):
   if (!path?.startsWith("/")) return "/";
   try {
     const url = new URL(path, origin);
-    return url.origin === origin ? url.pathname + url.search + url.hash : "/";
+    if (url.origin !== origin) return "/";
+    // "/.//host" resolves to the path "//host", which the browser would read as another site
+    return url.pathname.replace(/^\/+/, "/") + url.search + url.hash;
   } catch {
     return "/";
   }

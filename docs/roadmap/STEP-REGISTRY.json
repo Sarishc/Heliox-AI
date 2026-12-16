@@ -2772,6 +2772,25 @@
       "branch": null,
       "pr": null,
       "evidence": []
+    },
+    {
+      "id": "HLX-129",
+      "title": "Sidebar status is announced only when it changes",
+      "priority": "P3",
+      "day": null,
+      "area": "product",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "local session 2026-12-15",
+      "effort": "S",
+      "impact": "Less noise for screen reader users; found in the #86 review",
+      "acceptance": "Screen readers hear the status label when it changes, not the checked-at time every minute",
+      "branch": null,
+      "pr": null,
+      "evidence": []
     }
   ]
 }

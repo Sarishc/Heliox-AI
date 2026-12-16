@@ -1,6 +1,11 @@
 # Heliox GPU agent image. Run with the NVIDIA container runtime so NVML can see the GPUs.
 FROM python:3.11-slim
 
+# Apply Debian security updates the upstream image has not picked up yet (OpenSSL, zstd)
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin heliox
 
 WORKDIR /agent

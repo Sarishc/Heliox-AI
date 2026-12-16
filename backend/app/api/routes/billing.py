@@ -352,7 +352,7 @@ async def get_plan_details(
         db.query(IntegrationConnection)
         .filter(
             IntegrationConnection.team_id == team_id,
-            IntegrationConnection.status != "deleted",
+            IntegrationConnection.deleted_at.is_(None),
         )
         .count()
     )

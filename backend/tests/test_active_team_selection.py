@@ -93,10 +93,8 @@ def test_the_role_follows_the_selected_team(client, two_teams):
         client.put(f"/api/v1/teams/{ids['B']}/budget", json=budget, headers={**auth, "X-Team-Id": ids["B"]}).status_code
         == 403
     )
-    # In A the role check passes. (The update itself answers 500 on this base: crud update is
-    # handed a dict. PR #26 fixes that; this test only asserts the role gate.)
     as_owner = client.put(f"/api/v1/teams/{ids['A']}/budget", json=budget, headers={**auth, "X-Team-Id": ids["A"]})
-    assert as_owner.status_code not in (401, 403), as_owner.text
+    assert as_owner.status_code == 200, as_owner.text
 
 
 def test_onboarding_status_reports_the_selected_team(client, two_teams):
@@ -105,3 +103,16 @@ def test_onboarding_status_reports_the_selected_team(client, two_teams):
     selected = client.get("/api/v1/onboarding/status", headers={**auth, "X-Team-Id": ids["B"]}).json()
     assert (selected["role"], selected["can_manage"]) == ("viewer", False)
     assert client.get("/api/v1/onboarding/status", headers={**auth, "X-Team-Id": ids["C"]}).status_code == 403
+
+
+def test_setup_and_the_integration_catalog_use_the_selected_team(client, two_teams):
+    """Setup renames the team and creates its key, so it must not act on an arbitrary team."""
+    ids, auth = two_teams
+    in_b = {**auth, "X-Team-Id": ids["B"]}
+    body = {"team_name": "Renamed", "api_key_name": "first"}
+    assert client.get("/api/v1/plugins", headers=auth).status_code == 200
+    assert client.get("/api/v1/plugins", headers=in_b).status_code == 403
+    assert client.post("/api/v1/onboarding/welcome", json=body, headers=in_b).status_code == 403
+    created = client.post("/api/v1/onboarding/welcome", json=body, headers=auth)
+    assert created.status_code == 201, created.text
+    assert created.json()["team_id"] == ids["A"]

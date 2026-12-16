@@ -1635,14 +1635,14 @@
       "depends_on": [
         "HLX-075"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "No dead ends or invented numbers for new accounts (F-22, F-25, F-26)",
       "acceptance": "A new account visits every nav page: no 4xx/5xx and no placeholder numbers, and each page names its next step (Playwright)",
-      "branch": null,
+      "branch": "feature/HLX-077-empty-states",
       "pr": null,
       "evidence": []
     },
@@ -2233,15 +2233,15 @@
       "area": "reliability",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "No duplicate alerts or rows during a slow tick",
       "acceptance": "Two concurrent ticks on PostgreSQL produce one alert (test)",
-      "branch": null,
-      "pr": null,
+      "branch": "feature/HLX-104-single-run-jobs",
+      "pr": 71,
       "evidence": []
     },
     {

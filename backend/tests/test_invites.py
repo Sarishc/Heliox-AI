@@ -109,7 +109,10 @@ def test_owner_can_create_invite(client: TestClient, owner_user: tuple[User, Tea
         assert data["email"] == "new@test.com"
         assert data["role"] == "viewer"
         assert "invite_link" in data
-        assert data["invite_link"].startswith("http://localhost:3000/invite/")
+        # The link is built from the configured frontend, not a hard-coded host
+        from app.core.config import get_settings
+
+        assert data["invite_link"].startswith(f"{get_settings().FRONTEND_URL.rstrip('/')}/invite/")
         assert str(team.id) not in data["invite_link"]
     finally:
         app.dependency_overrides.pop(get_current_active_user, None)
@@ -222,6 +225,8 @@ def test_accept_invite_new_user(client: TestClient, owner_user: tuple[User, Team
     assert resp.status_code == 200
     data = resp.json()
     assert "team_id" in data
+    # Not Strict: the session must survive Google's redirect back, or linking an account fails
+    assert "samesite=lax" in resp.headers["set-cookie"].lower()
 
     # Verify membership created
     from app.crud import user as crud_user

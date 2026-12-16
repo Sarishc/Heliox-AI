@@ -130,7 +130,7 @@ def accept_invite(
             max_age=settings.AUTH_COOKIE_MAX_AGE,
             httponly=True,
             secure=secure,
-            samesite="strict",
+            samesite="lax",  # as at password login; Google's redirect back must carry the session to link
             path="/",
         )
 

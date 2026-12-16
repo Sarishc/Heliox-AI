@@ -28,7 +28,7 @@ from app.core import metrics, observability
 from app.main import app
 from app.schemas.user import UserCreate
 from test_google_sso_hardening import client, environment  # noqa: F401  (fixtures are used by name)
-from test_sentry_oauth_redaction import _assert_absent, sentry  # noqa: F401
+from test_sentry_oauth_redaction import _assert_absent, _event_for, sentry  # noqa: F401
 
 
 def _secret(label):
@@ -102,9 +102,7 @@ def test_login_error_sends_no_password(client, db_session, sentry):
     assert resp.status_code == 500
     sentry_sdk.flush()
 
-    events = sentry.items("event")
-    assert events, "the failure must still be reported"
-    assert events[0]["exception"]["values"][-1]["value"] == "password hash backend unavailable"
+    assert _event_for(sentry, "password hash backend unavailable"), "the failure must still be reported"
     _assert_absent(sentry.payload(), password)
 
 
@@ -170,8 +168,7 @@ def test_nested_credentials_in_event_data_are_scrubbed(sentry):
     )
     sentry_sdk.flush()
 
-    events = sentry.items("event")
-    assert events and events[0]["message"] == "synthetic event"
+    assert _event_for(sentry, "synthetic event")
     _assert_absent(sentry.payload(), *values.values())
 
 
@@ -192,10 +189,9 @@ def test_a_model_holding_a_password_in_a_failing_frame_is_not_sent(sentry):
         sentry_sdk.capture_exception()
     sentry_sdk.flush()
 
-    events = sentry.items("event")
-    assert events
+    event = _event_for(sentry, "database unavailable")
     _assert_absent(sentry.payload(), password)
-    assert not any("vars" in frame for frame in _frames(events[0])), "frames carry no local variables"
+    assert not any("vars" in frame for frame in _frames(event)), "frames carry no local variables"
 
 
 # ── What stays useful for debugging ───────────────────────────────────────────
@@ -205,7 +201,7 @@ def test_login_error_keeps_the_debugging_metadata(client, db_session, sentry):
     _login_failing_in_password_check(_secret("PW"))
     sentry_sdk.flush()
 
-    event, transaction = sentry.items("event")[0], sentry.items("transaction")[0]
+    event, transaction = _event_for(sentry, "password hash backend unavailable"), sentry.items("transaction")[0]
     error = event["exception"]["values"][-1]
     assert error["type"] == "RuntimeError" and error["value"] == "password hash backend unavailable"
     frames = _frames(event)

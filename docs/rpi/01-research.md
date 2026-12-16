@@ -7,7 +7,7 @@ between Heliox and a stranger signing up, connecting their GPUs, and paying.
 The **Plan** is in [`02-plan.md`](02-plan.md). Nothing is implemented until the
 plan is approved.
 
-Earlier audits (`docs/DEEP_AUDIT.md`, `AUDIT.md`,
+Earlier audits (`docs/DEEP_AUDIT.md`, `docs/archive/AUDIT.md`,
 `docs/PRODUCTION_MARKET_READINESS_AUDIT.md`) covered security, auth, Stripe and
 route coverage in depth. This audit does not repeat them. It asks a different
 question: **can a real customer get value end to end?**

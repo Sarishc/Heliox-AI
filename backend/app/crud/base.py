@@ -1,6 +1,6 @@
 """Base CRUD operations."""
 
-from typing import Generic, List, Optional, Type, TypeVar
+from typing import Any, Dict, Generic, List, Optional, Type, TypeVar, Union
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -74,19 +74,19 @@ class CRUDBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         db.refresh(db_obj)
         return db_obj
 
-    def update(self, db: Session, *, db_obj: ModelType, obj_in: UpdateSchemaType) -> ModelType:
+    def update(self, db: Session, *, db_obj: ModelType, obj_in: Union[UpdateSchemaType, Dict[str, Any]]) -> ModelType:
         """
         Update an existing record.
 
         Args:
             db: Database session
             db_obj: Existing model instance
-            obj_in: Pydantic schema with update data
+            obj_in: Pydantic schema with update data, or a dict of the fields to change
 
         Returns:
             Updated model instance
         """
-        obj_data = obj_in.model_dump(exclude_unset=True)
+        obj_data = obj_in if isinstance(obj_in, dict) else obj_in.model_dump(exclude_unset=True)
         for field, value in obj_data.items():
             setattr(db_obj, field, value)
         db.add(db_obj)

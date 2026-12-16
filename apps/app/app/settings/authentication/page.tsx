@@ -64,7 +64,8 @@ export default function AuthenticationSettingsPage() {
           setSamlEntityId(saml.idp_entity_id);
           setSamlSsoUrl(saml.idp_sso_url);
           setSamlEnabled(saml.enabled);
-          setSamlDefaultRole(saml.default_role);
+          // Owner is no longer an allowed default; sign-in already treats it as admin
+          setSamlDefaultRole(saml.default_role === "owner" ? "admin" : saml.default_role);
         } catch {
           setSamlConfig(null);
         }
@@ -374,7 +375,6 @@ export default function AuthenticationSettingsPage() {
                 >
                   <option value="viewer">Viewer</option>
                   <option value="admin">Admin</option>
-                  <option value="owner">Owner</option>
                 </select>
               </div>
             </div>

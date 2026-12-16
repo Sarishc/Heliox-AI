@@ -306,6 +306,8 @@ def _get_or_create_user_saml(
         default_role = TeamRole(saml_config.default_role)
     except ValueError:
         pass
+    if default_role == TeamRole.OWNER:  # saved before owner stopped being an allowed default
+        default_role = TeamRole.ADMIN
 
     if user:
         membership = db.query(TeamMember).filter(TeamMember.user_id == user.id, TeamMember.team_id == team_id).first()

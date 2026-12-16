@@ -124,3 +124,32 @@ def test_saml_config_sensitive_fields_not_exposed(client: TestClient, team_with_
         assert "idp_x509_cert" not in data
         assert "idp_entity_id" in data
         assert "idp_sso_url" in data
+
+
+def test_saml_can_not_be_set_to_make_new_members_owners(client: TestClient, team_with_saml) -> None:
+    """HLX-097: an admin who controls the IdP could otherwise make a second account of theirs owner."""
+    resp = client.put(
+        "/api/v1/teams/sso/saml",
+        headers={"X-API-Key": "test-key"},
+        json={
+            "idp_entity_id": "http://test.okta.com",
+            "idp_sso_url": "https://test.okta.com/sso",
+            "idp_x509_cert": "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
+            "default_role": "owner",
+        },
+    )
+    assert resp.status_code == 422
+    assert "default_role" in resp.text
+
+
+def test_an_owner_default_saved_earlier_provisions_an_admin(db_session: Session, team_with_saml) -> None:
+    from app.auth.saml import _get_or_create_user_saml
+
+    team, _, config = team_with_saml
+    config.default_role = "owner"
+    db_session.commit()
+
+    user = _get_or_create_user_saml(db_session, team.id, "new@saml.com", "New", "new@saml.com", config)
+
+    member = db_session.query(TeamMember).filter_by(user_id=user.id, team_id=team.id).one()
+    assert member.role == TeamRole.ADMIN

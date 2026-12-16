@@ -43,7 +43,8 @@ class SamlConfigRequest(BaseModel):
     idp_sso_url: str = Field(..., min_length=1, max_length=1024)
     idp_x509_cert: str = Field(..., min_length=1)
     enabled: bool = True
-    default_role: str = Field(default="viewer", pattern="^(owner|admin|viewer)$")
+    # Never owner: whoever controls the IdP would own the team. Owners are made by owners.
+    default_role: str = Field(default="viewer", pattern="^(admin|viewer)$")
 
 
 class SamlConfigResponse(BaseModel):

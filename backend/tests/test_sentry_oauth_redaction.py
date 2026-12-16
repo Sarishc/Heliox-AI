@@ -91,6 +91,20 @@ def _google_callback(browser, query):
         return browser.get(f"{CALLBACK}?{query}")
 
 
+def _event_for(sentry, text):
+    """
+    The event this test caused, by its message or error text. Not simply the first one: when Python
+    happens to collect an earlier test's SQLite connection, SQLAlchemy logs an error and Sentry
+    reports that too.
+    """
+    events = sentry.items("event")
+    for event in events:
+        errors = event.get("exception", {}).get("values", [])
+        if event.get("message") == text or (errors and errors[-1]["value"] == text):
+            return event
+    raise AssertionError(f"no event for {text!r} among {len(events)} reported")
+
+
 def _assert_absent(payload: bytes, *values):
     for value in values:
         assert value.encode() not in payload, f"LEAK: {value!r} reached a Sentry envelope"
@@ -109,13 +123,12 @@ def test_failed_callback_reports_no_code_or_state(client, db_session, sentry):
     assert resp.status_code == 302 and "error=oauth_failed" in resp.headers["location"]
     sentry_sdk.flush()
 
-    events, transactions = sentry.items("event"), sentry.items("transaction")
-    assert events, "the failed callback should still be reported to Sentry"
+    event, transactions = _event_for(sentry, "token exchange failed"), sentry.items("transaction")
     assert transactions, "the callback should still be traced"
     _assert_absent(sentry.payload(), code, state)
 
     # What stays useful: the path, the error, the status and trace correlation
-    event, transaction = events[0], transactions[0]
+    transaction = transactions[0]
     assert CALLBACK in event["request"]["url"]
     assert event["request"].get("query_string") in (None, "", "[Filtered]")
     assert event["logentry"]["message"] == "Google OAuth callback failed"
@@ -175,10 +188,9 @@ def test_google_client_secret_and_code_stay_out_of_stack_frames(client, db_sessi
     assert resp.status_code == 302 and "error=oauth_failed" in resp.headers["location"]
     sentry_sdk.flush()
 
-    events = sentry.items("event")
-    assert events
+    event = _event_for(sentry, "unreachable")
     _assert_absent(sentry.payload(), code, state, secret)
-    frames = [frame for value in events[0]["exception"]["values"] for frame in value["stacktrace"]["frames"]]
+    frames = [frame for value in event["exception"]["values"] for frame in value["stacktrace"]["frames"]]
     assert any(frame.get("function") == "exchange_code_for_token" for frame in frames), "stack trace is kept"
     assert not any("vars" in frame for frame in frames), "callback frames keep no local variables"
 

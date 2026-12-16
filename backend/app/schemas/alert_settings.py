@@ -7,6 +7,18 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from pydantic_core import PydanticCustomError
+
+from app.services.webhook_url_policy import WebhookUrlRejected, check_webhook_url, optional_webhook_url
+
+
+def _webhook_field(check, value):
+    """Run a webhook URL check; report a refusal as a plain 422 message (no exception object in the error)."""
+    try:
+        return check(value)
+    except WebhookUrlRejected as exc:
+        raise PydanticCustomError("webhook_url_not_allowed", str(exc)) from None
+
 
 class AlertSettingsBase(BaseModel):
     """Base schema for alert settings."""
@@ -45,6 +57,13 @@ class AlertSettingsCreate(AlertSettingsBase):
 
     team_id: UUID = Field(..., description="Team ID")
 
+    # Only on request schemas: responses carry the masked value ("***abcd1234")
+    @field_validator("slack_webhook_url")
+    @classmethod
+    def check_slack_webhook_url(cls, v: Optional[str]) -> Optional[str]:
+        """Refuse internal or non-Slack targets (HLX-107); "" still clears the webhook."""
+        return _webhook_field(optional_webhook_url, v)
+
 
 class AlertSettingsUpdate(BaseModel):
     """Schema for updating alert settings."""
@@ -58,6 +77,12 @@ class AlertSettingsUpdate(BaseModel):
     enable_email: Optional[bool] = Field(default=None, description="Enable email notifications")
     email_recipients: Optional[str] = Field(default=None, description="Comma-separated list of email addresses")
     slack_webhook_url: Optional[str] = Field(default=None, description="Slack webhook URL")
+
+    @field_validator("slack_webhook_url")
+    @classmethod
+    def check_slack_webhook_url(cls, v: Optional[str]) -> Optional[str]:
+        """Refuse internal or non-Slack targets (HLX-107); "" still clears the webhook."""
+        return _webhook_field(optional_webhook_url, v)
 
     @field_validator("email_recipients")
     @classmethod
@@ -100,6 +125,12 @@ class AlertSettingsResponse(AlertSettingsBase):
 class SlackWebhookRequest(BaseModel):
     team_id: UUID
     slack_webhook_url: str
+
+    @field_validator("slack_webhook_url")
+    @classmethod
+    def check_slack_webhook_url(cls, v: str) -> str:
+        """Refuse internal or non-Slack targets (HLX-107)."""
+        return _webhook_field(check_webhook_url, v)
 
 
 class SlackWebhookResponse(BaseModel):

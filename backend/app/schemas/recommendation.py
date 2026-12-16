@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
@@ -49,6 +49,12 @@ class RecommendationEvidence(BaseModel):
     team_name: Optional[str] = Field(None, description="Team name")
     model_name: Optional[str] = Field(None, description="ML model name")
 
+    # Price used for job-based estimates (HLX-088)
+    hourly_rate_usd: Optional[float] = Field(None, description="$ per GPU-hour used in the estimate")
+    hourly_rate_source: Optional[Literal["measured", "default"]] = Field(
+        None, description="measured: the team's own spend / allocated GPU-hours; default: a flat estimate"
+    )
+
     # Additional context
     metadata: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Additional metadata")
 
@@ -79,6 +85,14 @@ class Recommendation(BaseModel):
     estimated_savings_usd: float = Field(0.0, ge=0, description="Estimated cost savings in USD if implemented")
 
     evidence: RecommendationEvidence = Field(..., description="Structured evidence supporting this recommendation")
+
+    # HLX-088: enough to check the number and act on it
+    window_days: int = Field(0, ge=0, description="Days of data the estimate is based on")
+    estimated_monthly_savings_usd: float = Field(0.0, ge=0, description="Savings scaled to 30 days")
+    confidence: Literal["high", "medium", "low"] = Field("low", description="How much to trust the estimate")
+    confidence_reason: str = Field("", description="Why the confidence is what it is")
+    savings_basis: str = Field("", description="The calculation behind the savings, with its numbers")
+    action_steps: List[str] = Field(default_factory=list, description="What to do, in order")
 
     created_at: datetime = Field(
         default_factory=datetime.utcnow,
@@ -111,3 +125,4 @@ class RecommendationResponse(BaseModel):
     date_range: Dict[str, str] = Field(..., description="Date range used for analysis")
 
     total_estimated_savings_usd: float = Field(0.0, description="Sum of all estimated savings")
+    total_estimated_monthly_savings_usd: float = Field(0.0, description="Sum of savings scaled to 30 days")

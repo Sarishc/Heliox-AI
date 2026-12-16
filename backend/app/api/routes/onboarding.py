@@ -2,12 +2,13 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_active_user
+from app.auth.team_resolution import select_session_team
 from app.core.audit import record_audit_event
 from app.core.db import get_db
 from app.core.plan_enforcement import get_team_plan
@@ -55,12 +56,18 @@ def _data_received(db: Session, team_id) -> dict:
 def get_onboarding_status(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
+    x_team_id: str | None = Header(None, alias="X-Team-Id"),
 ) -> Any:
     """
     Derive onboarding progress from existing data. No new tables.
     Used by the wizard to show progress and skip completed steps.
     """
-    membership = db.query(TeamMember).filter(TeamMember.user_id == current_user.id).first()
+    team_id = select_session_team(db, current_user, x_team_id)
+    membership = (
+        db.query(TeamMember).filter(TeamMember.user_id == current_user.id, TeamMember.team_id == team_id).first()
+        if team_id
+        else None
+    )
     if not membership:
         return OnboardingStatusResponse(
             has_team=False,
@@ -103,8 +110,14 @@ def onboarding_welcome(
     payload: OnboardingRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
+    x_team_id: str | None = Header(None, alias="X-Team-Id"),
 ) -> Any:
-    membership = db.query(TeamMember).filter(TeamMember.user_id == current_user.id).first()
+    team_id = select_session_team(db, current_user, x_team_id)
+    membership = (
+        db.query(TeamMember).filter(TeamMember.user_id == current_user.id, TeamMember.team_id == team_id).first()
+        if team_id
+        else None
+    )
     team_name = payload.team_name.strip()
 
     if membership:

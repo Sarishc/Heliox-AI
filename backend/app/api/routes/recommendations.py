@@ -216,7 +216,7 @@ def get_recommendations_summary(
 class ApplyRecommendationRequest(BaseModel):
     """Request body for apply/dismiss."""
 
-    recommendation: dict = Field(
+    recommendation: Recommendation = Field(
         ...,
         description="Full recommendation object (from GET /recommendations)",
     )

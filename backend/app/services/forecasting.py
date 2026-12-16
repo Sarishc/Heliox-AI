@@ -352,6 +352,8 @@ class ForecastingService:
             logger.warning(f"Insufficient data for forecast: {len(history)} days")
             return {
                 "error": f"Insufficient historical data. Need at least {MIN_DATA_POINTS_FOR_FORECAST} days, found {len(history)}.",
+                "days_found": len(history),
+                "days_needed": MIN_DATA_POINTS_FOR_FORECAST,
                 "historical": [],
                 "forecast": [],
             }
@@ -444,6 +446,8 @@ class ForecastingService:
             logger.warning(f"Insufficient data for forecast: {len(history)} days")
             return {
                 "error": f"Insufficient historical data. Need at least {MIN_DATA_POINTS_FOR_FORECAST} days, found {len(history)}.",
+                "days_found": len(history),
+                "days_needed": MIN_DATA_POINTS_FOR_FORECAST,
                 "historical": [],
                 "forecast": [],
             }

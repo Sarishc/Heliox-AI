@@ -8,6 +8,7 @@ from sqlalchemy import func
 
 from app.celery_app import celery_app
 from app.core.db import get_db
+from app.core.single_run import single_run
 from app.models.usage import UsageEvent, UsageDailyRollup
 from app.models.team import Team
 from app.models.team_member import TeamMember
@@ -18,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 @celery_app.task(name="app.tasks.usage_tasks.rollup_daily_usage")
+@single_run("rollup_daily_usage")
 def rollup_daily_usage(date_str: str = None) -> Dict:
     """
     Roll up usage events into daily aggregates.
@@ -214,6 +216,7 @@ def cleanup_old_daily_rollups(retention_months: int = 12) -> Dict:
 
 
 @celery_app.task(name="app.tasks.usage_tasks.snapshot_daily_seats")
+@single_run("snapshot_daily_seats")
 def snapshot_daily_seats() -> Dict:
     """
     Take a daily snapshot of active seats per team.

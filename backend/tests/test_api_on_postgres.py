@@ -204,9 +204,72 @@ def test_concurrent_onboarding_mints_one_key(pg_api):
     assert _team_state(client)[2] == 1
 
 
+def _team_with_resources(pg_api):
+    """10 days of A100 with agent data, 10 days of L4 with none, and a cheaper A100 period before."""
+    import uuid
+
+    client = pg_api.signed_in("resources")
+    key = _welcome(client, f"Res {uuid.uuid4().hex[:8]}").json()["api_key"]
+    end = date.today() - timedelta(days=1)
+    current = [end - timedelta(days=i) for i in range(10)]
+    previous = [end - timedelta(days=10 + i) for i in range(10)]
+    records = (
+        [{"date": str(d), "provider": "aws", "gpu_type": "a100", "cost_usd": 1000} for d in current]
+        + [{"date": str(d), "provider": "gcp", "gpu_type": "l4", "cost_usd": 200} for d in current]
+        + [{"date": str(d), "provider": "aws", "gpu_type": "a100", "cost_usd": 500} for d in previous]
+    )
+    metrics = [
+        {
+            "timestamp": f"{d}T12:00:00Z",
+            "provider": "aws",
+            "gpu_type": "a100",
+            "gpu_hours": 10,
+            "allocated_gpu_hours": 24,
+        }
+        for d in current
+    ]
+    ingest = pg_api.anonymous()
+    assert ingest.post("/api/v1/ingest/cost", headers={"X-API-Key": key}, json={"records": records}).status_code == 200
+    assert ingest.post("/api/v1/ingest/usage", headers={"X-API-Key": key}, json={"metrics": metrics}).status_code == 200
+    return client, current[-1], end
+
+
+def test_resource_breakdown_matches_a_hand_calculation(pg_api):
+    client, start, end = _team_with_resources(pg_api)
+    response = client.get("/api/v1/costs/resources", params={"start_date": str(start), "end_date": str(end)})
+    assert response.status_code == 200, response.text
+    body = response.json()
+
+    a100, l4 = body["resources"]
+    assert (a100["provider"], a100["gpu_type"], a100["cost_usd"]) == ("aws", "a100", 10000.0)
+    assert a100["previous_cost_usd"] == 5000.0 and a100["change_percent"] == 100.0
+    assert a100["allocated_gpu_hours"] == 240.0 and a100["busy_gpu_hours"] == 100.0
+    assert a100["utilization_percent"] == 41.7
+    assert a100["idle_waste_usd"] == round(10000 * 14 / 24, 2)
+
+    # Billing data alone says nothing about utilisation: no agent data means "unknown", not 0 or 100
+    assert (l4["gpu_type"], l4["cost_usd"], l4["previous_cost_usd"]) == ("l4", 2000.0, 0.0)
+    assert l4["change_percent"] is None and l4["utilization_percent"] is None
+    assert l4["allocated_gpu_hours"] is None
+
+    summary = body["summary"]
+    assert summary["total_cost_usd"] == 12000.0 and summary["previous_total_cost_usd"] == 5000.0
+    assert summary["change_percent"] == 140.0
+    assert summary["cost_per_allocated_gpu_hour_usd"] == round(10000 / 240, 2)
+    assert summary["resource_count"] == 2
+
+
+def test_top_models_reports_measured_utilisation_not_cost_share(pg_api):
+    client, _, _ = _team_with_resources(pg_api)
+    rows = {row["model"]: row for row in client.get("/api/v1/costs/top-models").json()}
+    assert rows["a100"]["utilizationPercent"] == 41.7
+    assert rows["l4"]["utilizationPercent"] is None
+    assert rows["a100"]["hours"] == 240.0 and rows["l4"]["hours"] is None
+
+
 _RANGE = "start_date=2026-01-01&end_date=2026-01-31"
 SESSION_READS = [
-    ("get", "/api/v1/schedule/forecast", None),
+    ("get", "/api/v1/schedule/forecast?allow_empty=true", None),
     ("get", "/api/v1/plugins", None),
     ("get", f"/api/v1/usage/summary?{_RANGE}", None),
     ("get", f"/api/v1/usage/total?{_RANGE}", None),
@@ -224,11 +287,7 @@ def test_dashboard_endpoints_accept_a_signed_in_session(pg_api):
     failed = []
     for method, path, body in SESSION_READS:
         response = client.request(method, path, json=body)
-        ok = response.status_code == 200
-        # A new team has no history: the forecast answers with a 400 explaining that, past auth.
-        if path.startswith("/api/v1/schedule/forecast"):
-            ok = response.status_code == 200 or (response.status_code == 400 and "historical data" in response.text)
-        if not ok:
+        if response.status_code != 200:
             failed.append((path, response.status_code, response.text[:120]))
     assert failed == []
 
@@ -269,3 +328,12 @@ def test_session_cannot_create_experiments(pg_api):
         },
     )
     assert response.status_code == 401, response.text
+
+
+def test_a_new_team_is_told_how_much_history_a_forecast_needs(pg_api):
+    """HLX-077: the pages say "needs 7 days, you have 0" from these fields."""
+    client = pg_api.signed_in("nohistory")
+    for path in ("/api/v1/forecast/spend", "/api/v1/schedule/forecast"):
+        body = client.get(f"{path}?allow_empty=true").json()
+        assert (body["days_found"], body["days_needed"]) == (0, 7), path
+        assert client.get(path).status_code == 400, path

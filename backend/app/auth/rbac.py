@@ -13,7 +13,7 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_user_optional
-from app.auth.team_resolution import TeamContext
+from app.auth.team_resolution import TeamContext, select_session_team
 from app.core.db import get_db
 from app.core.security import _get_team_api_key_by_value, get_request_id
 from app.core.tenant import require_team_access
@@ -57,25 +57,12 @@ def require_team_admin_or_api_key(
             headers={"WWW-Authenticate": "ApiKey"},
         )
 
-    if x_team_id:
-        try:
-            team_id = UUID(x_team_id)
-        except ValueError:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid X-Team-Id format",
-            )
-    else:
-        # Auto-resolve team from user's membership (common case: user belongs to one team)
-        from app.models.team_member import TeamMember as TM
-
-        membership = db.query(TM).filter(TM.user_id == current_user.id).first()
-        if not membership:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="User is not a member of any team",
-            )
-        team_id = membership.team_id
+    team_id = select_session_team(db, current_user, x_team_id)
+    if team_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User is not a member of any team",
+        )
 
     require_team_access(
         db,

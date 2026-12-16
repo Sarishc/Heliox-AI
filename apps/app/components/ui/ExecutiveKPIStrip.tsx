@@ -8,6 +8,7 @@
 
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { useReducedMotion } from "framer-motion";
+import { formatAsOf } from "@/lib/as-of";
 import { TrendingUp, TrendingDown, Minus, DollarSign, Server, Cpu, Zap } from "lucide-react";
 
 interface ExecutiveKPI {
@@ -16,6 +17,7 @@ interface ExecutiveKPI {
   unit?: string;
   change?: number;
   changeLabel?: string;
+  asOf?: string | null;
   icon?: ReactNode;
   format?: "currency" | "number" | "percentage" | "custom";
   loading?: boolean;
@@ -114,6 +116,7 @@ function ExecutiveKPICard({
   unit,
   change,
   changeLabel = "vs last period",
+  asOf,
   icon,
   format = "custom",
   loading = false,
@@ -264,6 +267,11 @@ function ExecutiveKPICard({
             <span className="text-[11px] font-medium" style={{ color: "var(--heliox-text-muted)" }}>
               {changeLabel}
             </span>
+          </div>
+        )}
+        {formatAsOf(asOf) && (
+          <div className="mb-3 text-[11px]" style={{ color: "var(--heliox-text-muted)" }} data-testid="kpi-as-of">
+            {formatAsOf(asOf)}
           </div>
         )}
       </div>

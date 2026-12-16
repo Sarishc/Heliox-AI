@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from app.celery_app import celery_app
 from app.core.db import SessionLocal
+from app.core.single_run import single_run
 from app.services.inference_cost_attribution import (
     attribute_costs_for_window,
     rollup_daily_summaries,
@@ -77,6 +78,7 @@ def attribute_inference_costs(
     max_retries=2,
     default_retry_delay=300,
 )
+@single_run("inference_daily_rollup")
 def inference_daily_rollup(self, rollup_date_iso: str | None = None) -> dict:
     """Nightly task — roll up previous day's spans into ModelCostSummary.
 

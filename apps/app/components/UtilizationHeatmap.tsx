@@ -17,7 +17,7 @@ export default function UtilizationHeatmap() {
         </div>
       </div>
       <div className="mt-6 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-sm text-slate-500">
-        Ingest GPU utilization telemetry to unlock the heatmap view.
+        No GPU utilization data yet. Run the GPU agent on your nodes to fill this in.
       </div>
     </div>
   );

@@ -15,12 +15,21 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.auth.sessions import open_session, set_session_cookie
+from app.auth.deps import get_current_active_user, get_current_user_optional
+from app.auth.brute_force import check_login_rate_limit, is_locked_out, record_login_attempt
+from app.auth.security import verify_password
+from app.core.audit import record_audit_event
+from app.core.client_ip import get_client_address
 from app.models.team import Team
+from app.models.user import User
 from app.auth.oauth_google import (
     GOOGLE_TX_COOKIE,
     GOOGLE_TX_COOKIE_PATH,
     STATE_TTL_SECONDS,
     GoogleSignInRefused,
+    google_link,
+    link_google_account,
+    linkable_team,
     new_browser_binding,
     tx_cookie_name,
     tx_cookie_path,
@@ -124,6 +133,14 @@ async def google_oauth_start(
         redirect_uri=settings.GOOGLE_REDIRECT_URI,
         binding=binding,
     )
+    _set_tx_cookie(response, binding)
+
+    logger.info(f"Started Google OAuth flow for team {team.id}")
+
+    return {"auth_url": auth_url, "state": state}
+
+
+def _set_tx_cookie(response: Response, binding: str) -> None:
     # Only this browser can complete the sign-in. Lax, because Google's redirect
     # back is a cross-site top-level navigation. Over HTTPS it is a __Host- cookie
     # (Secure, Path=/, no Domain); in plain-HTTP development it is scoped to the
@@ -138,9 +155,140 @@ async def google_oauth_start(
         path=tx_cookie_path(),
     )
 
-    logger.info(f"Started Google OAuth flow for team {team.id}")
 
-    return {"auth_url": auth_url, "state": state}
+# ── Linking a Google account while signed in (HLX-119) ─────────────────────────
+
+
+class GoogleLinkStatus(BaseModel):
+    """Whether the signed-in user can sign in with Google."""
+
+    linked: bool
+    google_email: Optional[str] = None
+    can_link: bool = Field(description="A link can be added now")
+    reason: Optional[str] = Field(default=None, description="Why not: a code the settings page explains")
+
+
+class GoogleLinkStart(BaseModel):
+    password: str = Field(min_length=1, max_length=256, description="The user's current Heliox password")
+
+
+@router.get("/google/link", response_model=GoogleLinkStatus, summary="Your linked Google account")
+def google_link_status(
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_active_user)
+) -> GoogleLinkStatus:
+    identity = google_link(db, current_user.id)
+    if identity:
+        return GoogleLinkStatus(linked=True, google_email=identity.email, can_link=False)
+    if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
+        return GoogleLinkStatus(linked=False, can_link=False, reason="not_configured")
+    try:
+        linkable_team(db, current_user)
+    except GoogleSignInRefused as refused:
+        return GoogleLinkStatus(linked=False, can_link=False, reason=refused.code)
+    return GoogleLinkStatus(linked=False, can_link=True)
+
+
+@router.post("/google/link/start", summary="Start linking your Google account")
+def google_link_start(
+    payload: GoogleLinkStart,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> dict:
+    """
+    Returns the Google URL to open. A link is a lasting way into the account, so the
+    password is asked for again, with the same limits and lockout as signing in.
+    """
+    if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Google sign-in is not configured")
+
+    client = get_client_address(request)
+    limited, wait = check_login_rate_limit(client, current_user.email)
+    if not limited:
+        limited, wait = is_locked_out(client, current_user.email)
+    if limited:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Too many attempts. Try again in {wait} seconds.",
+            headers={"Retry-After": str(wait)},
+        )
+    if not verify_password(payload.password, current_user.hashed_password):
+        record_login_attempt(client, current_user.email, success=False)
+        # Not 401: the session is fine, and the app would sign the user out
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="That password is not correct")
+    record_login_attempt(client, current_user.email, success=True)
+
+    if google_link(db, current_user.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="A Google account is already linked. Unlink it first.")
+    try:
+        team = linkable_team(db, current_user)
+    except GoogleSignInRefused as refused:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail={"code": refused.code})
+
+    binding = new_browser_binding()
+    auth_url, _ = build_google_auth_url(
+        team_id=str(team.id),
+        redirect_uri=settings.GOOGLE_REDIRECT_URI,
+        binding=binding,
+        link_user_id=str(current_user.id),
+    )
+    _set_tx_cookie(response, binding)
+    return {"auth_url": auth_url}
+
+
+@router.delete("/google/link", status_code=status.HTTP_204_NO_CONTENT, summary="Unlink your Google account")
+def google_unlink(db: Session = Depends(get_db), current_user: User = Depends(get_current_active_user)) -> None:
+    identity = google_link(db, current_user.id)
+    if identity is None:
+        return
+    team_id = identity.team_id
+    db.delete(identity)
+    record_audit_event(  # commits both, so neither happens without the other
+        db, team_id=team_id, actor_type="user", actor_id=str(current_user.id), action="google_account_unlinked"
+    )
+
+
+async def _finish_link(db: Session, frontend: str, code: str, *, team_id: UUID, link_user_id: str) -> RedirectResponse:
+    """The callback of a link transaction: adds the link or nothing, and never issues a session."""
+    try:
+        token = await exchange_code_for_token(code, settings.GOOGLE_REDIRECT_URI)
+        userinfo = await get_google_userinfo(token["access_token"])
+        user_id = UUID(str(link_user_id))
+        link_google_account(
+            db,
+            user_id=user_id,
+            team_id=team_id,
+            provider_user_id=str(userinfo["id"]),
+            email=userinfo["email"],
+            email_verified=userinfo.get("verified_email"),
+            name=userinfo.get("name"),
+            picture=userinfo.get("picture"),
+        )
+        record_audit_event(  # commits both, so neither happens without the other
+            db, team_id=team_id, actor_type="user", actor_id=str(user_id), action="google_account_linked"
+        )
+        return _link_result(frontend, "linked")
+    except GoogleSignInRefused as refused:
+        db.rollback()
+        logger.warning("Google link refused (%s): %s", refused.code, refused)
+        return _link_result(frontend, refused.code)
+    except Exception:
+        db.rollback()
+        logger.error("Linking a Google account failed", exc_info=True)
+        return _link_result(frontend, "oauth_failed")
+
+
+def _link_result(frontend: str, code: str) -> RedirectResponse:
+    """Back to the settings page, which has its own fixed text for each code."""
+    safe_code = code if code in _LOGIN_ERROR_CODES or code in _LINK_ONLY_CODES else "oauth_failed"
+    response = RedirectResponse(url=f"{frontend}/settings?{urlencode({'google': safe_code})}", status_code=302)
+    _clear_tx_cookie(response)
+    return response
+
+
+# (One string, like _GOOGLE_OAUTH_ERRORS below)
+_LINK_ONLY_CODES = frozenset("linked already_linked sso_not_enabled session_changed".split())
 
 
 @router.get("/google/callback")
@@ -177,15 +325,18 @@ async def google_oauth_callback(
     if not state_data:
         return _callback_refused(status.HTTP_400_BAD_REQUEST, "Invalid or expired OAuth state")
 
+    linking = "link_user_id" in state_data
+
     if error is not None:
         # Only a known error code is logged; error_description and error_uri are never read
         reason = error if error in _GOOGLE_OAUTH_ERRORS else "unrecognized"
         logger.info("Google returned an OAuth error: %s", reason)
-        return _login_error(_frontend_origin(), "oauth_cancelled" if reason == "access_denied" else "oauth_failed")
+        outcome = "oauth_cancelled" if reason == "access_denied" else "oauth_failed"
+        return (_link_result if linking else _login_error)(_frontend_origin(), outcome)
 
     if not code:
         logger.warning("Google OAuth callback rejected: no authorization code")
-        return _login_error(_frontend_origin(), "oauth_failed")
+        return (_link_result if linking else _login_error)(_frontend_origin(), "oauth_failed")
 
     try:
         team_id = UUID(str(state_data["team_id"]))
@@ -193,6 +344,14 @@ async def google_oauth_callback(
         return _callback_refused(status.HTTP_400_BAD_REQUEST, "Invalid OAuth team binding")
     redirect_uri = settings.GOOGLE_REDIRECT_URI
     frontend = _frontend_origin()
+
+    if linking:
+        # On a shared browser someone else may be at Google's screen by now: the session must still be the starter's
+        current_user = await get_current_user_optional(request, db, None)
+        if current_user is None or str(current_user.id) != str(state_data["link_user_id"]):
+            logger.warning("Google link refused: the session is not the one that started it")
+            return _link_result(frontend, "session_changed")
+        return await _finish_link(db, frontend, code, team_id=team_id, link_user_id=state_data["link_user_id"])
 
     # Get team
     team = db.query(Team).filter(Team.id == team_id).first()

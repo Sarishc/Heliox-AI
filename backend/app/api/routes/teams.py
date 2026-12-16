@@ -20,11 +20,12 @@ from app.schemas.team import Team, TeamCreate, TeamUpdate, TeamBudgetUpdate
 from app.schemas.team_member import (
     TeamMemberCreate,
     TeamMemberUpdate,
+    TeamMemberListItem,
     TeamMemberResponse,
 )
 from app.schemas.audit import AuditLogResponse
 from app.models.audit_log import AuditLog
-from app.models.team_member import TeamRole
+from app.models.team_member import TeamMember, TeamRole
 from app.models.team_api_key import SCOPE_INGEST, TeamAPIKey
 from app.models.team_invite import TeamInvite, generate_invite_token, hash_invite_token
 from app.schemas.team_api_key import (
@@ -193,7 +194,7 @@ def add_team_member(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ) -> Any:
-    require_team_access(
+    acting = require_team_access(
         db,
         user=current_user,
         team_id=team_id,
@@ -204,6 +205,8 @@ def add_team_member(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="team_id in path must match payload.team_id",
         )
+    if payload.role == TeamRole.OWNER and acting.role != TeamRole.OWNER:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can add an owner")
     existing = crud_team_member.get_by_team_and_user(db, team_id=team_id, user_id=payload.user_id)
     if existing:
         raise HTTPException(
@@ -234,7 +237,7 @@ def update_team_member(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ) -> Any:
-    require_team_access(
+    acting = require_team_access(
         db,
         user=current_user,
         team_id=team_id,
@@ -243,6 +246,13 @@ def update_team_member(
     membership = crud_team_member.get_by_team(db, id=member_id, team_id=team_id)
     if not membership:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team member not found")
+    touches_owner = TeamRole.OWNER in (membership.role, payload.role)
+    if touches_owner and acting.role != TeamRole.OWNER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can grant or change the owner role"
+        )
+    if membership.role == TeamRole.OWNER and payload.role != TeamRole.OWNER:
+        _keep_an_owner(db, team_id=team_id, leaving=membership)
     updated = crud_team_member.update(db, db_obj=membership, obj_in=payload)
     record_audit_event(
         db,
@@ -253,6 +263,96 @@ def update_team_member(
         metadata={"member_id": str(member_id), "role": payload.role.value},
     )
     return updated
+
+
+def _keep_an_owner(db: Session, *, team_id: UUID, leaving: TeamMember) -> None:
+    """Refuse a change that would leave the team with no owner."""
+    # Lock the owner rows first (PostgreSQL; SQLite ignores it), so two owners removing each other at
+    # the same moment cannot both see "one other owner left" and leave the team with none.
+    owners = (
+        db.query(TeamMember)
+        .filter(TeamMember.team_id == team_id, TeamMember.role == TeamRole.OWNER)
+        .with_for_update()
+        .all()
+    )
+    if not any(owner.id != leaving.id for owner in owners):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A team must keep at least one owner. Make someone else an owner first.",
+        )
+
+
+@router.get(
+    "/{team_id}/members",
+    response_model=List[TeamMemberListItem],
+    summary="List team members",
+)
+def list_team_members(
+    team_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> Any:
+    require_team_access(
+        db,
+        user=current_user,
+        team_id=team_id,
+        allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN],
+    )
+    rows = (
+        db.query(TeamMember, User.email, User.full_name)
+        .join(User, User.id == TeamMember.user_id)
+        .filter(TeamMember.team_id == team_id)
+        .order_by(TeamMember.created_at, TeamMember.id)
+        .all()
+    )
+    return [
+        TeamMemberListItem(
+            id=member.id,
+            user_id=member.user_id,
+            email=email,
+            full_name=full_name,
+            role=member.role,
+            created_at=member.created_at,
+        )
+        for member, email, full_name in rows
+    ]
+
+
+@router.delete(
+    "/{team_id}/members/{member_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Remove a member from a team",
+)
+def remove_team_member(
+    team_id: UUID,
+    member_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> None:
+    acting = require_team_access(
+        db,
+        user=current_user,
+        team_id=team_id,
+        allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN],
+    )
+    membership = crud_team_member.get_by_team(db, id=member_id, team_id=team_id)
+    if not membership:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team member not found")
+    if membership.role == TeamRole.OWNER:
+        if acting.role != TeamRole.OWNER:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can remove an owner")
+        _keep_an_owner(db, team_id=team_id, leaving=membership)
+    removed_user_id = str(membership.user_id)
+    db.delete(membership)
+    db.commit()
+    record_audit_event(
+        db,
+        team_id=team_id,
+        actor_type="user",
+        actor_id=str(current_user.id),
+        action="member_removed",
+        metadata={"member_id": str(member_id), "member_user_id": removed_user_id},
+    )
 
 
 @router.get(

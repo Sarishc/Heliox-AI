@@ -21,13 +21,38 @@ class TeamContext:
     team_id: UUID
 
 
+def select_session_team(db: Session, user, requested: str | None) -> UUID | None:
+    """The team a signed-in user's request acts on.
+
+    X-Team-Id picks one of the user's own teams (403 if the user is not a member of it). Without
+    it, the team the user joined first, so a user in several teams always gets the same one.
+    Returns None when the user belongs to no team.
+    """
+    if requested:
+        try:
+            team_id = UUID(requested)
+        except ValueError:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid X-Team-Id format")
+        member = db.query(TeamMember).filter(TeamMember.user_id == user.id, TeamMember.team_id == team_id).first()
+        if member is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this team")
+        return team_id
+    first = (
+        db.query(TeamMember)
+        .filter(TeamMember.user_id == user.id)
+        .order_by(TeamMember.created_at, TeamMember.id)
+        .first()
+    )
+    return first.team_id if first else None
+
+
 def _session_team(request: Request, db: Session) -> TeamContext | None:
     """The team of the request's live session, or None."""
     user = session_user(db, get_token_from_cookie_or_header(request))
     if user is None:
         return None
-    membership = db.query(TeamMember).filter(TeamMember.user_id == user.id).first()
-    return TeamContext(team_id=membership.team_id) if membership else None
+    team_id = select_session_team(db, user, request.headers.get("X-Team-Id"))
+    return TeamContext(team_id=team_id) if team_id else None
 
 
 async def verify_team_api_key_or_session(

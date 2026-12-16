@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { GOOGLE_START_FAILED_MESSAGE, ssoErrorMessage } from "../lib/sso-errors.ts";
+import { GOOGLE_START_FAILED_MESSAGE, googleLinkMessage, ssoErrorMessage } from "../lib/sso-errors.ts";
 
 const BACKEND_CODES = [
   "oauth_failed",
@@ -46,4 +46,17 @@ test("the login page shows fixed Google text and never the ?message= for Google 
   assert.ok(!/oauth_failed[^\n]*message/.test(page), "oauth_failed must not interpolate ?message=");
   assert.match(page, /if \(provider === "google"\) setError\(GOOGLE_START_FAILED_MESSAGE\);/);
   assert.ok(GOOGLE_START_FAILED_MESSAGE.length > 0);
+});
+
+test("every code a Google link can return has a fixed message, and unknown codes have none", () => {
+  const backend = readFileSync(new URL("../../../backend/app/api/routes/auth_oauth.py", import.meta.url), "utf8");
+  const service = readFileSync(new URL("../../../backend/app/auth/oauth_google.py", import.meta.url), "utf8");
+  const linkOnly = backend.match(/_LINK_ONLY_CODES = frozenset\("([a-z_ ]+)"/)[1].split(" ");
+  const linking = service.slice(service.indexOf("def linkable_team"));
+  const refusals = [...linking.matchAll(/GoogleSignInRefused\("([a-z_]+)"/g)].map((match) => match[1]);
+  assert.ok(refusals.length >= 8);
+  for (const code of [...linkOnly, ...refusals, "oauth_failed", "oauth_cancelled", "not_configured"]) {
+    assert.equal(typeof googleLinkMessage(code), "string", code);
+  }
+  for (const code of [null, "", "__proto__", "<script>"]) assert.equal(googleLinkMessage(code), null);
 });

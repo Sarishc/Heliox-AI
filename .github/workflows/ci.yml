@@ -269,7 +269,7 @@ jobs:
         env:
           PLAYWRIGHT_BASE_URL: http://localhost:3000
           PLAYWRIGHT_API_URL: http://localhost:8000
-        run: pnpm exec playwright test e2e/golden-path.spec.ts --reporter=line,html
+        run: pnpm exec playwright test e2e/golden-path.spec.ts e2e/empty-states.spec.ts --reporter=line,html
 
       - name: Server logs on failure
         if: failure()

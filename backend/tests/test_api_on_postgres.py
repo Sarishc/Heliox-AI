@@ -328,3 +328,12 @@ def test_session_cannot_create_experiments(pg_api):
         },
     )
     assert response.status_code == 401, response.text
+
+
+def test_a_new_team_is_told_how_much_history_a_forecast_needs(pg_api):
+    """HLX-077: the pages say "needs 7 days, you have 0" from these fields."""
+    client = pg_api.signed_in("nohistory")
+    for path in ("/api/v1/forecast/spend", "/api/v1/schedule/forecast"):
+        body = client.get(f"{path}?allow_empty=true").json()
+        assert (body["days_found"], body["days_needed"]) == (0, 7), path
+        assert client.get(path).status_code == 400, path

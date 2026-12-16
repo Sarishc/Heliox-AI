@@ -1,11 +1,13 @@
 """SAML 2.0 authentication for Okta and other IdPs."""
 
+import hashlib
 import logging
 import secrets
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional, Tuple
 from uuid import UUID
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 _SAML_AVAILABLE: Optional[bool] = None
@@ -31,6 +33,7 @@ def _ensure_saml_imported() -> None:
 from app.core.config import get_settings
 from app.core.security import create_access_token
 from app.auth.security import ACCESS_TOKEN_EXPIRE_MINUTES
+from app.auth.session_scope import ONLY_TEAM_CLAIM
 from app.models.team import Team
 from app.models.team_saml_config import TeamSamlConfig
 from app.models.user import User
@@ -210,14 +213,14 @@ def process_saml_response(
         raise ValueError("Invalid or expired SAML state")
 
     team_id = state_data["team_id"]
-    team = db.query(Team).filter(Team.id == team_id).first()
+    team = db.query(Team).filter(Team.id == UUID(team_id)).first()
     if not team:
         raise ValueError("Team not found")
 
     saml_config = (
         db.query(TeamSamlConfig)
         .filter(
-            TeamSamlConfig.team_id == team_id,
+            TeamSamlConfig.team_id == UUID(team_id),
             TeamSamlConfig.enabled == True,
         )
         .first()
@@ -285,10 +288,34 @@ def process_saml_response(
     )
 
     session_token = create_access_token(
-        data={"sub": user.email},
+        data={"sub": user.email, ONLY_TEAM_CLAIM: str(UUID(team_id))},
         expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
     )
     return user, UUID(team_id), session_token
+
+
+class SamlSignInRefused(ValueError):
+    """A valid assertion that must not sign anyone in. The message is shown on the login page."""
+
+
+def _saml_subject(team_id: UUID, name_id: str) -> str:
+    """The stored id of a SAML subject. A NameID means something only to the IdP that issued it, so it is
+    scoped to the team: two teams' IdPs may use the same one, and neither can claim it from the other."""
+    return f"{team_id}:{hashlib.sha256(name_id.encode()).hexdigest()}"
+
+
+def _find_saml_identity(db: Session, team_id: UUID, name_id: str) -> Optional[OAuthIdentity]:
+    """This team's link for a subject, including links saved before subjects were scoped."""
+    links = (
+        db.query(OAuthIdentity)
+        .filter(
+            OAuthIdentity.provider == OAuthProvider.OKTA,
+            OAuthIdentity.team_id == team_id,
+            OAuthIdentity.provider_user_id.in_([_saml_subject(team_id, name_id), name_id]),
+        )
+        .all()
+    )
+    return next((link for link in links if link.provider_user_id != name_id), links[0] if links else None)
 
 
 def _get_or_create_user_saml(
@@ -299,20 +326,42 @@ def _get_or_create_user_saml(
     provider_user_id: str,
     saml_config: TeamSamlConfig,
 ) -> User:
-    """Get existing user or JIT provision. Assign default role from config."""
-    user = db.query(User).filter(User.email == email).first()
+    """The user this team's IdP may sign in, or a newly provisioned one.
+
+    A team's IdP signs people in to that team only. An existing account is accepted when this team is
+    the only one it belongs to; people in several teams use their password. An unknown email gets a
+    new account with the configured default role.
+    """
+    identity = _find_saml_identity(db, team_id, provider_user_id)
+    if identity:
+        user = db.get(User, identity.user_id)
+    else:
+        matches = db.query(User).filter(func.lower(User.email) == email.lower()).all()
+        if len(matches) > 1:
+            raise SamlSignInRefused("More than one account uses this email address")
+        user = matches[0] if matches else None
+
+    if user:
+        if not user.is_active:
+            raise SamlSignInRefused("This account is disabled")
+        team_ids = {row.team_id for row in db.query(TeamMember).filter(TeamMember.user_id == user.id).all()}
+        if team_id not in team_ids:
+            raise SamlSignInRefused("This account is not a member of the team. Ask a team admin for an invite")
+        if len(team_ids) > 1:
+            raise SamlSignInRefused(
+                "This account belongs to several teams. Sign in with your password, or use 'Forgot password' to set one"
+            )
+        if user.is_platform_admin:
+            raise SamlSignInRefused(
+                "This account can't use team sign-in. Sign in with your password, or use 'Forgot password' to set one"
+            )
+        return user
+
     default_role = TeamRole.VIEWER
     try:
         default_role = TeamRole(saml_config.default_role)
     except ValueError:
         pass
-
-    if user:
-        membership = db.query(TeamMember).filter(TeamMember.user_id == user.id, TeamMember.team_id == team_id).first()
-        if not membership:
-            db.add(TeamMember(user_id=user.id, team_id=team_id, role=default_role))
-            db.commit()
-        return user
 
     user = User(
         email=email,
@@ -338,17 +387,9 @@ def _upsert_saml_identity(
     name: Optional[str],
 ) -> OAuthIdentity:
     """Create or update OAuthIdentity for SAML (Okta)."""
-    identity = (
-        db.query(OAuthIdentity)
-        .filter(
-            OAuthIdentity.provider == OAuthProvider.OKTA,
-            OAuthIdentity.provider_user_id == provider_user_id,
-        )
-        .first()
-    )
+    identity = _find_saml_identity(db, team_id, provider_user_id)
     if identity:
-        identity.user_id = user_id
-        identity.team_id = team_id
+        identity.provider_user_id = _saml_subject(team_id, provider_user_id)
         identity.email = email
         identity.name = name
         identity.last_login_at = datetime.utcnow()
@@ -357,7 +398,7 @@ def _upsert_saml_identity(
             team_id=team_id,
             user_id=user_id,
             provider=OAuthProvider.OKTA,
-            provider_user_id=provider_user_id,
+            provider_user_id=_saml_subject(team_id, provider_user_id),
             email=email,
             email_verified=True,
             name=name,

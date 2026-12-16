@@ -170,7 +170,7 @@ For custom domain deployment (e.g., `heliox.ai` and `app.heliox.ai`):
 - **API URLs:** Use environment variables (no hardcoded URLs)
 - **localStorage:** Domain-safe by default (scoped to current domain)
 
-See `DOMAIN_DEPLOYMENT_README.md` for detailed custom domain setup guide.
+See `docs/archive/DOMAIN_DEPLOYMENT_README.md` (may be out of date) for detailed custom domain setup guide.
 
 ### API Endpoints Expected
 

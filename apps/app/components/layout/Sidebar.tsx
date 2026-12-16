@@ -20,6 +20,7 @@ import {
   CreditCard,
   ChevronDown,
   PiggyBank,
+  Users,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand/BrandLogo";
 
@@ -60,6 +61,7 @@ const navigationSections: NavSection[] = [
     defaultOpen: true,
     items: [
       { label: "Integrations", href: "/settings/integrations", icon: <Blocks     className="h-[15px] w-[15px]" /> },
+      { label: "Team members", href: "/settings/members",      icon: <Users      className="h-[15px] w-[15px]" /> },
       { label: "Billing",      href: "/billing",               icon: <CreditCard  className="h-[15px] w-[15px]" /> },
       { label: "Settings",     href: "/settings",              icon: <Settings    className="h-[15px] w-[15px]" /> },
     ],

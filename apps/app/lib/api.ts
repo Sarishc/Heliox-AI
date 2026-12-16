@@ -257,5 +257,7 @@ export async function fetchJson<T = unknown>(
     throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
   }
 
+  // Successful deletes answer 204 with no body
+  if (response.status === 204) return undefined as T;
   return response.json();
 }

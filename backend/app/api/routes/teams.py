@@ -269,6 +269,7 @@ def list_team_members(
             user_id=member.user_id,
             email=email,
             full_name=full_name,
+            is_you=member.user_id == current_user.id,
             role=member.role,
             created_at=member.created_at,
         )

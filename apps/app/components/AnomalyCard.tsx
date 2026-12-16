@@ -16,6 +16,7 @@ interface AnomalyItem {
   baseline_std?: number;
   baseline_window_days?: number;
   spike_std_multiplier?: number;
+  explain?: MetricExplain;
 }
 
 interface AnomalyResponse {
@@ -88,6 +89,11 @@ const confidenceBadge = (score: number) => {
 
 const formatCurrency = (value: number) =>
   `$${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+
+// Each anomaly carries its own explanation; older API responses only had one per type.
+function explainOf(item: AnomalyItem, data: AnomalyResponse): MetricExplain | undefined {
+  return item.explain ?? data.point_explain?.[item.type];
+}
 
 export default function AnomalyCard() {
   const [data, setData] = useState<AnomalyResponse | null>(null);
@@ -196,31 +202,31 @@ export default function AnomalyCard() {
                   <div className="flex items-center justify-between">
                     <p className="font-medium text-slate-900">{item.type}</p>
                     <div className="flex items-center gap-2 text-xs text-slate-500">
-                      {data.point_explain?.[item.type] && (
+                      {explainOf(item, data) && (
                         <span
                           className={`rounded-full px-2 py-0.5 font-semibold ${
-                            confidenceBadge(data.point_explain[item.type].confidence).classes
+                            confidenceBadge(explainOf(item, data)!.confidence).classes
                           }`}
                         >
-                          {confidenceBadge(data.point_explain[item.type].confidence).label}
+                          {confidenceBadge(explainOf(item, data)!.confidence).label}
                         </span>
                       )}
                       <span>{item.severity}</span>
                     </div>
                   </div>
                   <p className="text-slate-600 mt-1">{item.message}</p>
-                  {data.point_explain?.[item.type] && (
+                  {explainOf(item, data) && (
                     <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
                       <span className="relative group inline-flex items-center gap-1 cursor-default">
                         <Info className="h-3.5 w-3.5 text-slate-400" />
                         <span>Explain</span>
                         <span className="absolute left-0 top-6 z-10 hidden w-64 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-600 shadow-lg group-hover:block">
                           <span className="font-semibold text-slate-700">Formula:</span>{" "}
-                          {data.point_explain[item.type].explanation.formula}
+                          {explainOf(item, data)!.explanation.formula}
                           <div className="mt-2">
                             <span className="font-semibold text-slate-700">Inputs:</span>
                             <div className="mt-1 border border-slate-200 rounded-md overflow-hidden">
-                              {data.point_explain[item.type].explanation.components.map((component, index) => (
+                              {explainOf(item, data)!.explanation.components.map((component, index) => (
                                 <div
                                   key={component.name}
                                   className={`flex items-center justify-between px-2 py-1 ${
@@ -239,7 +245,7 @@ export default function AnomalyCard() {
                           <div className="mt-2">
                             <span className="font-semibold text-slate-700">Assumptions:</span>
                             <div className="mt-1 border border-slate-200 rounded-md overflow-hidden">
-                              {data.point_explain[item.type].explanation.assumptions.map((assumption, index) => (
+                              {explainOf(item, data)!.explanation.assumptions.map((assumption, index) => (
                                 <div
                                   key={assumption}
                                   className={`px-2 py-1 ${

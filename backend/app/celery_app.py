@@ -75,6 +75,11 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.integration_tasks.run_scheduled_syncs",
         "schedule": crontab(minute="*/5"),
     },
+    # HLX-079: alert once when a data source has not synced successfully for 36 h
+    "integration-stale-check": {
+        "task": "app.tasks.integration_tasks.check_stale_integrations_task",
+        "schedule": crontab(minute=20),
+    },
     # Usage metering: Daily rollup at 02:00 UTC
     "usage-daily-rollup": {
         "task": "app.tasks.usage_tasks.rollup_daily_usage",

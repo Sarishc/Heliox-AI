@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.auth.rbac import require_team_admin_or_api_key
-from app.auth.team_resolution import TeamContext
+from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
 from app.core.db import get_db
 from app.core.plan_enforcement import check_team_limit
 from app.core.security import verify_team_api_key
@@ -19,6 +19,7 @@ from app.integrations.models import IntegrationConnection, IntegrationSyncRun
 from app.integrations.registry import integration_registry
 import app.integrations.providers  # noqa: F401 — side-effect: registers all providers
 from app.models.team_api_key import TeamAPIKey
+from app.services.integration_health import HealthSummaryResponse, health_summary
 from app.schemas.integrations import (
     IntegrationConnectionCreate,
     IntegrationConnectionResponse,
@@ -302,6 +303,19 @@ def create_integration_connection(
         created_at=connection.created_at,
         updated_at=connection.updated_at,
     )
+
+
+@router.get("/health-summary", response_model=HealthSummaryResponse)
+def integration_health_summary(
+    *,
+    db: Session = Depends(get_db),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(verify_team_api_key_or_session),
+):
+    """
+    HLX-079: per connection, the last successful sync, rows imported, the last error in plain words,
+    and whether the source is stale (no successful sync for 36 h). Any team member or API key.
+    """
+    return HealthSummaryResponse(connections=health_summary(db, auth_ctx.team_id))
 
 
 @router.get("", response_model=IntegrationListResponse)

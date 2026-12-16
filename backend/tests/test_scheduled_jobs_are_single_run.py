@@ -3,6 +3,7 @@
 from app.celery_app import celery_app
 
 EXEMPT = {
+    "app.tasks.integration_tasks.check_stale_integrations_task": "holds its own Redis lock while it runs (HLX-079)",
     "app.tasks.usage_tasks.export_stripe_metering": "billing; keeps its own per-day export record and is left unchanged",
     "app.tasks.usage_tasks.cleanup_old_usage_events": "deletes by age, so repeating it changes nothing",
     "app.tasks.usage_tasks.cleanup_old_daily_rollups": "deletes by age, so repeating it changes nothing",

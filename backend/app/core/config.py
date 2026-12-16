@@ -1,10 +1,40 @@
 """Application configuration management using Pydantic Settings."""
 
+import ipaddress
 from functools import lru_cache
-from typing import List
+from typing import List, Optional
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_LOCAL_HOSTNAMES = {"localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback"}
+
+
+def _public_https_url_problem(url: str) -> Optional[str]:
+    """Return why ``url`` is not a public HTTPS URL, or None if it is."""
+    url = url or ""
+    if url != url.strip():
+        return "has surrounding whitespace"
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:
+        return "not a valid URL"
+    if parts.scheme != "https":
+        return "scheme must be https"
+    if not host:
+        return "missing host"
+    host = host.rstrip(".").lower()
+    if host in _LOCAL_HOSTNAMES or host.endswith(".localhost"):
+        return "points at localhost"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if address.is_loopback or address.is_unspecified:
+        return "points at a loopback or unspecified address"
+    return None
 
 
 class Settings(BaseSettings):
@@ -35,6 +65,14 @@ class Settings(BaseSettings):
             "Local dev: redis://localhost:6379/0"
         )
     )
+    REDIS_SSL_CA_CERTS: str = Field(
+        default="",
+        description=(
+            "Path to a PEM bundle of CA certificates for rediss:// connections, for providers "
+            "whose server certificate is not signed by a CA in the system trust store. Empty = "
+            "system trust store. Certificates and hostnames are always verified for rediss://."
+        ),
+    )
 
     # CORS
     CORS_ENABLED: bool = Field(default=True, description="Enable CORS")
@@ -47,7 +85,7 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     API_BASE_URL: str = Field(
         default="http://localhost:8000",
-        description="Base URL of the API (for SAML ACS, OAuth callbacks). Set in production.",
+        description="Public base URL of the API, used for the SAML ACS URL and SP entity ID. Required in production.",
     )
 
     # Reports
@@ -63,7 +101,7 @@ class Settings(BaseSettings):
     )
     REPORT_SHARE_BASE_URL: str = Field(
         default="",
-        description="Base URL for share links (e.g., https://app.example.com)",
+        description="Base URL for share links (e.g., https://app.example.com). Empty uses FRONTEND_URL.",
     )
 
     # Multi-tenant mode
@@ -351,6 +389,24 @@ class Settings(BaseSettings):
                 raise ValueError(
                     f"CORS_ORIGINS cannot include localhost origins in production: {localhost_origins}. "
                     "Use production domain names only."
+                )
+
+            # FRONTEND_URL builds reset/verification/invite links and SSO redirects; its
+            # default points at localhost, so production must set a public HTTPS URL.
+            frontend_problem = _public_https_url_problem(self.FRONTEND_URL)
+            if frontend_problem:
+                raise ValueError(
+                    f"FRONTEND_URL must be the public HTTPS URL of the web app in production "
+                    f"({frontend_problem}). Set FRONTEND_URL, e.g. https://app.example.com."
+                )
+
+            # API_BASE_URL builds the SAML ACS URL and SP entity ID that identity
+            # providers post to; its default also points at localhost.
+            api_base_problem = _public_https_url_problem(self.API_BASE_URL)
+            if api_base_problem:
+                raise ValueError(
+                    f"API_BASE_URL must be the public HTTPS URL of this API in production "
+                    f"({api_base_problem}). Set API_BASE_URL, e.g. https://api.example.com."
                 )
 
         # Encryption key: required in production/staging; warn loudly in dev

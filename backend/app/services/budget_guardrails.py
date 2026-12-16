@@ -21,6 +21,10 @@ from app.services.forecasting import ForecastingService
 from app.services.slack_notifications import SlackNotificationService
 
 
+def _norm(value: object) -> str:
+    return str(value or "").strip().lower()
+
+
 @dataclass(frozen=True)
 class BudgetEvaluation:
     mtd_spend: float
@@ -40,17 +44,27 @@ class BudgetGuardrailsService:
         end = date(as_of.year, as_of.month, last_day)
         return start, end
 
-    def _daily_costs(self, team_id: UUID, start: date, end: date) -> dict[date, float]:
+    def _daily_costs(self, team_id: UUID, start: date, end: date) -> dict[tuple[str, str, str], float]:
+        """Cost per (day, provider, gpu_type): each GPU type has its own price."""
         rows = self.db.execute(
-            select(CostSnapshot.date, func.sum(CostSnapshot.cost_usd))
+            select(
+                CostSnapshot.date,
+                CostSnapshot.provider,
+                CostSnapshot.gpu_type,
+                func.sum(CostSnapshot.cost_usd),
+            )
             .where(
                 CostSnapshot.team_id == team_id,
                 CostSnapshot.date >= start,
                 CostSnapshot.date <= end,
             )
-            .group_by(CostSnapshot.date)
+            .group_by(CostSnapshot.date, CostSnapshot.provider, CostSnapshot.gpu_type)
         ).all()
-        return {str(row[0]): float(row[1] or 0.0) for row in rows}
+        costs: dict[tuple[str, str, str], float] = {}
+        for row in rows:
+            key = (str(row[0]), _norm(row[1]), _norm(row[2]))
+            costs[key] = costs.get(key, 0.0) + float(row[3] or 0.0)
+        return costs
 
     def _daily_usage_shares(
         self,
@@ -60,10 +74,13 @@ class BudgetGuardrailsService:
         *,
         environment: Optional[str],
         project: Optional[str],
-    ) -> tuple[dict[str, float], dict[str, float]]:
+    ) -> tuple[dict[tuple[str, str, str], float], dict[tuple[str, str, str], float]]:
+        """GPU-hours per (day, provider, gpu_type): all usage, and usage inside the budget's scope."""
         stmt = (
             select(
                 UsageSnapshot.date.label("day"),
+                UsageSnapshot.provider.label("provider"),
+                UsageSnapshot.gpu_type.label("gpu_type"),
                 func.sum(UsageSnapshot.gpu_hours).label("gpu_hours"),
             )
             .where(
@@ -71,7 +88,7 @@ class BudgetGuardrailsService:
                 UsageSnapshot.date >= start,
                 UsageSnapshot.date <= end,
             )
-            .group_by("day")
+            .group_by(UsageSnapshot.date, UsageSnapshot.provider, UsageSnapshot.gpu_type)
         )
 
         scoped_stmt = stmt
@@ -80,12 +97,14 @@ class BudgetGuardrailsService:
         if project:
             scoped_stmt = scoped_stmt.where(UsageSnapshot.project == project)
 
-        total_rows = self.db.execute(stmt).all()
-        scoped_rows = self.db.execute(scoped_stmt).all()
+        def _by_key(rows):
+            hours: dict[tuple[str, str, str], float] = {}
+            for r in rows:
+                key = (str(r.day), _norm(r.provider), _norm(r.gpu_type))
+                hours[key] = hours.get(key, 0.0) + float(r.gpu_hours or 0.0)
+            return hours
 
-        total_usage = {str(row.day): float(row.gpu_hours or 0.0) for row in total_rows}
-        scoped_usage = {str(row.day): float(row.gpu_hours or 0.0) for row in scoped_rows}
-        return total_usage, scoped_usage
+        return _by_key(self.db.execute(stmt).all()), _by_key(self.db.execute(scoped_stmt).all())
 
     def _mtd_spend(self, policy: BudgetPolicy, start: date, end: date) -> float:
         if not policy.environment and not policy.project:
@@ -98,31 +117,35 @@ class BudgetGuardrailsService:
             ).scalar_one_or_none()
             return float(total or 0.0)
 
-        daily_costs = self._daily_costs(policy.team_id, start, end)
-        if not daily_costs:
+        costs = self._daily_costs(policy.team_id, start, end)
+        if not costs:
             return 0.0
 
+        environment = policy.environment.value if policy.environment else None
         total_usage, scoped_usage = self._daily_usage_shares(
             policy.team_id,
             start,
             end,
-            environment=policy.environment.value if policy.environment else None,
+            environment=environment,
             project=policy.project,
         )
+        job_share_by_day: dict[str, float] = {}
         spend = 0.0
-        for day, day_cost in daily_costs.items():
-            total_amount = total_usage.get(day, 0.0)
-            scoped_amount = scoped_usage.get(day, 0.0)
-            if total_amount > 0 and scoped_amount > 0:
-                spend += day_cost * (scoped_amount / total_amount)
+        for key, cost in costs.items():
+            total_amount = total_usage.get(key, 0.0)
+            scoped_amount = scoped_usage.get(key, 0.0)
+            if total_amount > 0:
+                # Share of this GPU type's own cost, so an H100 hour is not priced like a V100 hour.
+                # A GPU type used only outside the scope has scoped_amount 0 and adds nothing.
+                spend += cost * (scoped_amount / total_amount)
                 continue
-            spend += self._fallback_job_allocation(
-                policy.team_id,
-                day,
-                day_cost,
-                environment=policy.environment.value if policy.environment else None,
-                project=policy.project,
-            )
+            # No usage was reported for this GPU type that day: fall back to the job-count share.
+            day = key[0]
+            if day not in job_share_by_day:
+                job_share_by_day[day] = self._fallback_job_allocation(
+                    policy.team_id, day, 1.0, environment=environment, project=policy.project
+                )
+            spend += cost * job_share_by_day[day]
         return spend
 
     def _fallback_job_allocation(
@@ -220,9 +243,7 @@ class BudgetGuardrailsService:
         predicted_breach_date: Optional[date],
     ) -> None:
         thresholds = sorted(set(policy.alert_thresholds or [0.7, 0.85, 1.0]))
-        webhook_url = self._get_team_webhook(policy.team_id)
-        email_recipients, email_enabled = self._get_team_email_config(policy.team_id)
-
+        newly_crossed = []
         for threshold in thresholds:
             if percent_used < float(threshold):
                 continue
@@ -234,69 +255,81 @@ class BudgetGuardrailsService:
                     BudgetEvent.date <= as_of,
                 )
             ).first()
-            if existing:
-                continue
-            delivered_via = "none"
-            if webhook_url:
-                slack_service = SlackNotificationService(webhook_url=webhook_url)
-                slack_delivered = self._send_budget_alert(
-                    slack_service,
-                    policy=policy,
-                    mtd_spend=mtd_spend,
-                    forecasted_eom_spend=forecasted_eom,
-                    percent_used=percent_used,
-                    predicted_breach_date=predicted_breach_date,
-                )
-                if slack_delivered:
-                    delivered_via = "slack"
-            if email_enabled and email_recipients:
-                email_delivered = self._send_budget_alert_email(
-                    to_emails=email_recipients,
-                    policy=policy,
-                    mtd_spend=mtd_spend,
-                    forecasted_eom_spend=forecasted_eom,
-                    percent_used=percent_used,
-                    predicted_breach_date=predicted_breach_date,
-                )
-                if email_delivered:
-                    delivered_via = f"{delivered_via},email" if delivered_via != "none" else "email"
-            event = BudgetEvent(
-                team_id=policy.team_id,
-                budget_policy_id=policy.id,
-                date=as_of,
-                threshold=Decimal(str(threshold)),
-                spend_usd=Decimal(str(round(mtd_spend, 2))),
-                budget_usd=policy.monthly_budget_usd,
+            if not existing:
+                newly_crossed.append(threshold)
+        if not newly_crossed:
+            return
+
+        # One alert per evaluation, however many thresholds it crossed: a jump from 60% to 140%
+        # is one event for the people reading Slack and email, not three identical messages.
+        webhook_url = self._get_team_webhook(policy.team_id)
+        email_recipients, email_enabled = self._get_team_email_config(policy.team_id)
+        delivered_via = "none"
+        if webhook_url:
+            slack_service = SlackNotificationService(webhook_url=webhook_url)
+            slack_delivered = self._send_budget_alert(
+                slack_service,
+                policy=policy,
+                mtd_spend=mtd_spend,
+                forecasted_eom_spend=forecasted_eom,
+                percent_used=percent_used,
                 predicted_breach_date=predicted_breach_date,
-                delivered_via=delivered_via,
             )
-            self.db.add(event)
-            self.db.commit()
+            if slack_delivered:
+                delivered_via = "slack"
+        if email_enabled and email_recipients:
+            email_delivered = self._send_budget_alert_email(
+                to_emails=email_recipients,
+                policy=policy,
+                mtd_spend=mtd_spend,
+                forecasted_eom_spend=forecasted_eom,
+                percent_used=percent_used,
+                predicted_breach_date=predicted_breach_date,
+            )
+            if email_delivered:
+                delivered_via = f"{delivered_via},email" if delivered_via != "none" else "email"
 
-            # Publish SSE event (fire-and-forget — never blocks the budget flow)
-            try:
-                from app.core.events import EventType, HelioxEvent, publish_event_sync
-
-                evt_type = EventType.BUDGET_BREACH if float(threshold) >= 1.0 else EventType.BUDGET_WARNING
-                publish_event_sync(
-                    str(policy.team_id),
-                    HelioxEvent(
-                        event_type=evt_type,
-                        team_id=str(policy.team_id),
-                        payload={
-                            "policy_id": str(policy.id),
-                            "project": policy.project or "all",
-                            "environment": (policy.environment.value if policy.environment else "all"),
-                            "threshold_pct": round(float(threshold) * 100),
-                            "percent_used": round(percent_used * 100, 1),
-                            "mtd_spend_usd": round(mtd_spend, 2),
-                            "budget_usd": float(policy.monthly_budget_usd),
-                            "predicted_breach_date": (str(predicted_breach_date) if predicted_breach_date else None),
-                        },
-                    ),
+        # Record every crossed threshold, so later evaluations this month do not alert for them again
+        for threshold in newly_crossed:
+            self.db.add(
+                BudgetEvent(
+                    team_id=policy.team_id,
+                    budget_policy_id=policy.id,
+                    date=as_of,
+                    threshold=Decimal(str(threshold)),
+                    spend_usd=Decimal(str(round(mtd_spend, 2))),
+                    budget_usd=policy.monthly_budget_usd,
+                    predicted_breach_date=predicted_breach_date,
+                    delivered_via=delivered_via,
                 )
-            except Exception as _pub_err:
-                logger.debug("budget_guardrails: SSE publish skipped — %s", _pub_err)
+            )
+        self.db.commit()
+
+        # Publish one SSE event for the highest threshold crossed (fire-and-forget, never blocks the budget flow)
+        threshold = newly_crossed[-1]
+        try:
+            from app.core.events import EventType, HelioxEvent, publish_event_sync
+
+            evt_type = EventType.BUDGET_BREACH if float(threshold) >= 1.0 else EventType.BUDGET_WARNING
+            publish_event_sync(
+                str(policy.team_id),
+                HelioxEvent(
+                    event_type=evt_type,
+                    team_id=str(policy.team_id),
+                    payload={
+                        "policy_id": str(policy.id),
+                        "project": policy.project or "all",
+                        "environment": (policy.environment.value if policy.environment else "all"),
+                        "threshold_pct": round(float(threshold) * 100),
+                        "percent_used": round(percent_used * 100, 1),
+                        "mtd_spend_usd": round(mtd_spend, 2),
+                        "budget_usd": float(policy.monthly_budget_usd),
+                        "predicted_breach_date": (str(predicted_breach_date) if predicted_breach_date else None),
+                    },
+                ),
+            )
+        except Exception as _pub_err:
+            logger.debug("budget_guardrails: SSE publish skipped — %s", _pub_err)
 
     def _get_team_webhook(self, team_id: UUID) -> Optional[str]:
         from app.services.webhook_secrets import get_webhook_url

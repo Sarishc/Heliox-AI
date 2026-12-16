@@ -2515,22 +2515,25 @@
     },
     {
       "id": "HLX-118",
-      "title": "Reserved: security fix, tracked privately with the owner",
+      "title": "Team SSO: sign-in and sessions apply to one team",
       "priority": "P0",
       "day": null,
       "area": "security",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "blocked",
-      "blocked_reason": "owner decision",
-      "owner_decision": "how to ship it (asked 2026-12-15)",
+      "status": "merged",
+      "blocked_reason": null,
+      "owner_decision": null,
       "source": "local session 2026-12-15",
       "effort": "M",
-      "impact": "See the owner",
-      "acceptance": "See the owner",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "impact": "Each team's SSO covers that team only",
+      "acceptance": "SAML sign-in and its sessions apply to one team; only owners edit the SAML settings (tests)",
+      "branch": "feature/team-sso-account-rules",
+      "pr": 79,
+      "evidence": [
+        "#79 merged into main as 18b7e70 on 2026-12-15",
+        "full suite SQLite 1192 passed, PostgreSQL 1191 passed at f64b52b; review APPROVE"
+      ]
     },
     {
       "id": "HLX-119",
@@ -2551,6 +2554,68 @@
       "acceptance": "A signed-in user links and unlinks Google from settings; the link is never made by matching emails; another user's or team's link cannot be taken (tests); security review",
       "branch": "feature/HLX-119-link-google-account",
       "pr": 77,
+      "evidence": []
+    },
+    {
+      "id": "HLX-120",
+      "title": "Warn at startup when ENV is missing or CSRF checks are off in production",
+      "priority": "P1",
+      "day": null,
+      "area": "deploy",
+      "matrix_ids": [],
+      "depends_on": [],
+      "status": "in_review",
+      "blocked_reason": null,
+      "owner_decision": "whether CSRF checks should be on by default in production",
+      "source": "local session 2026-12-15",
+      "effort": "S",
+      "impact": "A misconfigured deployment says so instead of running quietly in development mode",
+      "acceptance": "Each case logs one warning; correct settings log none (test)",
+      "branch": "feature/HLX-120-environment-warnings",
+      "pr": 80,
+      "evidence": []
+    },
+    {
+      "id": "HLX-121",
+      "title": "Scheduled alerts and reports run, and reach every team",
+      "priority": "P0",
+      "day": null,
+      "area": "alerts",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-035"
+      ],
+      "status": "in_review",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "local session 2026-12-15",
+      "effort": "M",
+      "impact": "Slack and email alerts and reports are actually delivered",
+      "acceptance": "Every team with alerts on is reached; one failure retries only that team; an alert repeats at most daily (tests, real worker)",
+      "branch": "feature/HLX-121-reports-every-team",
+      "pr": 81,
+      "evidence": []
+    },
+    {
+      "id": "HLX-122",
+      "title": "Sessions limited to one team for every sign-in method",
+      "priority": "P1",
+      "day": null,
+      "area": "security",
+      "matrix_ids": [],
+      "depends_on": [
+        "HLX-118",
+        "HLX-022"
+      ],
+      "status": "todo",
+      "blocked_reason": null,
+      "owner_decision": null,
+      "source": "local session 2026-12-15",
+      "effort": "M",
+      "impact": "People in several teams can use SAML sign-in again",
+      "acceptance": "A session reaches only the team it was opened for, switching teams opens a new one, and a member of two teams can sign in with SAML (tests)",
+      "branch": null,
+      "pr": null,
       "evidence": []
     }
   ]

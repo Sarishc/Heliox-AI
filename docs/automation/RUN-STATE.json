@@ -66,7 +66,9 @@
     66,
     67,
     69,
-    70
+    70,
+    80,
+    81
   ],
   "pr_stack": {
     "26": "main",
@@ -89,12 +91,15 @@
     "63": "main",
     "67": "main",
     "69": "main",
-    "70": "main"
+    "70": "main",
+    "80": "main",
+    "81": "main"
   },
   "open_owner_decisions": [
     "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",
     "PR #29: production REDIS_URL with a private CA needs REDIS_SSL_CA_CERTS; confirm no Google identity provisioning path is intended; whether to split SSO / Redis TLS / Sentry",
-    "PR #30: what demo mode should show on Analytics and the top bar"
+    "PR #30: what demo mode should show on Analytics and the top bar",
+    "PR #80: whether CSRF checks should be on by default in production"
   ],
   "ci_blockers": [
     {
@@ -201,6 +206,13 @@
       "pr": 66,
       "step": "HLX-101",
       "commit": "1bc546e",
+      "date": "2026-12-15",
+      "by": "owner request"
+    },
+    {
+      "pr": 79,
+      "step": "HLX-118",
+      "commit": "18b7e70",
       "date": "2026-12-15",
       "by": "owner request"
     }

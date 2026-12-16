@@ -10,11 +10,13 @@ import logging
 
 from app.celery_app import celery_app
 from app.core.config import get_settings
+from app.core.single_run import single_run
 
 logger = logging.getLogger(__name__)
 
 
 @celery_app.task(name="app.tasks.demo_tasks.reset_demo_environment", bind=True)
+@single_run("reset_demo_environment")
 def reset_demo_environment(self):
     """Re-seed the demo tenant with fresh data.
 

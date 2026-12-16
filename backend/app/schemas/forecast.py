@@ -40,6 +40,8 @@ class ForecastResponse(BaseModel):
     historical: List[HistoricalPoint] = Field(..., description="Historical data points")
     forecast: List[ForecastPoint] = Field(..., description="Forecasted data points")
     metadata: ForecastMetadata = Field(..., description="Forecast metadata")
+    days_found: Optional[int] = Field(None, description="Days of history available, when there are too few")
+    days_needed: Optional[int] = Field(None, description="Days of history a forecast needs")
     error: Optional[str] = Field(None, description="Error message if forecast failed")
     explain: "MetricValue | None" = None
 

@@ -30,7 +30,14 @@ interface OnboardingStatus {
   has_slack_webhook: boolean;
   can_manage: boolean;
   role: string;
+  has_data?: boolean;
+  first_data_at?: string | null;
+  last_data_at?: string | null;
+  cost_days?: number;
 }
+
+const DATA_POLL_MS = 5000;
+const DATA_POLL_MAX_FAILURES = 3;
 
 const STEPS = [
   { id: "welcome", title: "Welcome", icon: Zap },
@@ -59,13 +66,54 @@ export default function OnboardingPage() {
     loadStatus();
   }, []);
 
+  // HLX-075: while the user is connecting data, check every few seconds so the first
+  // records show up here without a page reload. Stops once data has arrived.
+  const waitingForData = STEPS[stepIndex]?.id === "connect" && !!status?.has_team && !status?.has_data;
+  useEffect(() => {
+    if (!waitingForData) return;
+    let cancelled = false;
+    let inFlight = false;
+    let failures = 0;
+    const timer = setInterval(async () => {
+      if (inFlight) return; // never overlap a slow request with the next tick
+      inFlight = true;
+      try {
+        const fresh = await fetchJson<OnboardingStatus>("/api/v1/onboarding/status");
+        failures = 0;
+        if (cancelled) return;
+        // Merge only the data fields, so a late poll cannot undo a newer loadStatus()
+        setStatus((s) =>
+          s && {
+            ...s,
+            has_data: fresh.has_data,
+            first_data_at: fresh.first_data_at,
+            last_data_at: fresh.last_data_at,
+            cost_days: fresh.cost_days,
+          }
+        );
+      } catch {
+        failures += 1;
+        if (failures >= DATA_POLL_MAX_FAILURES) clearInterval(timer); // e.g. signed out; stop hammering
+      } finally {
+        inFlight = false;
+      }
+    }, DATA_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [waitingForData]);
+
   async function loadStatus() {
     setLoadingStatus(true);
     try {
       const data = await fetchJson<OnboardingStatus>("/api/v1/onboarding/status");
       setStatus(data);
-      // If user already has team, skip to connect step or complete
-      if (data.has_team) {
+      // Signup creates the team, so "has a team" is not "set up": the workspace step is done
+      // only once the team has its first API key. Members who cannot manage skip setup.
+      if (data.has_team && !data.can_manage) {
+        setStepIndex(4);
+      } else if (data.has_team && data.has_api_key) {
         if (!data.has_integration && data.can_manage) setStepIndex(2);
         else if (!data.has_slack_webhook && data.can_manage) setStepIndex(3);
         else setStepIndex(4);
@@ -104,7 +152,7 @@ export default function OnboardingPage() {
         router.push("/");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create team");
+      setError(err instanceof Error ? err.message : "Could not set up the workspace");
     } finally {
       setSubmitting(false);
     }
@@ -149,7 +197,7 @@ export default function OnboardingPage() {
         <div className="mb-8 flex items-center justify-between gap-2">
           {STEPS.map((s, i) => {
             const Icon = s.icon;
-            const done = i < stepIndex || (i === 1 && status?.has_team);
+            const done = i < stepIndex || (i === 1 && status?.has_api_key);
             const active = i === stepIndex;
             return (
               <div
@@ -222,9 +270,10 @@ export default function OnboardingPage() {
           {currentStep.id === "team" && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-xl font-semibold text-slate-900">Create your team</h2>
+                <h2 className="text-xl font-semibold text-slate-900">Set up your workspace</h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Your team is the workspace for cost data, API keys, and integrations.
+                  Name the team that owns your cost data, and create the API key your agent or SDK
+                  will send data with.
                 </p>
               </div>
               <div className="space-y-4">
@@ -288,7 +337,7 @@ export default function OnboardingPage() {
                     </>
                   ) : (
                     <>
-                      Create team
+                      Save and create key
                       <ArrowRight className="h-4 w-4" />
                     </>
                   )}
@@ -305,6 +354,26 @@ export default function OnboardingPage() {
                   Import GPU costs from AWS Cost Explorer or GCP BigQuery. You can also skip and add
                   this later in Settings.
                 </p>
+              </div>
+              <div data-testid="data-received" role="status" aria-live="polite" aria-atomic="true">
+                {status?.has_data ? (
+                  <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center gap-3">
+                    <CheckCircle2 aria-hidden="true" className="h-5 w-5 text-emerald-600 shrink-0" />
+                    <span className="text-sm text-emerald-800">
+                      Data received
+                      {status.cost_days ? ` – ${status.cost_days} day${status.cost_days === 1 ? "" : "s"} of cost data` : ""}
+                      {status.last_data_at ? `, latest ${new Date(status.last_data_at).toLocaleString()}` : ""}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 flex items-center gap-3">
+                    <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-slate-400 shrink-0" />
+                    <span className="text-sm text-slate-600">
+                      Waiting for your first data. Send cost or usage with your API key, or connect a
+                      provider below; this updates by itself.
+                    </span>
+                  </div>
+                )}
               </div>
               {status?.has_integration ? (
                 <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center gap-3">
@@ -336,7 +405,7 @@ export default function OnboardingPage() {
                   onClick={goNext}
                   className="auth-primary"
                 >
-                  {status?.has_integration ? "Next" : "Skip for now"}
+                  {status?.has_integration || status?.has_data ? "Next" : "Skip for now"}
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
@@ -445,7 +514,10 @@ export default function OnboardingPage() {
               This key is shown only once. Copy it now for CLI and programmatic access. Do not
               store it in the browser.
             </p>
-            <div className="bg-slate-100 rounded-lg p-3 mb-4 break-all text-sm font-mono">
+            <div
+              data-testid="api-key-display"
+              className="bg-slate-100 rounded-lg p-3 mb-4 break-all text-sm font-mono"
+            >
               {apiKeyDisplay}
             </div>
             <div className="flex flex-col gap-2">

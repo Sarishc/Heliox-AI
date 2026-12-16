@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
+from app.auth.rbac import require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, get_team_api_key_or_session_optional
 from app.core.db import get_db
 from app.core.usage_tracking import record_api_usage
@@ -562,7 +563,7 @@ def get_idle_waste(
 def ingest_business_metrics(
     payload: BusinessMetricIngestRequest,
     db: Session = Depends(get_db),
-    team_api_key: TeamAPIKey | TeamContext | None = Depends(get_team_api_key_or_session_optional),
+    team_api_key: TeamAPIKey | TeamContext = Depends(require_team_admin_or_api_key),
 ) -> Any:
     team_id = get_effective_team_id(team_api_key)
     results = []

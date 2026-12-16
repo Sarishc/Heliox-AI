@@ -306,7 +306,7 @@ def forecast_health(db: Session = Depends(get_db)) -> dict:
         import lightgbm  # noqa: F401
 
         lightgbm_available = True
-    except ImportError:
+    except (ImportError, OSError):  # OSError: installed, but its native library cannot load
         pass
 
     return {

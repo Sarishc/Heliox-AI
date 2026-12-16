@@ -33,7 +33,6 @@ import json
 import logging
 import time
 from typing import Any, AsyncGenerator, Optional
-from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -103,12 +102,13 @@ async def _resolve_team_id(
             if email:
                 user = crud_user.get_by_email(db, email=email)
                 if user and user.is_active and session_allowed(db, payload, user):
-                    # Resolve team from TeamMember (first active team)
-                    from app.models.team_member import TeamMember
+                    from app.auth.team_resolution import select_session_team
 
-                    member = db.query(TeamMember).filter(TeamMember.user_id == user.id).first()
-                    if member:
-                        return member.team_id
+                    team_id = select_session_team(db, user, request.headers.get("X-Team-Id"))
+                    if team_id:
+                        return team_id
+        except HTTPException:
+            raise  # a team the user is not a member of, or a malformed X-Team-Id
         except (JWTError, Exception):
             pass
 
@@ -145,6 +145,7 @@ async def _redis_subscriber(
     Runs as a background asyncio task for the duration of the SSE connection.
     Uses redis.asyncio (bundled with redis-py 4.2+).
     """
+    from app.core.cache import redis_connection_options
     from app.core.config import get_settings
     import redis.asyncio as aioredis
 
@@ -153,15 +154,8 @@ async def _redis_subscriber(
     pubsub = None
 
     try:
-        connection_options = {
-            "decode_responses": True,
-            "socket_connect_timeout": 3,
-            "socket_timeout": 3,
-        }
-        if urlparse(settings.REDIS_URL).scheme == "rediss":
-            connection_options["ssl_cert_reqs"] = None
-
-        r = aioredis.from_url(settings.REDIS_URL, **connection_options)
+        # Verified TLS for rediss://; an unsafe TLS setting raises and the stream closes
+        r = aioredis.from_url(settings.REDIS_URL, **redis_connection_options(settings.REDIS_URL, timeout=3))
         pubsub = r.pubsub()
         await pubsub.subscribe(channel)
         logger.debug("SSE: subscribed to %s", channel)

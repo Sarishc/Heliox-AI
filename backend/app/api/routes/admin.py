@@ -452,21 +452,17 @@ def ingest_mock_job_data(
 
         # Run async ingestion service in sync context
         import asyncio
-        from sqlalchemy.ext.asyncio import (
-            create_async_engine,
-            AsyncSession as AsyncSessionClass,
-        )
+        from sqlalchemy.ext.asyncio import AsyncSession as AsyncSessionClass
         from sqlalchemy.orm import sessionmaker
         from app.core.config import get_settings
 
         local_settings = get_settings()
 
-        # Convert DATABASE_URL to async format
-        async_db_url = local_settings.DATABASE_URL.replace("postgresql+psycopg2://", "postgresql+asyncpg://")
+        from app.core.db import make_async_engine
 
         async def run_ingestion():
-            # Create async engine and session
-            engine = create_async_engine(async_db_url, echo=False)
+            # Create async engine and session (UTC session zone, like the sync engine)
+            engine = make_async_engine(local_settings.DATABASE_URL)
             async_session_maker = sessionmaker(engine, class_=AsyncSessionClass, expire_on_commit=False)
 
             async with async_session_maker() as session:

@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   DollarSign,
   TrendingDown,
@@ -205,7 +206,7 @@ function ROIContent() {
               </span>
             </div>
             <p className="mt-1 text-xs text-heliox-text-secondary">
-              {data.recommendation_count} opportunity{data.recommendation_count !== 1 ? "s" : ""} identified
+              {data.recommendation_count} {data.recommendation_count === 1 ? "opportunity" : "opportunities"} identified
             </p>
           </CardContent>
         </Card>
@@ -269,7 +270,7 @@ function ROIContent() {
                     <div>
                       <p className="font-medium text-heliox-text">{cat.label}</p>
                       <p className="text-xs text-heliox-text-muted">
-                        {cat.count} opportunity{cat.count !== 1 ? "s" : ""}
+                        {cat.count} {cat.count === 1 ? "opportunity" : "opportunities"}
                       </p>
                     </div>
                     <span className="font-semibold text-success-600">
@@ -336,7 +337,11 @@ function ROIContent() {
           <CardContent>
             {data.provider_breakdown.length === 0 ? (
               <p className="py-8 text-center text-sm text-heliox-text-muted">
-                No provider data. Connect AWS, GCP, or Azure integrations.
+                No provider data yet.{" "}
+                <Link href="/settings/integrations" className="font-semibold text-brand-600 hover:underline">
+                  Connect a data source
+                </Link>{" "}
+                to see spend by provider.
               </p>
             ) : (
               <div className="flex flex-wrap gap-4">

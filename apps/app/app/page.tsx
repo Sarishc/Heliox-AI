@@ -21,6 +21,8 @@ import { useDashboardFilters } from "@/components/DashboardFiltersContext";
 
 import {
   isDemoMode,
+  isDemoModeAvailable,
+  setDemoMode,
   generateExecutiveKPIs,
   generateTopTeams,
   generateTopModels,
@@ -47,10 +49,12 @@ interface ModelData {
   id: string;
   model: string;
   provider: string;
-  instances: number;
-  hours: number;
+  daysWithSpend: number;
+  /** Allocated GPU-hours from the agent; null when no usage data was reported. */
+  hours: number | null;
   cost: number;
-  utilizationPercent: number;
+  /** Busy / allocated from the agent; null when not measured. */
+  utilizationPercent: number | null;
 }
 
 interface IdleJobData {
@@ -249,19 +253,19 @@ function DashboardContent() {
       ),
     },
     {
-      key: "instances",
-      label: "Instances",
+      key: "daysWithSpend",
+      label: "Days with spend",
       align: "right",
       width: "15%",
       className: "font-mono-tabular",
     },
     {
       key: "hours",
-      label: "Hours",
+      label: "GPU-hours",
       align: "right",
       width: "15%",
       className: "font-mono-tabular",
-      render: (item) => item.hours.toLocaleString(),
+      render: (item) => (item.hours === null ? "Not measured" : item.hours.toLocaleString()),
     },
     {
       key: "cost",
@@ -276,20 +280,23 @@ function DashboardContent() {
       label: "Utilization",
       align: "center",
       width: "25%",
-      render: (item) => (
-        <div className="flex items-center justify-center gap-2">
-          <div
-            className="w-20 h-1.5 rounded-full overflow-hidden"
-            style={{ background: "var(--muted)" }}
-          >
+      render: (item) =>
+        item.utilizationPercent === null ? (
+          <span className="text-xs text-heliox-text-muted">Not measured</span>
+        ) : (
+          <div className="flex items-center justify-center gap-2">
             <div
-              className="h-full rounded-full"
-              style={{ width: `${item.utilizationPercent}%`, background: "#8b5cf6" }}
-            />
+              className="w-20 h-1.5 rounded-full overflow-hidden"
+              style={{ background: "var(--muted)" }}
+            >
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${item.utilizationPercent}%`, background: "#8b5cf6" }}
+              />
+            </div>
+            <span className="text-xs font-mono-tabular">{item.utilizationPercent}%</span>
           </div>
-          <span className="text-xs font-mono-tabular">{item.utilizationPercent}%</span>
-        </div>
-      ),
+        ),
     },
   ];
 
@@ -634,7 +641,7 @@ function DashboardContent() {
                 className="mb-1"
                 style={{ fontSize: "16px", fontWeight: 700, color: "var(--foreground)" }}
               >
-                Connect your cloud data
+                Connect more cloud data
               </h3>
               <p
                 className="mb-4 max-w-lg"
@@ -644,8 +651,8 @@ function DashboardContent() {
                   lineHeight: 1.6,
                 }}
               >
-                You&apos;re seeing sample data above. Connect AWS, GCP, or Azure to see real GPU
-                costs, enable AI forecasting, and unlock optimization recommendations.
+                The figures above cover the data Heliox has received so far. Connect AWS, GCP, or
+                Azure to include the rest of your GPU costs.
               </p>
               <div className="flex flex-wrap gap-3">
                 <Button
@@ -656,17 +663,16 @@ function DashboardContent() {
                 >
                   Connect cloud data
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  icon={<Zap className="w-3.5 h-3.5" />}
-                  onClick={() => {
-                    localStorage.setItem("heliox_demo_mode", "true");
-                    window.location.reload();
-                  }}
-                >
-                  Enable demo mode
-                </Button>
+                {isDemoModeAvailable() && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={<Zap className="w-3.5 h-3.5" />}
+                    onClick={() => setDemoMode(true)}
+                  >
+                    Enable demo mode
+                  </Button>
+                )}
               </div>
             </div>
             <div className="hidden xl:flex flex-col gap-2.5 shrink-0">
@@ -692,7 +698,7 @@ function DashboardContent() {
 
 export default function DashboardPage() {
   return (
-    <EnterpriseLayout teamName="Demo Team">
+    <EnterpriseLayout>
       <DashboardContent />
     </EnterpriseLayout>
   );

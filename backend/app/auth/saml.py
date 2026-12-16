@@ -1,12 +1,15 @@
 """SAML 2.0 authentication for Okta and other IdPs."""
 
 import hashlib
+import json
 import logging
 import secrets
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional, Tuple
+from urllib.parse import urlsplit
 from uuid import UUID
 
+from email_validator import EmailNotValidError, validate_email
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -20,7 +23,6 @@ def _ensure_saml_imported() -> None:
         return
     try:
         from onelogin.saml2.auth import OneLogin_Saml2_Auth  # noqa: F401
-        from onelogin.saml2.metadata import OneLogin_Saml2_Metadata  # noqa: F401
         from onelogin.saml2.settings import OneLogin_Saml2_Settings  # noqa: F401
 
         _SAML_AVAILABLE = True
@@ -30,6 +32,7 @@ def _ensure_saml_imported() -> None:
         _SAML_IMPORT_ERROR = str(e)
 
 
+from app.core.cache import require_redis
 from app.core.config import get_settings
 from app.core.security import create_access_token
 from app.auth.security import ACCESS_TOKEN_EXPIRE_MINUTES
@@ -43,19 +46,20 @@ from app.models.oauth_identity import OAuthIdentity, OAuthProvider
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
-# State cache for SAML flow (team_id, relay_state) - use Redis in production
-_saml_state_cache: Dict[str, dict] = {}
+# A sign-in in progress lives in Redis, shared by every worker, and is used once. It belongs to the
+# browser that started it: that browser holds a random binding in a cookie, Redis holds its SHA-256.
+# The IdP posts back from its own site, so the cookie has to be SameSite=None.
+STATE_TTL_SECONDS = 600
+_STATE_KEY_PREFIX = "saml:login_state:"
+SAML_TX_COOKIE = "__Host-heliox_saml_tx"
 
 
 def _get_saml_classes():
-    _ensure_saml_imported()
-    if not _SAML_AVAILABLE:
-        raise ValueError("SAML not available")
+    _check_saml_available()
     from onelogin.saml2.auth import OneLogin_Saml2_Auth
-    from onelogin.saml2.metadata import OneLogin_Saml2_Metadata
     from onelogin.saml2.settings import OneLogin_Saml2_Settings
 
-    return OneLogin_Saml2_Auth, OneLogin_Saml2_Metadata, OneLogin_Saml2_Settings
+    return OneLogin_Saml2_Auth, OneLogin_Saml2_Settings
 
 
 def _check_saml_available() -> None:
@@ -64,22 +68,27 @@ def _check_saml_available() -> None:
         raise ValueError(f"SAML is not available: {_SAML_IMPORT_ERROR or 'missing dependency'}")
 
 
+def _api_base() -> str:
+    return (settings.API_BASE_URL or "http://localhost:8000").rstrip("/")
+
+
+def _acs_url() -> str:
+    """Where the IdP sends people back: the address the browser uses for the API."""
+    return f"{_api_base()}/api/v1/auth/saml/acs"
+
+
 def _build_saml_settings(
     team_id: str,
     saml_config: TeamSamlConfig,
-    acs_url: str,
     slo_url: Optional[str] = None,
 ):
-    """Build python3-saml settings dict for a team."""
-    base_url = settings.FRONTEND_URL or "http://localhost:3000"
-    api_base = settings.API_BASE_URL or "http://localhost:8000"
-    sp_entity_id = f"{api_base}/api/v1/auth/saml/metadata"
-    sp_acs = acs_url or f"{api_base}/api/v1/auth/saml/acs"
+    """python3-saml settings for a team. Raises ValueError if the saved IdP settings are unusable."""
+    sp_entity_id = f"{_api_base()}/api/v1/auth/saml/metadata"
 
     sp_config = {
         "entityId": sp_entity_id,
         "assertionConsumerService": {
-            "url": sp_acs,
+            "url": _acs_url(),
             "binding": "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST",
         },
         "NameIDFormat": "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress",
@@ -92,10 +101,12 @@ def _build_saml_settings(
             "binding": "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect",
         }
 
-    _, _, OneLogin_Saml2_Settings = _get_saml_classes()
+    _, OneLogin_Saml2_Settings = _get_saml_classes()
     config = {
         "strict": True,
         "debug": settings.ENV == "dev",
+        # The assertion itself must be signed, not only the envelope around it, and not with SHA-1
+        "security": {"wantAssertionsSigned": True, "rejectDeprecatedAlgorithm": True},
         "sp": sp_config,
         "idp": {
             "entityId": saml_config.idp_entity_id,
@@ -106,42 +117,45 @@ def _build_saml_settings(
             "x509cert": saml_config.idp_x509_cert,
         },
     }
-    return OneLogin_Saml2_Settings(config)
+    from onelogin.saml2.errors import OneLogin_Saml2_Error
+
+    try:
+        return OneLogin_Saml2_Settings(config)
+    except OneLogin_Saml2_Error as exc:
+        logger.warning(f"Unusable SAML settings for team {team_id}: {exc}")
+        raise ValueError("This team's SAML settings are not valid") from exc
 
 
-def store_saml_state(team_id: str, relay_state: Optional[str] = None) -> str:
-    """Store state for SAML flow validation. Returns state token."""
-    state = secrets.token_urlsafe(32)
-    _saml_state_cache[state] = {
-        "team_id": team_id,
-        "relay_state": relay_state,
-        "created_at": datetime.utcnow(),
-    }
-    # Cleanup old (10 min)
-    cutoff = datetime.utcnow() - timedelta(minutes=10)
-    for k in list(_saml_state_cache.keys()):
-        if _saml_state_cache[k]["created_at"] < cutoff:
-            del _saml_state_cache[k]
-    return state
+def _binding_digest(binding: str) -> str:
+    return hashlib.sha256(binding.encode()).hexdigest()
 
 
-def validate_and_pop_saml_state(state: str) -> Optional[dict]:
-    """Validate and consume SAML state."""
-    data = _saml_state_cache.pop(state, None)
-    if not data:
+def store_saml_state(state: str, team_id: str, request_id: str, binding: str) -> None:
+    """Record a sign-in for ten minutes. HTTP 503 if Redis is down: it is not kept anywhere else."""
+    record = {"team_id": team_id, "request_id": request_id, "binding_sha256": _binding_digest(binding)}
+    require_redis().setex(f"{_STATE_KEY_PREFIX}{state}", STATE_TTL_SECONDS, json.dumps(record))
+
+
+def validate_and_pop_saml_state(state: str, binding: Optional[str]) -> Optional[dict]:
+    """Consume a sign-in; None if it is unknown, expired, already used or another browser's."""
+    if not state or len(state) > 128:
         return None
-    if datetime.utcnow() - data["created_at"] > timedelta(minutes=10):
+    raw = require_redis().getdel(f"{_STATE_KEY_PREFIX}{state}")
+    if not raw:
         return None
-    return data
+    record = json.loads(raw)
+    if not binding or not secrets.compare_digest(_binding_digest(binding), record["binding_sha256"]):
+        logger.warning("SAML sign-in refused: not the browser that started it")
+        return None
+    return record
 
 
 def init_saml_login(
     db: Session,
     team_id: str,
-    relay_state: Optional[str] = None,
-) -> Tuple[str, str]:
+) -> Tuple[str, str, str]:
     """
-    Initiate SAML login. Returns (redirect_url, state).
+    Initiate SAML login. Returns (redirect_url, state, binding); the binding goes in the browser's cookie.
     Raises ValueError if team has no valid SAML config.
     """
     _check_saml_available()
@@ -164,51 +178,57 @@ def init_saml_login(
     if not saml_config:
         raise ValueError("SAML is not configured for this team")
 
-    api_base = settings.API_BASE_URL or "http://localhost:8000"
-    acs_url = f"{api_base}/api/v1/auth/saml/acs"
-    saml_settings = _build_saml_settings(str(team_id), saml_config, acs_url)
-
-    OneLogin_Saml2_Auth, _, _ = _get_saml_classes()
-    state = store_saml_state(str(team_id), relay_state)
-    auth = OneLogin_Saml2_Auth(
-        _prepare_request_for_toolkit(relay_state=state),
-        saml_settings.get_settings_data(),
-    )
+    OneLogin_Saml2_Auth, _ = _get_saml_classes()
+    auth = OneLogin_Saml2_Auth(_prepare_request_for_toolkit(), _build_saml_settings(str(team_id), saml_config))
+    state, binding = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     redirect_url = auth.login(return_to=state)
-    return redirect_url, state
+    store_saml_state(state, str(team_id), auth.get_last_request_id(), binding)
+    return redirect_url, state, binding
 
 
-def _prepare_request_for_toolkit(
-    request_method: str = "GET",
-    get_data: Optional[Dict] = None,
-    post_data: Optional[Dict] = None,
-    relay_state: Optional[str] = None,
-) -> Dict[str, Any]:
-    """Build request dict for OneLogin_Saml2_Auth."""
+def _prepare_request_for_toolkit(post_data: Optional[Dict] = None) -> Dict[str, Any]:
+    """
+    The request as the IdP addressed it. The library checks a response's destination against this, so
+    it comes from the configured address, never from request headers (which a proxy changes).
+    """
+    acs = urlsplit(_acs_url())
     return {
-        "https": ("on" if getattr(settings, "ENV", "dev") in ("production", "staging") else "off"),
-        "http_host": "localhost",
-        "server_port": 8000,
+        "https": "on" if acs.scheme == "https" else "off",
+        "http_host": acs.netloc,
         "script_name": "",
-        "get_data": get_data or {},
+        "path_info": acs.path,
+        "get_data": {},
         "post_data": post_data or {},
-        "request_uri": "/api/v1/auth/saml/acs",
-        "query_string": "",
-        "request_method": request_method,
     }
+
+
+def _answers_request(response_xml: str, request_id: str) -> bool:
+    """
+    True if the signed assertion names our request. The library accepts an assertion that names none, and
+    the envelope's InResponseTo may be unsigned, so either would let an old assertion be used again.
+    """
+    from onelogin.saml2.constants import OneLogin_Saml2_Constants
+    from onelogin.saml2.xml_utils import OneLogin_Saml2_XML
+
+    confirmations = OneLogin_Saml2_XML.to_etree(response_xml).iter(
+        f"{{{OneLogin_Saml2_Constants.NS_SAML}}}SubjectConfirmationData"
+    )
+    named = {c.get("InResponseTo") for c in confirmations}
+    return named == {request_id}
 
 
 def process_saml_response(
     db: Session,
     saml_response: str,
     relay_state: str,
+    binding: Optional[str],
 ) -> Tuple[User, UUID, str]:
     """
     Process SAML response. Returns (user, team_id, session_token).
     Raises ValueError on validation failure.
     """
     _check_saml_available()
-    state_data = validate_and_pop_saml_state(relay_state)
+    state_data = validate_and_pop_saml_state(relay_state, binding)
     if not state_data:
         raise ValueError("Invalid or expired SAML state")
 
@@ -228,23 +248,24 @@ def process_saml_response(
     if not saml_config:
         raise ValueError("SAML is not configured for this team")
 
-    api_base = settings.API_BASE_URL or "http://localhost:8000"
-    acs_url = f"{api_base}/api/v1/auth/saml/acs"
-    saml_settings = _build_saml_settings(team_id, saml_config, acs_url)
-
-    OneLogin_Saml2_Auth, _, _ = _get_saml_classes()
+    OneLogin_Saml2_Auth, _ = _get_saml_classes()
     auth = OneLogin_Saml2_Auth(
-        _prepare_request_for_toolkit(
-            request_method="POST",
-            post_data={"SAMLResponse": saml_response, "RelayState": relay_state},
-        ),
-        saml_settings.get_settings_data(),
+        _prepare_request_for_toolkit({"SAMLResponse": saml_response, "RelayState": relay_state}),
+        _build_saml_settings(team_id, saml_config),
     )
-    auth.process_response()
+    try:
+        # Only the answer to the request this browser started
+        auth.process_response(request_id=state_data["request_id"])
+    except Exception as exc:  # the library raises on input it cannot parse
+        logger.warning("Unreadable SAML response: %r", exc)
+        raise ValueError("SAML validation failed: unreadable response") from exc
     errors = auth.get_errors()
     if errors:
-        logger.warning(f"SAML validation errors: {errors}")
+        logger.warning("SAML validation errors: %s (%r)", errors, auth.get_last_error_reason())
         raise ValueError(f"SAML validation failed: {errors[0] if errors else 'Unknown'}")
+
+    if not _answers_request(auth.get_last_response_xml(), state_data["request_id"]):
+        raise ValueError("SAML validation failed: not an answer to this sign-in")
 
     attrs = auth.get_attributes()
     name_id = auth.get_nameid()
@@ -260,6 +281,10 @@ def process_saml_response(
     )
     if not email:
         raise ValueError("SAML assertion missing email")
+    try:
+        validate_email(email, check_deliverability=False)
+    except EmailNotValidError as exc:
+        raise ValueError("SAML assertion has no valid email address") from exc
 
     # Domain check if team enforces
     if team.sso_enforce_domain and team.allowed_email_domains:
@@ -412,15 +437,5 @@ def _upsert_saml_identity(
 
 def get_sp_metadata(team_id: str, saml_config: TeamSamlConfig) -> str:
     """Generate SP metadata XML for IdP configuration."""
-    _check_saml_available()
-    api_base = settings.API_BASE_URL or "http://localhost:8000"
-    acs_url = f"{api_base}/api/v1/auth/saml/acs"
-    saml_settings = _build_saml_settings(team_id, saml_config, acs_url)
-    _, OneLogin_Saml2_Metadata, _ = _get_saml_classes()
-    metadata_gen = OneLogin_Saml2_Metadata(
-        saml_settings.get_settings_data(),
-        False,
-        None,
-        None,
-    )
-    return metadata_gen.get_metadata()
+    metadata = _build_saml_settings(team_id, saml_config).get_sp_metadata()
+    return metadata.decode() if isinstance(metadata, bytes) else metadata

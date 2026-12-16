@@ -24,7 +24,7 @@ from app.billing.stripe_client import (
     handle_subscription_deleted,
     update_team_entitlements,
 )
-from app.billing.plans import get_plan_info
+from app.billing.plans import get_plan_entitlements, get_plan_info
 from app.core.plan_enforcement import get_plan_features
 from app.core.plans import billing_plan_to_tier
 from app.integrations.models import IntegrationConnection
@@ -92,7 +92,7 @@ class SubscriptionResponse(BaseModel):
     team_id: str
     plan: str
     status: str
-    stripe_customer_id: str
+    stripe_customer_id: Optional[str]
     stripe_subscription_id: Optional[str]
     current_period_end: Optional[str]
     cancel_at_period_end: bool
@@ -251,32 +251,22 @@ async def get_subscription(
     # Get entitlements
     entitlement = db.query(TeamEntitlement).filter(TeamEntitlement.team_id == auth_ctx.team_id).first()
 
-    # If no subscription exists, create free tier — requires Stripe to be configured
+    # A team that never opened checkout has no Stripe customer. Viewing its plan must not create one, or
+    # depend on Stripe being reachable: checkout creates the customer when the team buys.
     if not subscription:
-        _require_stripe()
-
-        from app.models.team import Team
-
-        team = db.query(Team).filter(Team.id == auth_ctx.team_id).first()
-
-        if not team:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
-
-        # Create Stripe customer
-        stripe_customer_id = create_stripe_customer(team_id=auth_ctx.team_id, team_name=team.name)
-
-        # Create subscription record
-        subscription = TeamSubscription(
-            team_id=auth_ctx.team_id,
-            stripe_customer_id=stripe_customer_id,
-            plan=BillingPlan.FREE,
+        plan = BillingPlan(entitlement.plan) if entitlement else BillingPlan.FREE
+        defaults = get_plan_entitlements(plan)
+        return SubscriptionResponse(
+            team_id=str(auth_ctx.team_id),
+            plan=plan.value,
+            status=SubscriptionStatus.ACTIVE.value,
+            stripe_customer_id=None,
+            stripe_subscription_id=None,
+            current_period_end=None,
+            cancel_at_period_end=False,
+            limits=entitlement.limits if entitlement else defaults["limits"],
+            features=entitlement.features if entitlement else defaults["features"],
         )
-        db.add(subscription)
-        db.commit()
-        db.refresh(subscription)
-
-        # Create entitlements
-        entitlement = update_team_entitlements(db, auth_ctx.team_id, BillingPlan.FREE)
 
     # String-backed SQLAlchemy columns deserialize to plain strings after a
     # database round-trip. Normalize them before plan logic and serialization.
@@ -352,7 +342,7 @@ async def get_plan_details(
         db.query(IntegrationConnection)
         .filter(
             IntegrationConnection.team_id == team_id,
-            IntegrationConnection.status != "deleted",
+            IntegrationConnection.deleted_at.is_(None),
         )
         .count()
     )

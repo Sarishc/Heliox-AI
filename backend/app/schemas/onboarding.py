@@ -1,5 +1,7 @@
 """Schemas for onboarding flow."""
 
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
@@ -12,6 +14,11 @@ class OnboardingStatusResponse(BaseModel):
     has_slack_webhook: bool = False
     can_manage: bool = False
     role: str = "unknown"
+    # HLX-075: has any cost or usage data arrived for the team yet?
+    has_data: bool = False
+    first_data_at: datetime | None = None
+    last_data_at: datetime | None = None
+    cost_days: int = 0
 
 
 class OnboardingRequest(BaseModel):

@@ -1,6 +1,7 @@
 """Slack notification service for Heliox alerts."""
 
 import asyncio
+import html
 import logging
 from datetime import timedelta, date
 from typing import Dict, List, Optional
@@ -214,7 +215,8 @@ class SlackNotificationService:
                         "type": "mrkdwn",
                         "text": (
                             f"*{anomaly.get('type')}*\n"
-                            f"{anomaly.get('message')}\n"
+                            # Names jobs and models, which the customer chooses: no Slack mentions or links
+                            f"{html.escape(str(anomaly.get('message')), quote=False)}\n"
                             f"Severity: {anomaly.get('severity', 'unknown')}"
                         ),
                     },

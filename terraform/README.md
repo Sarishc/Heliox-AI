@@ -305,7 +305,7 @@ aws ecs describe-services \
 aws logs tail /ecs/heliox-production --follow
 
 # Test API endpoint
-curl https://heliox.company.com/health
+curl https://api.heliox.company.com/health
 ```
 
 ### Step 8: Initial Setup

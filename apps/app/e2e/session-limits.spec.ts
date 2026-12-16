@@ -90,6 +90,17 @@ test("signing out, or never having signed in, shows no notice", async ({ page })
   await expect(page.getByText(NOTICE)).toHaveCount(0);
 });
 
+test("an outage offers a retry instead of the sign-in page", async ({ page }) => {
+  await signUp(page);
+  await page.route("**/api/v1/me", (route) => route.fulfill({ status: 503, body: "{}" }));
+  await page.goto(BASE_URL + HERE);
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible({ timeout: 20_000 });
+  await page.unroute("**/api/v1/me");
+  await retry.click();
+  await expect(page.getByRole("button", { name: /^Notifications/ })).toBeVisible({ timeout: 30_000 });
+});
+
 test("sign-in opens pages on this site only", async ({ page }) => {
   const email = await signUp(page);
   await page.context().clearCookies();

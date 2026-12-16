@@ -108,10 +108,10 @@ async def test_optional_resolution_keeps_active_user(db_session: Session):
     assert ctx is not None
 
 
-async def test_event_stream_refuses_inactive_user(db_session: Session):
+def test_event_stream_refuses_inactive_user(db_session: Session):
     _, token = _member(db_session, active=False)
     with pytest.raises(HTTPException) as exc:
-        await _resolve_team_id(_request(token), db_session)
+        _resolve_team_id(_request(token), db_session)
     assert exc.value.status_code == 401
 
 

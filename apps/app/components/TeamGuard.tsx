@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useSessionActivity } from "@/hooks/useSessionActivity";
-import { fetchJson } from "@/lib/api";
+import { fetchApi } from "@/lib/api";
 import { safeReturnPath } from "@/lib/return-path";
 import { goToLogin, markSignedIn, takeReturnPath } from "@/lib/session";
 
@@ -18,6 +18,8 @@ const PUBLIC_PATHS = ["/login", "/signup", "/onboarding"];
 export function TeamGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [signedIn, setSignedIn] = useState(false);
   useSessionActivity(signedIn);
 
@@ -33,8 +35,16 @@ export function TeamGuard({ children }: { children: React.ReactNode }) {
     // All protected routes must still pass the /api/v1/me check regardless of demo mode.
 
     let cancelled = false;
-    fetchJson<MeResponse>("/api/v1/me", { skipAuthRedirect: true })
-      .then((me) => {
+    setFailed(false);
+    fetchApi("/api/v1/me", { skipAuthRedirect: true })
+      .then(async (response) => {
+        if (cancelled) return;
+        if (response.status === 401) {
+          goToLogin();
+          return;
+        }
+        if (!response.ok) throw new Error(response.statusText);
+        const me: MeResponse = await response.json();
         if (cancelled) return;
         if (!me.team_id) {
           window.location.href = "/onboarding";
@@ -50,14 +60,24 @@ export function TeamGuard({ children }: { children: React.ReactNode }) {
         setReady(true);
       })
       .catch(() => {
-        if (cancelled) return;
-        goToLogin();
+        if (!cancelled) setFailed(true);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [pathname]);
+  }, [pathname, attempt]);
+
+  if (!ready && failed) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center" role="alert">
+        <p>We couldn&apos;t reach Heliox. Check your connection and try again.</p>
+        <button type="button" className="auth-primary px-5" onClick={() => setAttempt((n) => n + 1)}>
+          Try again
+        </button>
+      </div>
+    );
+  }
 
   if (!ready) {
     return (

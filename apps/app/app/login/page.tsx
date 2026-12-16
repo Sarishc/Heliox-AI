@@ -46,6 +46,7 @@ function LoginPageContent() {
   const emailError = emailTouched && !EMAIL_PATTERN.test(email) ? "Enter a valid work email." : null;
 
   useEffect(() => {
+    rememberReturnPath("/"); // forget the page of an earlier, unfinished SSO sign-in
     const kind = searchParams.get("error");
     const message = searchParams.get("message");
     // Google codes get fixed text only; ?message= is never shown for them
@@ -87,7 +88,6 @@ function LoginPageContent() {
       setDemoMode(false, false);
       setSuccess("Authenticated. Opening your workspace…");
       const redirect = safeReturnPath(searchParams.get("redirect"), window.location.origin);
-      rememberReturnPath("/");
       window.setTimeout(() => window.location.assign(redirect), 350);
     } catch {
       setError("Unable to reach Heliox. Check your connection and try again.");

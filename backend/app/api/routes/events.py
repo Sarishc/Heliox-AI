@@ -36,6 +36,7 @@ from typing import Any, AsyncGenerator, Optional
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -60,7 +61,7 @@ RECONNECT_MS = 5000
 # ── Auth: accepts X-API-Key header OR JWT session cookie ─────────────────────
 
 
-async def _resolve_team_id(
+def _resolve_team_id(
     request: Request,
     db: Session = Depends(get_db),
 ) -> UUID:
@@ -91,11 +92,11 @@ async def _resolve_team_id(
     )
 
 
-async def _still_allowed(request: Request, team_id: UUID) -> bool:
+def _still_allowed(request: Request, team_id: UUID) -> bool:
     """Whether the caller could open this stream again now: not signed out, idle, disabled, moved or revoked."""
     db = SessionLocal()
     try:
-        return await _resolve_team_id(request, db) == team_id
+        return _resolve_team_id(request, db) == team_id
     except HTTPException:
         return False  # also when Redis is down: the browser reconnects once it is back
     finally:
@@ -277,7 +278,7 @@ async def event_stream(
                 if chunk.startswith("id: ping-") and acquire_conn_slot(team_id_str, conn_id) is False:
                     break
                 # Checked at every ping and before every event, so nothing is sent after the session ends
-                if chunk.startswith("id: ") and not await _still_allowed(request, team_id):
+                if chunk.startswith("id: ") and not await run_in_threadpool(_still_allowed, request, team_id):
                     break
                 yield chunk
         finally:

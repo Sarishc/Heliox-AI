@@ -80,8 +80,9 @@ Expected output:
 Got an API key (43 characters)
 ```
 
-The full key is shown only once: keep it somewhere safe. Everything below uses it, in the
-`X-API-Key` header.
+The full key is shown only once: keep it somewhere safe. The steps below send data with it, in the
+`X-API-Key` header. On the free plan a key can only send data, so the steps that read data use your
+sign-in cookie instead.
 
 ## 4. Send data
 
@@ -149,7 +150,7 @@ Expected output, every 10 seconds:
 Its readings are in Heliox under the GPU type `mock-gpu`:
 
 ```bash
-curl -sf "http://localhost:8000/api/v1/usage/?start_date=$(date -u +%F)" -H "X-API-Key: $API_KEY"
+curl -sf "http://localhost:8000/api/v1/usage/?start_date=$(date -u +%F)" -b heliox-cookies.txt
 ```
 
 Expected output:
@@ -167,7 +168,7 @@ Uploading a CSV of costs from the dashboard is not self-serve yet; use `/api/v1/
 
 ```bash
 curl -sf "http://localhost:8000/api/v1/analytics/spend?start=2026-01-01&end=2026-01-02" \
-  -H "X-API-Key: $API_KEY"
+  -b heliox-cookies.txt
 ```
 
 Expected output:

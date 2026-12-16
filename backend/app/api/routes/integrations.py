@@ -228,7 +228,7 @@ def create_integration_connection(
         db.query(IntegrationConnection)
         .filter(
             IntegrationConnection.team_id == auth_ctx.team_id,
-            IntegrationConnection.status != "deleted",
+            IntegrationConnection.deleted_at.is_(None),
         )
         .count()
     )

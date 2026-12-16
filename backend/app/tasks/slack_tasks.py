@@ -2,8 +2,10 @@
 
 import asyncio
 import logging
-from typing import Optional
+from typing import Awaitable, Callable, Optional
 from uuid import UUID
+
+from sqlalchemy.orm import Session
 
 from app.celery_app import celery_app
 from app.core.db import SessionLocal
@@ -22,7 +24,7 @@ logger = logging.getLogger(__name__)
 def _team_ids_with_alerts_enabled(db) -> list[UUID]:
     """Teams with Slack or email alerts enabled."""
     slack_teams = {
-        UUID(r.team_id)
+        r.team_id
         for r in db.query(AlertSettings)
         .filter(
             AlertSettings.enable_slack.is_(True),
@@ -31,7 +33,7 @@ def _team_ids_with_alerts_enabled(db) -> list[UUID]:
         .all()
     }
     email_teams = {
-        UUID(r.team_id)
+        r.team_id
         for r in db.query(AlertSettings)
         .filter(
             AlertSettings.enable_email.is_(True),
@@ -43,49 +45,55 @@ def _team_ids_with_alerts_enabled(db) -> list[UUID]:
     return list(slack_teams | email_teams)
 
 
+def _run_for_teams(
+    task,
+    what: str,
+    send: Callable[[Session, UUID], Awaitable[bool]],
+    team_ids: Optional[list[str]] = None,
+    **task_kwargs,
+) -> bool:
+    """
+    Run `send` for each team with alerts enabled; True if anything was sent.
+
+    One team's failure does not hold up the others, and only the failed teams are retried, so
+    nobody gets the same report twice. Each call gets its own event loop: other tasks in the same
+    worker use asyncio.run() too, which leaves no current loop to pick up.
+    """
+    db = SessionLocal()
+    try:
+        teams = [UUID(t) for t in team_ids] if team_ids else _team_ids_with_alerts_enabled(db)
+        sent, failed, error = False, [], None
+        for team_id in teams:
+            try:
+                sent = asyncio.run(send(db, team_id)) or sent
+            except Exception as e:
+                logger.error(f"{what} failed for team {team_id}: {e}", exc_info=True)
+                db.rollback()
+                failed.append(str(team_id))
+                error = e
+    finally:
+        db.close()
+
+    if failed:
+        raise task.retry(exc=error, args=(), kwargs={**task_kwargs, "team_ids": failed})
+    logger.info(f"{what}: {'sent' if sent else 'nothing to send'} ({len(teams)} team(s))")
+    return sent
+
+
 @celery_app.task(
     name="app.tasks.slack_tasks.check_burn_rate_task",
     bind=True,
     max_retries=3,
     default_retry_delay=300,  # 5 minutes
 )
-def check_burn_rate_task(self, date_str: Optional[str] = None):
-    """
-    Celery task to check burn rate and send alert if threshold exceeded.
+def check_burn_rate_task(self, date_str: Optional[str] = None, team_ids: Optional[list[str]] = None):
+    """Alert teams whose burn rate passed their threshold on `date_str` (YYYY-MM-DD, default yesterday)."""
 
-    Args:
-        date_str: Date to check (YYYY-MM-DD). Defaults to yesterday.
-    """
-    logger.info(f"Starting burn rate check task for date: {date_str or 'yesterday'}")
+    def send(db: Session, team_id: UUID):
+        return check_and_send_burn_rate_alert(db, team_id, date_str)
 
-    db = SessionLocal()
-    try:
-        # Run async function in sync context
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            # If loop is running, create new one
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-
-        team_ids = _team_ids_with_alerts_enabled(db)
-        alert_sent = False
-        for team_id in team_ids:
-            sent = loop.run_until_complete(check_and_send_burn_rate_alert(db, team_id, date_str))
-            alert_sent = alert_sent or sent
-
-        if alert_sent:
-            logger.info("Burn rate alert sent successfully")
-        else:
-            logger.info("No burn rate alert needed")
-
-        return {"alert_sent": alert_sent, "date": date_str}
-
-    except Exception as e:
-        logger.error(f"Burn rate check task failed: {e}", exc_info=True)
-        # Retry the task
-        raise self.retry(exc=e)
-    finally:
-        db.close()
+    sent = _run_for_teams(self, "Burn rate check", send, team_ids, date_str=date_str)
+    return {"alert_sent": sent, "date": date_str}
 
 
 @celery_app.task(
@@ -94,39 +102,9 @@ def check_burn_rate_task(self, date_str: Optional[str] = None):
     max_retries=3,
     default_retry_delay=300,  # 5 minutes
 )
-def check_idle_spend_task(self):
-    """
-    Celery task to check for idle spend and send alert if high-severity issues found.
-    """
-    logger.info("Starting idle spend check task")
-
-    db = SessionLocal()
-    try:
-        # Run async function in sync context
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-
-        team_ids = _team_ids_with_alerts_enabled(db)
-        alert_sent = False
-        for team_id in team_ids:
-            sent = loop.run_until_complete(check_and_send_idle_spend_alert(db, team_id))
-            alert_sent = alert_sent or sent
-
-        if alert_sent:
-            logger.info("Idle spend alert sent successfully")
-        else:
-            logger.info("No idle spend alert needed")
-
-        return {"alert_sent": alert_sent}
-
-    except Exception as e:
-        logger.error(f"Idle spend check task failed: {e}", exc_info=True)
-        # Retry the task
-        raise self.retry(exc=e)
-    finally:
-        db.close()
+def check_idle_spend_task(self, team_ids: Optional[list[str]] = None):
+    """Alert teams with high-severity idle spend."""
+    return {"alert_sent": _run_for_teams(self, "Idle spend check", check_and_send_idle_spend_alert, team_ids)}
 
 
 @celery_app.task(
@@ -135,38 +113,9 @@ def check_idle_spend_task(self):
     max_retries=3,
     default_retry_delay=600,  # 10 minutes
 )
-def send_daily_summary_task(self):
-    """
-    Celery task to send daily summary report.
-    """
-    logger.info("Starting daily summary task")
-
-    db = SessionLocal()
-    try:
-        # Run async function in sync context
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-
-        team_ids = _team_ids_with_alerts_enabled(db)
-        sent = False
-        for team_id in team_ids:
-            sent = sent or loop.run_until_complete(send_daily_summary_report(db, team_id))
-
-        if sent:
-            logger.info("Daily summary sent successfully")
-        else:
-            logger.info("Daily summary not sent (webhook not configured)")
-
-        return {"sent": sent}
-
-    except Exception as e:
-        logger.error(f"Daily summary task failed: {e}", exc_info=True)
-        # Retry the task
-        raise self.retry(exc=e)
-    finally:
-        db.close()
+def send_daily_summary_task(self, team_ids: Optional[list[str]] = None):
+    """Send the daily summary to each team with alerts enabled."""
+    return {"sent": _run_for_teams(self, "Daily summary", send_daily_summary_report, team_ids)}
 
 
 @celery_app.task(
@@ -175,31 +124,9 @@ def send_daily_summary_task(self):
     max_retries=3,
     default_retry_delay=300,
 )
-def check_anomalies_task(self):
-    """
-    Celery task to check anomalies and send alerts.
-    """
-    logger.info("Starting anomaly detection task")
-
-    db = SessionLocal()
-    try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-
-        team_ids = _team_ids_with_alerts_enabled(db)
-        alert_sent = False
-        for team_id in team_ids:
-            sent = loop.run_until_complete(check_and_send_anomaly_alert(db, team_id))
-            alert_sent = alert_sent or sent
-
-        return {"alert_sent": alert_sent}
-    except Exception as e:
-        logger.error(f"Anomaly detection task failed: {e}", exc_info=True)
-        raise self.retry(exc=e)
-    finally:
-        db.close()
+def check_anomalies_task(self, team_ids: Optional[list[str]] = None):
+    """Alert teams about detected anomalies."""
+    return {"alert_sent": _run_for_teams(self, "Anomaly check", check_and_send_anomaly_alert, team_ids)}
 
 
 @celery_app.task(
@@ -208,26 +135,6 @@ def check_anomalies_task(self):
     max_retries=3,
     default_retry_delay=600,
 )
-def send_weekly_report_task(self):
-    """Celery task to send weekly reports to all teams with alerts enabled."""
-    logger.info("Starting weekly report task")
-    db = SessionLocal()
-    try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-        team_ids = _team_ids_with_alerts_enabled(db)
-        sent = False
-        for team_id in team_ids:
-            sent = sent or loop.run_until_complete(send_weekly_report_report(db, team_id))
-        if sent:
-            logger.info("Weekly report sent successfully")
-        else:
-            logger.info("No weekly report sent (no teams with alerts configured)")
-        return {"sent": sent}
-    except Exception as e:
-        logger.error(f"Weekly report task failed: {e}", exc_info=True)
-        raise self.retry(exc=e)
-    finally:
-        db.close()
+def send_weekly_report_task(self, team_ids: Optional[list[str]] = None):
+    """Send the weekly report to each team with alerts enabled."""
+    return {"sent": _run_for_teams(self, "Weekly report", send_weekly_report_report, team_ids)}

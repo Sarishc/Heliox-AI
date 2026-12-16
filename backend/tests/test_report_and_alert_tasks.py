@@ -1,0 +1,96 @@
+"""HLX-121: scheduled reports and alerts reach every team, and one team's failure affects only that team."""
+
+import asyncio
+from uuid import uuid4
+
+import pytest
+from celery.exceptions import Retry
+
+from app.models.alert_settings import AlertSettings
+from app.models.team import Team
+from app.tasks import slack_tasks
+
+REPORTS = [
+    (slack_tasks.send_daily_summary_task, "send_daily_summary_report"),
+    (slack_tasks.send_weekly_report_task, "send_weekly_report_report"),
+]
+TASKS = REPORTS + [
+    (slack_tasks.check_burn_rate_task, "check_and_send_burn_rate_alert"),
+    (slack_tasks.check_idle_spend_task, "check_and_send_idle_spend_alert"),
+    (slack_tasks.check_anomalies_task, "check_and_send_anomaly_alert"),
+]
+
+
+@pytest.fixture
+def run(monkeypatch):
+    """Run a task's body against three teams; returns the teams it reached and how it retried."""
+    teams = [uuid4() for _ in range(3)]
+
+    def _run(task, sender, failing=(), only=None):
+        reached, retried = [], []
+
+        async def send(db, team_id, *args):
+            reached.append(team_id)
+            if team_id in failing:
+                raise RuntimeError("temporary outage")
+            return True
+
+        def retry(*args, **kwargs):
+            retried.append(kwargs)
+            raise Retry()
+
+        monkeypatch.setattr(slack_tasks, sender, send)
+        monkeypatch.setattr(slack_tasks, "_team_ids_with_alerts_enabled", lambda db: teams)
+        monkeypatch.setattr(task, "retry", retry)
+        try:
+            task.run(**({"team_ids": only} if only else {}))
+        except Retry:
+            pass
+        return reached, retried
+
+    _run.teams = teams
+    return _run
+
+
+@pytest.mark.parametrize("task,sender", TASKS)
+def test_every_team_is_reached(run, task, sender):
+    assert run(task, sender)[0] == run.teams
+
+
+@pytest.mark.parametrize("task,sender", TASKS)
+def test_tasks_still_run_after_a_sync_in_the_same_worker(run, task, sender):
+    """Syncs use asyncio.run(), which leaves the process without a current event loop."""
+
+    async def sync():
+        pass
+
+    asyncio.run(sync())
+    reached, retried = run(task, sender)
+    assert reached == run.teams and not retried
+
+
+@pytest.mark.parametrize("task,sender", TASKS)
+def test_only_the_failed_team_is_retried(run, task, sender):
+    failed = run.teams[0]
+    reached, retried = run(task, sender, failing=(failed,))
+    assert reached == run.teams  # the others are not held up
+    assert [r["kwargs"]["team_ids"] for r in retried] == [[str(failed)]]
+
+    reached, retried = run(task, sender, only=[str(failed)])
+    assert reached == [failed] and not retried
+
+
+def test_teams_with_slack_or_email_enabled_are_found(db_session):
+    teams = [Team(name=f"Team {i}") for i in range(3)]
+    db_session.add_all(teams)
+    db_session.flush()
+    slack, email, off = teams
+    db_session.add_all(
+        [
+            AlertSettings(team_id=slack.id, enable_slack=True, slack_webhook_encrypted="x"),
+            AlertSettings(team_id=email.id, enable_slack=False, enable_email=True, email_recipients="a@example.com"),
+            AlertSettings(team_id=off.id, enable_slack=True, enable_email=True, email_recipients=""),
+        ]
+    )
+    db_session.commit()
+    assert set(slack_tasks._team_ids_with_alerts_enabled(db_session)) == {slack.id, email.id}

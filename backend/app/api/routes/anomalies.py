@@ -22,12 +22,13 @@ router = APIRouter()
 @router.get("", response_model=AnomalyResponse, summary="Detect spend/utilization anomalies")
 def get_anomalies(
     include_explain: bool = Query(False, description="Include metric explainability payload"),
+    lookback_days: int = Query(30, ge=1, le=90, description="How many days back to report spikes for"),
     db: Session = Depends(get_db),
     auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(verify_team_api_key_or_session),
 ) -> Any:
     team_id = get_effective_team_id(auth_ctx)
     service = AnomalyDetectionService(db)
-    result = service.detect(team_id=team_id)
+    result = service.detect(team_id=team_id, lookback_days=lookback_days)
     record_api_usage(db, team_id=team_id, endpoint="anomalies")
     payload = result.__dict__
     if include_explain:
@@ -58,15 +59,20 @@ def get_anomalies(
             },
         )
         point_explain = {}
+        svc = AnomalyDetectionService
+        formula = (
+            f"value > mean + {svc.SPIKE_STD_MULTIPLIER:g} * std and value >= {svc.SPIKE_MIN_RATIO:g} * mean, "
+            f"over the {svc.BASELINE_DAYS} days before"
+        )
         for anomaly in payload.get("anomalies", []):
             if "baseline_mean" in anomaly and "baseline_std" in anomaly:
                 anomaly["baseline_window_days"] = AnomalyDetectionService.BASELINE_DAYS
                 anomaly["spike_std_multiplier"] = AnomalyDetectionService.SPIKE_STD_MULTIPLIER
-                point_explain[anomaly["type"]] = explain_metric(
+                explain = explain_metric(
                     value=anomaly.get("value", 0.0),
                     unit="USD" if anomaly.get("type") == "spend_spike" else "GPU hours",
                     window=f"baseline {AnomalyDetectionService.BASELINE_DAYS}d",
-                    formula="latest_value > mean + spike_std_multiplier * std",
+                    formula=formula,
                     components=[
                         Component(
                             name="baseline_mean",
@@ -94,6 +100,10 @@ def get_anomalies(
                         "telemetry_coverage": 1.0,
                     },
                 )
+                # Each spike carries its own explanation; point_explain keeps one per type for
+                # older clients, the newest (anomalies are sorted newest first).
+                anomaly["explain"] = explain
+                point_explain.setdefault(anomaly["type"], explain)
         if point_explain:
             payload["point_explain"] = point_explain
     return payload

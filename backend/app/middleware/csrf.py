@@ -42,7 +42,7 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         "/api/v1/public",
         "/api/v1/auth/login",
         "/api/v1/auth/register",
-        "/api/v1/auth/google",
+        "/api/v1/auth/google/start",  # not /google/link: that changes a signed-in account
         "/api/v1/auth/set-session",
         "/api/v1/auth/logout",
     }

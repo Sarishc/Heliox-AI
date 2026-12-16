@@ -13,6 +13,7 @@ const DEMO_ACTIONS: OptimizationAction[] = [
   { action: "Enable GPU sharing for model-eval-baseline", rationale: "Evaluation jobs use <25% GPU memory. MIG partitioning allows 4 jobs per GPU, cutting compute cost by 75%.", savings_estimate: 18600, risk_level: "medium", confidence: "medium", roi: 140, payback_period_days: 14 },
   { action: "Schedule feature-extraction-pipeline to off-peak hours", rationale: "Running 9PM–6AM reduces on-demand compute rates by 22% on AWS and GCP. No throughput impact.", savings_estimate: 12400, risk_level: "low", confidence: "high", roi: 95, payback_period_days: 2 },
 ];
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import MetricExplainDrawer from "@/components/ui/MetricExplainDrawer";
 
@@ -106,8 +107,12 @@ export default function OptimizationActions() {
 
   if (actions.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white px-5 py-6 text-sm text-slate-500">
-        No optimization actions found for the selected window.
+      <div className="rounded-2xl border border-slate-200 bg-white">
+        <EmptyState
+          title="No savings opportunities in this period"
+          description="Heliox looks for idle and oversized GPUs in your cost and usage data. Connect a source, or choose a longer period."
+          link={{ label: "Connect a data source", href: "/settings/integrations" }}
+        />
       </div>
     );
   }

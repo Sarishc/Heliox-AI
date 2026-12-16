@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from uuid import UUID
 
 import httpx
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.cache import require_redis
@@ -86,12 +87,15 @@ def _binding_digest(binding: str) -> str:
     return hashlib.sha256(binding.encode("utf-8")).hexdigest()
 
 
-def store_oauth_state(state: str, team_id: str, nonce: str, binding: str) -> None:
+def store_oauth_state(state: str, team_id: str, nonce: str, binding: str, link_user_id: Optional[str] = None) -> None:
     """
     Record a sign-in transaction in Redis for ten minutes. Fails closed (HTTP 503)
     when Redis is unavailable: no transaction is created anywhere else.
     """
     record = {"team_id": team_id, "nonce": nonce, "binding_sha256": _binding_digest(binding)}
+    if link_user_id is not None:
+        # This transaction links Google to a signed-in user instead of signing anyone in
+        record["link_user_id"] = link_user_id
     require_redis().setex(f"{_STATE_KEY_PREFIX}{state}", STATE_TTL_SECONDS, json.dumps(record))
 
 
@@ -128,7 +132,9 @@ def validate_and_pop_state(state: str, binding: Optional[str]) -> Optional[dict]
     return record
 
 
-def build_google_auth_url(team_id: str, redirect_uri: str, *, binding: str) -> Tuple[str, str]:
+def build_google_auth_url(
+    team_id: str, redirect_uri: str, *, binding: str, link_user_id: Optional[str] = None
+) -> Tuple[str, str]:
     """
     Build Google OAuth authorization URL.
 
@@ -136,6 +142,7 @@ def build_google_auth_url(team_id: str, redirect_uri: str, *, binding: str) -> T
         team_id: Team ID for this OAuth flow
         redirect_uri: Backend redirect URI (where Google redirects)
         binding: The secret in the starting browser's transaction cookie
+        link_user_id: The signed-in user linking a Google account, or None to sign in
 
     Returns:
         Tuple of (auth_url, state)
@@ -144,7 +151,7 @@ def build_google_auth_url(team_id: str, redirect_uri: str, *, binding: str) -> T
     state, nonce = generate_state_nonce()
 
     # Store state for validation
-    store_oauth_state(state, team_id, nonce, binding)
+    store_oauth_state(state, team_id, nonce, binding, link_user_id)
 
     # Build authorization URL
     params = {
@@ -492,3 +499,88 @@ def record_google_sign_in(
         identity.refresh_token_encrypted = enc.encrypt_string(refresh_token)
     if expires_in:
         identity.token_expires_at = datetime.utcnow() + timedelta(seconds=expires_in)
+
+
+def google_link(db: Session, user_id: UUID) -> Optional[OAuthIdentity]:
+    """The Google account linked to this user, if any."""
+    return (
+        db.query(OAuthIdentity)
+        .filter(OAuthIdentity.provider == OAuthProvider.GOOGLE, OAuthIdentity.user_id == user_id)
+        .first()
+    )
+
+
+def linkable_team(db: Session, user: User) -> Team:
+    """
+    The team a user may link Google for: their only one, with Google sign-in on.
+    Anyone else could not sign in with the link (see authorize_google_sign_in).
+    Raises GoogleSignInRefused.
+    """
+    team_ids = {row.team_id for row in db.query(TeamMember).filter(TeamMember.user_id == user.id).all()}
+    if len(team_ids) > 1:
+        raise GoogleSignInRefused("sso_multi_team_unsupported", f"user {user.id} belongs to {len(team_ids)} teams")
+    team = db.get(Team, team_ids.pop()) if team_ids else None
+    if team is None:
+        raise GoogleSignInRefused("sso_team_access_denied", f"user {user.id} belongs to no team")
+    if not team.sso_enabled:
+        raise GoogleSignInRefused("sso_not_enabled", f"Google sign-in is off for team {team.id}")
+    return team
+
+
+def link_google_account(
+    db: Session,
+    *,
+    user_id: UUID,
+    team_id: UUID,
+    provider_user_id: str,
+    email: str,
+    email_verified: object,
+    name: Optional[str],
+    picture: Optional[str],
+) -> OAuthIdentity:
+    """
+    Link a Google account to the user who asked for it while signed in.
+
+    The user comes only from the server-side transaction. The Google email is stored for
+    display and is never compared with any Heliox account. A Google account that is already
+    linked is never moved, and a user has one link at most. Raises GoogleSignInRefused;
+    the caller commits.
+    """
+    if email_verified is not True:
+        raise GoogleSignInRefused("email_not_verified", f"Google email not verified for {provider_user_id}")
+    # Locked (PostgreSQL), so two transactions of one user cannot each add a link
+    user = db.query(User).filter(User.id == user_id).with_for_update().first()
+    if user is None or not user.is_active:
+        raise GoogleSignInRefused("account_disabled", f"user {user_id} is missing or inactive")
+    team = linkable_team(db, user)
+    if team.id != team_id:
+        raise GoogleSignInRefused("sso_team_access_denied", f"user {user_id} changed team while linking")
+    if not check_domain_allowed(email, team):
+        raise GoogleSignInRefused("domain_not_allowed", f"email domain not allowed for team {team.id}")
+    if google_link(db, user.id) is not None:
+        raise GoogleSignInRefused("already_linked", f"user {user.id} already has a Google link")
+    taken = (
+        db.query(OAuthIdentity.id)
+        .filter(OAuthIdentity.provider == OAuthProvider.GOOGLE, OAuthIdentity.provider_user_id == provider_user_id)
+        .first()
+    )
+    if taken:
+        raise GoogleSignInRefused("sso_identity_conflict", f"Google identity {taken.id} belongs to another user")
+
+    # No tokens are kept: signing in needs none, and the first sign-in refreshes the profile
+    identity = OAuthIdentity(
+        team_id=team.id,
+        user_id=user.id,
+        provider=OAuthProvider.GOOGLE,
+        provider_user_id=provider_user_id,
+        email=email,
+        email_verified=True,
+        name=name,
+        picture=picture,
+    )
+    db.add(identity)
+    try:
+        db.flush()
+    except IntegrityError as exc:  # linked by someone else at the same moment
+        raise GoogleSignInRefused("sso_identity_conflict", "Google identity was linked concurrently") from exc
+    return identity

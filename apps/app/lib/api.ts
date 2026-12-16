@@ -6,6 +6,7 @@
  */
 
 import { goToLogin } from "@/lib/session";
+import { isDemoMode } from "./demo-mode";
 
 // ── Demo block modal integration ─────────────────────────────────────────────
 // Components import DemoBlockModal directly and call showDemoBlockModal() to
@@ -124,10 +125,7 @@ export async function fetchApi(
 
     if (response.status === 401 && !skipAuthRedirect) {
       // Don't redirect in demo mode — let components handle 401 gracefully
-      const isDemo =
-        typeof window !== "undefined" &&
-        localStorage.getItem("heliox_demo_mode") === "true";
-      if (!isDemo) {
+      if (!isDemoMode()) {
         goToLogin();
         throw new Error("Session expired. Redirecting to login.");
       }

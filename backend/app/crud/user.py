@@ -8,6 +8,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.crud.base import CRUDBase
+from app.models.oauth_identity import OAuthIdentity
 from app.models.user import User
 from app.schemas.user import UserCreate, UserUpdate
 from app.auth.security import get_password_hash
@@ -138,7 +139,11 @@ class CRUDUser(CRUDBase[User, UserCreate, UserUpdate]):
         return db.query(User).filter(User.password_reset_token == hashed).first()
 
     def reset_password(self, db: Session, *, user: User, new_password: str) -> User:
-        """Apply new password and invalidate the reset token."""
+        """
+        Apply new password, invalidate the reset token and drop linked Google accounts: whoever
+        knew the old password could have linked their own. The user can link again from settings.
+        """
+        db.query(OAuthIdentity).filter(OAuthIdentity.user_id == user.id, OAuthIdentity.provider == "google").delete()
         user.hashed_password = get_password_hash(new_password)
         user.password_reset_token = None
         user.password_reset_token_expires_at = None

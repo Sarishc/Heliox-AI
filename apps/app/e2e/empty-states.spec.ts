@@ -64,6 +64,7 @@ test("a new account finds no errors, no invented numbers and a next step on ever
 
       const main = await page.getByRole("main").innerText();
       expect(main, `${path} shows sample data`).not.toContain("Sample data");
+      expect(main, `${path} shows an error`).not.toMatch(/could ?n[o']t load|unable to|failed to|something went wrong/i);
       if (path !== "/billing") {
         // Plan prices are real; anywhere else a new account has spent and can save nothing
         const amounts = (main.match(/\$\d[\d,.]*/g) ?? []).filter((a) => Number(a.replace(/[^\d.]/g, "")) > 0);

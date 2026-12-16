@@ -8,6 +8,7 @@ import { Loader2, LockKeyhole, Mail } from "lucide-react";
 import { AuthField, AuthShell } from "@/components/auth/AuthShell";
 import { fetchApi, fetchJson } from "@/lib/api";
 import { setDemoMode } from "@/lib/demoData";
+import { safeReturnPath } from "@/lib/return-path";
 import { GOOGLE_START_FAILED_MESSAGE, ssoErrorMessage } from "@/lib/sso-errors";
 
 const HCAPTCHA_SITE_KEY =
@@ -84,7 +85,7 @@ function LoginPageContent() {
       }
       setDemoMode(false, false);
       setSuccess("Authenticated. Opening your workspace…");
-      const redirect = searchParams.get("redirect") || "/";
+      const redirect = safeReturnPath(searchParams.get("redirect"), window.location.origin);
       window.setTimeout(() => window.location.assign(redirect), 350);
     } catch {
       setError("Unable to reach Heliox. Check your connection and try again.");

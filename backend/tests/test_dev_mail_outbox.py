@@ -105,6 +105,7 @@ def test_the_outbox_is_refused_outside_development(env):
             CORS_ORIGINS=["https://app.example.com"],
             # HLX-001: production also refuses a localhost FRONTEND_URL
             FRONTEND_URL="https://app.example.com",
+            API_BASE_URL="https://api.example.com",  # HLX-002: production refuses a localhost API_BASE_URL
             # Production refuses a localhost Redis first; give it a real-looking one so the outbox check is what fails
             REDIS_URL="redis://redis.internal:6379/0",
         )

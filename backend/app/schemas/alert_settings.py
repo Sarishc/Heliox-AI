@@ -52,18 +52,19 @@ class AlertSettingsBase(BaseModel):
         description="Slack webhook URL (stored securely, masked in responses)",
     )
 
-    @field_validator("email_recipients")
-    @classmethod
-    def validate_email_recipients(cls, v: Optional[str]) -> Optional[str]:
-        return _checked_recipients(v)
-
 
 class AlertSettingsCreate(AlertSettingsBase):
     """Schema for creating alert settings."""
 
     team_id: UUID = Field(..., description="Team ID")
 
-    # Only on request schemas: responses carry the masked value ("***abcd1234")
+    # Only on request schemas: a response carries the masked webhook ("***abcd1234"), and recipients saved
+    # before there was a limit
+    @field_validator("email_recipients")
+    @classmethod
+    def validate_email_recipients(cls, v: Optional[str]) -> Optional[str]:
+        return _checked_recipients(v)
+
     @field_validator("slack_webhook_url")
     @classmethod
     def check_slack_webhook_url(cls, v: Optional[str]) -> Optional[str]:

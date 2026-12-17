@@ -3,19 +3,20 @@
 import json
 import re
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
 from app.api.routes import alerts_webhook
+from app.api.routes.alert_settings import _to_response
 from app.core import audit
 from app.core.config import get_settings
 from app.models.alert_settings import AlertSettings
 from app.models.audit_log import AuditLog
 from app.models.team_api_key import TeamAPIKey
-from app.schemas.alert_settings import AlertSettingsBase, AlertSettingsUpdate
+from app.schemas.alert_settings import AlertSettingsCreate, AlertSettingsResponse, AlertSettingsUpdate
 from app.services.webhook_secrets import set_webhook_url
 from test_alert_delivery_sink import _emails, outbox, slack_sink  # noqa: F401 (fixtures)
 from test_team_members import client, team  # noqa: F401 (fixtures)
@@ -147,10 +148,18 @@ def test_alert_recipients_are_limited(client, team):  # noqa: F811
 
 def test_the_general_alert_settings_have_the_same_limit():
     many = ",".join(f"p{n}@example.com" for n in range(21))
-    for schema in (AlertSettingsBase, AlertSettingsUpdate):
+    for schema, given in ((AlertSettingsCreate, {"team_id": uuid4()}), (AlertSettingsUpdate, {})):
         with pytest.raises(ValueError, match="At most 20"):
-            schema(email_recipients=many)
-        assert schema(email_recipients="a@x.com," * 50).email_recipients == "a@x.com"
+            schema(email_recipients=many, **given)
+        assert schema(email_recipients="a@x.com," * 50, **given).email_recipients == "a@x.com"
+
+
+def test_recipients_saved_before_the_limit_can_still_be_read(db_session, team):  # noqa: F811
+    many = ",".join(f"p{n}@example.com" for n in range(25))
+    settings = AlertSettings(team_id=UUID(team[0]), email_recipients=many)
+    db_session.add(settings)
+    db_session.commit()
+    assert AlertSettingsResponse(**_to_response(settings, db_session)).email_recipients == many
 
 
 def test_test_alerts_are_limited_per_person(db_session, client, team, monkeypatch):  # noqa: F811

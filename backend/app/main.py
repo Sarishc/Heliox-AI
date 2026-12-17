@@ -7,6 +7,7 @@ from typing import Any, Dict
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
+from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -353,12 +354,17 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         extra={"request_id": request_id, "path": request.url.path},
     )
 
+    # HLX-083: a team's refused ingest request goes into its rejection log (best effort)
+    if request.method == "POST" and request.headers.get("X-API-Key") and is_ingest_path(request.url.path):
+        await run_in_threadpool(record_validation_rejection, request, errors, exc.body)
+
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
             "error": "Validation error",
             "message": "Request validation failed",
-            # A failed field validator puts the raised exception object in ctx; make it text
+            # Error contexts can hold a raised exception or a Decimal (e.g. cost_usd <= 0), which plain
+            # JSON cannot encode; without this a bad record returned 500 instead of 422
             "details": jsonable_encoder(errors, custom_encoder={Exception: str}),
             "request_id": request_id,
         },
@@ -470,6 +476,7 @@ async def root() -> Dict[str, str]:
 
 # Include API router
 from app.api import api_router
+from app.services.ingest_rejections import is_ingest_path, record_validation_rejection
 from app.api.routes import share
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)

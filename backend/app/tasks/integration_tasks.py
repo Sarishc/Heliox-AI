@@ -24,6 +24,10 @@ logger = logging.getLogger(__name__)
 SYNC_RUN_STALE_AFTER = timedelta(hours=2)
 
 
+class SyncOvertaken(IntegrationSyncError):
+    """Another sync of the connection saved first. Nothing is wrong with the connection."""
+
+
 def _imported_until(metrics: dict) -> datetime:
     return imported_until(date.fromisoformat(metrics["date_range"]["end"]))
 
@@ -56,7 +60,7 @@ def _save_progress(
         .update({"last_successful_sync_at": _imported_until(metrics)}, synchronize_session=False)
     )
     if not moved:
-        raise IntegrationSyncError("Another sync of this connection finished meanwhile", operation="sync")
+        raise SyncOvertaken("Another sync of this connection finished meanwhile", operation="sync")
 
 
 @celery_app.task(bind=True, max_retries=3)
@@ -193,6 +197,10 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
             sync_run.error = str(sync_error)
             sync_run.error_details = {"error_type": type(sync_error).__name__}
             sync_run.finished_at = datetime.now(timezone.utc)
+
+            if isinstance(sync_error, SyncOvertaken):
+                db.commit()
+                return
 
             # Update connection
             connection.status = IntegrationStatus.ERROR

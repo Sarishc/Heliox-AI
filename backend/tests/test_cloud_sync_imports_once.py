@@ -341,6 +341,15 @@ def test_a_sync_that_lost_its_lock_saves_nothing(pg_api):
         assert integration_tasks._remembered(db, connection.id)["costs"] == [["2026-05-09", "ec2", "10.00"]]
 
 
+def test_an_overtaken_sync_leaves_the_connection_healthy(db_session, run, monkeypatch):
+    async def overtaken(self, **kwargs):
+        raise integration_tasks.SyncOvertaken("Another sync of this connection finished meanwhile")
+
+    monkeypatch.setattr(aws_cost_explorer.AWSCostExplorerIntegration, "sync", overtaken)
+    assert run().status == SyncStatus.FAILED
+    assert run.connection.status == IntegrationStatus.ACTIVE and run.connection.last_error is None
+
+
 def test_two_connections_adding_to_one_row_at_once_lose_nothing(pg_api, monkeypatch):
     """On PostgreSQL: the second sync starts while the first has written its costs but not committed them."""
     team_id = UUID(pg_api.signed_in("owner").team_id)

@@ -20,9 +20,10 @@ test("a sync that nothing picks up says so, and the page follows it until it end
   };
   let sync: string | null = null;
   let brokerDown = false;
+  let healthDown = false;
   await page.route("**/api/v1/integrations", (route) => route.fulfill({ json: { connections: [connection], total: 1 } }));
   await page.route("**/api/v1/integrations/health-summary", (route) =>
-    route.fulfill({
+    healthDown ? route.fulfill({ status: 500, json: { message: "down" } }) : route.fulfill({
       json: {
         connections: [
           { connection_id: id, health: "healthy", stale: false, stale_hours: null, last_successful_sync_at: now,
@@ -51,6 +52,11 @@ test("a sync that nothing picks up says so, and the page follows it until it end
   await expect(page.getByText("Sync requested")).toBeVisible();
   await expect(page.getByText("Sync complete")).toHaveCount(0);
   await expect(page.getByTestId("sync-state")).toContainText("nothing has picked it up yet");
+
+  healthDown = true; // a failed refresh changes nothing and doesn't end the refreshing
+  await page.waitForResponse((r) => r.url().includes("health-summary") && r.status() === 500, { timeout: 20_000 });
+  await expect(page.getByTestId("sync-state")).toContainText("nothing has picked it up yet");
+  healthDown = false;
 
   sync = "running";
   await expect(page.getByTestId("sync-state")).toContainText("A sync is running.", { timeout: 20_000 });

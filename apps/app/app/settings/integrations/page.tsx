@@ -99,11 +99,25 @@ function IntegrationsContent() {
     loadData();
   }, []);
 
-  // While a sync is in progress, follow it
+  // Health is extra detail: if it can't load, the page keeps what it shows
+  async function loadHealth() {
+    const request = ++healthRequest.current;
+    try {
+      const res = await fetchJson<{ connections: ConnectionHealth[] }>("/api/v1/integrations/health-summary");
+      if (request === healthRequest.current) {
+        setHealth(Object.fromEntries(res.connections.map((h) => [h.connection_id, h])));
+      }
+    } catch {}
+  }
+
+  // While a sync is in progress, follow it; when it ends, read the connections again
   const followed = Object.values(health).some((h) => h.sync);
+  const wasFollowed = useRef(false);
   useEffect(() => {
+    if (wasFollowed.current && !followed) void loadData();
+    wasFollowed.current = followed;
     if (!followed) return;
-    const timer = setInterval(() => void loadData(), 15_000);
+    const timer = setInterval(() => void loadHealth(), 15_000);
     return () => clearInterval(timer);
   }, [followed]);
 
@@ -116,17 +130,7 @@ function IntegrationsContent() {
       ]);
       setAvailable(availableData);
       setConnections(connectionsResponse?.connections ?? []);
-      // Health is extra detail: if it can't load, the cards still show the basic status
-      const request = ++healthRequest.current;
-      fetchJson<{ connections: ConnectionHealth[] }>("/api/v1/integrations/health-summary")
-        .then((res) => {
-          if (request === healthRequest.current) {
-            setHealth(Object.fromEntries(res.connections.map((h) => [h.connection_id, h])));
-          }
-        })
-        .catch(() => {
-          if (request === healthRequest.current) setHealth({});
-        });
+      await loadHealth();
     } catch (err: any) {
       console.error("Failed to load integrations:", err);
       if (!isDemoMode()) showError("Failed to load", err.message || "Could not load integrations");

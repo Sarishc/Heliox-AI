@@ -172,12 +172,21 @@ def test_a_retry_that_cannot_be_queued_ends_the_run(db_session, connection, azur
 
 def test_a_sync_that_keeps_losing_its_worker_ends(db_session, connection, azure):
     post = azure(BUSY)
-    run = _run(db_session, connection, attempt=5)
+    run = _run(db_session, connection, attempt=4)
 
-    run_integration_sync.apply((str(connection.id), str(run.id)))
+    class Killed(BaseException):
+        """What a worker that dies leaves behind: no handler runs."""
+
+    post.side_effect = Killed
+    with pytest.raises(Killed):
+        integration_tasks._run_sync(str(connection.id), str(run.id), tries=0)
+    db_session.expire_all()
+    assert (run.status, run.attempt) == (SyncStatus.RUNNING, 5)
+
+    run_integration_sync.apply((str(connection.id), str(run.id)))  # delivered again
 
     db_session.expire_all()
-    assert post.await_count == 0
+    assert post.await_count == 1
     assert (run.status, connection.status) == (SyncStatus.FAILED, IntegrationStatus.ERROR)
     assert run_integration_sync.acks_late and run_integration_sync.reject_on_worker_lost
 
@@ -194,6 +203,56 @@ def test_asking_again_replaces_a_sync_that_has_not_started(db_session, connectio
         SyncStatus.RUNNING,
     ]
     assert queued == [str(first.id), str(second.id)]
+
+
+def test_asking_again_replaces_a_sync_that_waits_for_its_next_try(db_session, connection, azure, queued):
+    post = azure((200, _azure_page(20260509, 10)))
+    waiting = _run(db_session, connection, fetch_started_at=NOW, error="busy", attempt=1)
+    newer = queue_sync(db_session, connection, "manual")
+
+    run_integration_sync.apply((str(connection.id), str(waiting.id)), retries=1)  # its time came
+
+    db_session.expire_all()
+    assert post.await_count == 0
+    assert (waiting.status, newer.status) == (SyncStatus.FAILED, SyncStatus.RUNNING)
+
+
+def test_a_sync_replaced_while_a_worker_takes_it_does_not_run(db_session, connection, azure, monkeypatch):
+    post = azure((200, _azure_page(20260509, 10)))
+    run = _run(db_session, connection)
+
+    original, worker = integration_tasks.null, next(integration_tasks.get_db())
+    monkeypatch.setattr(integration_tasks, "get_db", lambda: iter([worker]))
+
+    def replace_first():  # called while the worker builds the statement that starts the run
+        worker.query(IntegrationSyncRun).update({"status": SyncStatus.FAILED}, synchronize_session=False)
+        return original()
+
+    monkeypatch.setattr(integration_tasks, "null", replace_first)
+    run_integration_sync.apply((str(connection.id), str(run.id)))
+
+    db_session.expire_all()
+    assert post.await_count == 0
+    assert (run.status, run.attempt) == (SyncStatus.FAILED, 0)
+
+
+def test_a_database_outage_is_retried(monkeypatch):
+    calls = []
+
+    class Down:
+        def query(self, *_):
+            calls.append(1)
+            raise OperationalError("select 1", {}, Exception("connection refused"))
+
+        def rollback(self): ...
+
+        def close(self): ...
+
+    monkeypatch.setattr(integration_tasks, "get_db", lambda: iter([Down()]))
+    monkeypatch.setattr(integration_tasks, "try_lock", lambda _: (None, True))
+    missing = "00000000-0000-0000-0000-000000000001"
+    run_integration_sync.apply((missing, missing))
+    assert len(calls) == 5  # four tries, and closing the run after the last
 
 
 def test_the_scheduler_closes_abandoned_runs(db_session, connection, queued):

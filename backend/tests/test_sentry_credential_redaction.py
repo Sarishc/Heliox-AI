@@ -27,10 +27,7 @@ from sentry_sdk.scrubber import EventScrubber
 from app.core import metrics, observability
 from app.main import app
 from app.schemas.user import UserCreate
-from test_google_sso_hardening import (
-    client,
-    environment,
-)  # noqa: F401  (fixtures are used by name)
+from test_google_sso_hardening import client, environment  # noqa: F401  (fixtures are used by name)
 from test_sentry_oauth_redaction import _assert_absent, _event_for, sentry  # noqa: F401
 
 
@@ -60,23 +57,14 @@ def private_request_metrics(monkeypatch):
     labels = ["method", "path_template"]
     replacements = {
         "REQUEST_COUNT": Counter(
-            "heliox_http_requests_total",
-            "Total HTTP requests",
-            [*labels, "status_class"],
-            registry=registry,
+            "heliox_http_requests_total", "Total HTTP requests", [*labels, "status_class"], registry=registry
         ),
         "REQUEST_LATENCY": Histogram(
-            "heliox_http_request_duration_seconds",
-            "HTTP request latency in seconds",
-            labels,
-            registry=registry,
+            "heliox_http_request_duration_seconds", "HTTP request latency in seconds", labels, registry=registry
         ),
         "ERROR_COUNT": Counter("heliox_http_errors_total", "Total 5xx errors", labels, registry=registry),
         "IN_FLIGHT_REQUESTS": Gauge(
-            "heliox_http_requests_in_flight",
-            "Requests being processed",
-            ["method"],
-            registry=registry,
+            "heliox_http_requests_in_flight", "Requests being processed", ["method"], registry=registry
         ),
     }
     for name, replacement in replacements.items():
@@ -99,16 +87,10 @@ def _login_failing_in_password_check(password):
         patch("app.api.routes.auth.is_locked_out", return_value=(False, 0)),
         patch("app.api.routes.auth.is_captcha_required", return_value=False),
         patch("app.api.routes.auth.record_login_attempt", return_value=(False, False, 0)),
-        patch(
-            "app.crud.user.user.get_by_email",
-            return_value=SimpleNamespace(hashed_password="stored-hash"),
-        ),
+        patch("app.crud.user.user.get_by_email", return_value=SimpleNamespace(hashed_password="stored-hash")),
         patch("app.auth.security.pwd_context.verify", side_effect=_hash_backend_down),
     ):
-        return _app_client().post(
-            "/api/v1/auth/login",
-            data={"username": "probe@example.com", "password": password},
-        )
+        return _app_client().post("/api/v1/auth/login", data={"username": "probe@example.com", "password": password})
 
 
 # ── The credential routes, end to end ─────────────────────────────────────────
@@ -126,11 +108,7 @@ def test_login_error_sends_no_password(client, db_session, sentry):
 
 def test_registration_error_sends_no_password(client, db_session, sentry):
     password = _secret("REGISTER-PW")
-    body = {
-        "email": "probe-register@example.com",
-        "password": password,
-        "full_name": "Probe",
-    }
+    body = {"email": "probe-register@example.com", "password": password, "full_name": "Probe"}
     with patch("app.crud.user.get_password_hash", side_effect=_hash_backend_down):
         resp = _app_client().post("/api/v1/auth/register", json=body)
     assert resp.status_code == 500
@@ -153,16 +131,10 @@ def test_password_reset_error_sends_no_password_or_token(client, db_session, sen
         raise RuntimeError("could not store the new password")
 
     with (
-        patch(
-            "app.api.routes.auth.crud_user.get_by_password_reset_token",
-            side_effect=_valid_token,
-        ),
+        patch("app.api.routes.auth.crud_user.get_by_password_reset_token", side_effect=_valid_token),
         patch("app.api.routes.auth.crud_user.reset_password", side_effect=_store_fails),
     ):
-        resp = _app_client().post(
-            "/api/v1/auth/reset-password",
-            json={"token": token, "new_password": new_password},
-        )
+        resp = _app_client().post("/api/v1/auth/reset-password", json={"token": token, "new_password": new_password})
     assert resp.status_code == 500
     sentry_sdk.flush()
 
@@ -171,11 +143,7 @@ def test_password_reset_error_sends_no_password_or_token(client, db_session, sen
     # The request went through the real middleware, into this test's registry only
     recorded = private_request_metrics.get_sample_value(
         "heliox_http_requests_total",
-        {
-            "method": "POST",
-            "path_template": "/api/v1/auth/reset-password",
-            "status_class": "5xx",
-        },
+        {"method": "POST", "path_template": "/api/v1/auth/reset-password", "status_class": "5xx"},
     )
     assert recorded == 1.0
 
@@ -186,20 +154,13 @@ def test_password_reset_error_sends_no_password_or_token(client, db_session, sen
 def test_nested_credentials_in_event_data_are_scrubbed(sentry):
     """Extra and breadcrumb data: credential keys are filtered at every depth."""
     values = {name: _secret(name.upper()) for name in ("password", "api_key", "token", "secret", "authorization")}
-    sentry_sdk.add_breadcrumb(
-        category="auth",
-        message="login attempt",
-        data={"form": {"password": values["password"]}},
-    )
+    sentry_sdk.add_breadcrumb(category="auth", message="login attempt", data={"form": {"password": values["password"]}})
     sentry_sdk.capture_event(
         {
             "message": "synthetic event",
             "level": "error",
             "extra": {
-                "payload": {
-                    "credentials": {"password": values["password"]},
-                    "keys": [{"api_key": values["api_key"]}],
-                },
+                "payload": {"credentials": {"password": values["password"]}, "keys": [{"api_key": values["api_key"]}]},
                 "headers": {"nested": {"authorization": values["authorization"]}},
                 "deep": [[{"secret": values["secret"]}], {"token": values["token"]}],
             },
@@ -240,10 +201,7 @@ def test_login_error_keeps_the_debugging_metadata(client, db_session, sentry):
     _login_failing_in_password_check(_secret("PW"))
     sentry_sdk.flush()
 
-    event, transaction = (
-        _event_for(sentry, "password hash backend unavailable"),
-        sentry.items("transaction")[0],
-    )
+    event, transaction = _event_for(sentry, "password hash backend unavailable"), sentry.items("transaction")[0]
     error = event["exception"]["values"][-1]
     assert error["type"] == "RuntimeError" and error["value"] == "password hash backend unavailable"
     frames = _frames(event)

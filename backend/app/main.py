@@ -12,12 +12,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.db import check_db_connection
-from app.core.logging import (
-    get_request_id,
-    set_request_id,
-    set_request_route,
-    setup_logging,
-)
+from app.core.logging import get_request_id, set_request_id, set_request_route, setup_logging
 from app.core.rate_limit import RateLimitMiddleware
 from app.core.cache import get_redis
 

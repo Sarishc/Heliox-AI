@@ -63,6 +63,7 @@ def _mock_db_with_team(team_id: uuid.UUID):
     db = MagicMock()
     mock_team = MagicMock()
     mock_team.id = team_id
+    mock_team.cost_usd = Decimal("0")  # the same object also answers for an existing snapshot
     # query(Team).filter(...).first() → mock_team
     db.query.return_value.filter.return_value.first.return_value = mock_team
     # query(CostSnapshot).filter(...).first() → None (no existing row → creates new)

@@ -2,7 +2,7 @@
 
 import json
 import logging
-from datetime import datetime, timezone
+from collections import defaultdict
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from uuid import UUID
@@ -18,11 +18,9 @@ from app.integrations.base import (
     IntegrationProvider,
     IntegrationSyncError,
     IntegrationHealthStatus,
-    sync_window,
-    up_to_date,
 )
+from app.integrations.daily_costs import DailyCosts, SyncProgress, save_daily_costs
 from app.integrations.registry import integration_registry
-from app.models.cost import CostSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -299,7 +297,7 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
                 "details": {"error": e.__class__.__name__, "error_message": str(e)},
             }
 
-    async def sync(self, team_id: str, last_sync_at: Optional[datetime] = None) -> Dict[str, Any]:
+    async def sync(self, team_id: str, progress: Optional[SyncProgress] = None) -> Dict[str, Any]:
         """
         Sync cost data from GCP BigQuery billing export.
 
@@ -307,10 +305,11 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
             IntegrationSyncError: On unrecoverable API or BigQuery failure.
         """
         logger.info("Starting GCP BigQuery billing sync for team %s", team_id)
-        window = sync_window(last_sync_at)
+        progress = progress or SyncProgress()
+        window = progress.window()
         if window is None:
-            logger.info("Nothing to sync for team %s: every finished day is already imported", team_id)
-            return up_to_date()
+            logger.info("Nothing to sync for team %s: no day has finished since the last sync", team_id)
+            return progress.up_to_date()
         start_date, end_date = window  # end_date itself is not included
         db = next(get_db())
         try:
@@ -346,6 +345,7 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
             records_saved = 0
             records_skipped = 0
             errors: List[str] = []
+            costs: DailyCosts = defaultdict(Decimal)
 
             for row in results:
                 records_fetched += 1
@@ -357,7 +357,6 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
                     records_skipped += 1
                     continue
 
-                provider = "gcp"
                 service_lower = service_name.lower()
                 if "compute engine" in service_lower:
                     gpu_type = "compute-engine"
@@ -368,50 +367,32 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
                 else:
                     gpu_type = "unknown"
 
-                existing = (
-                    db.query(CostSnapshot)
-                    .filter(
-                        CostSnapshot.team_id == target_team_id,
-                        CostSnapshot.date == usage_date,
-                        CostSnapshot.provider == provider,
-                        CostSnapshot.gpu_type == gpu_type,
-                    )
-                    .first()
-                )
+                costs[(usage_date, gpu_type)] += total_cost
+                if not progress.is_correction(usage_date):  # these rows are metered, so each counts once
+                    records_saved += 1
 
-                if existing:
-                    existing.cost_usd = existing.cost_usd + total_cost
-                    existing.updated_at = datetime.now(timezone.utc)
-                else:
-                    db.add(
-                        CostSnapshot(
-                            team_id=target_team_id,
-                            date=usage_date,
-                            provider=provider,
-                            gpu_type=gpu_type,
-                            cost_usd=total_cost,
-                        )
-                    )
-                records_saved += 1
-
-            db.commit()
+            metrics = save_daily_costs(
+                db,
+                progress,
+                team_id=target_team_id,
+                provider="gcp",
+                window=window,
+                costs=costs,
+                metrics={
+                    "records_fetched": records_fetched,
+                    "records_saved": records_saved,
+                    "records_skipped": records_skipped,
+                    "errors": errors,
+                    "project_id": self.gcp_project_id,
+                },
+            )
             logger.info(
                 "GCP sync completed: %d fetched, %d saved, %d skipped",
                 records_fetched,
                 records_saved,
                 records_skipped,
             )
-            return {
-                "records_fetched": records_fetched,
-                "records_saved": records_saved,
-                "records_skipped": records_skipped,
-                "errors": errors,
-                "date_range": {
-                    "start": start_date.isoformat(),
-                    "end": end_date.isoformat(),
-                },
-                "project_id": self.gcp_project_id,
-            }
+            return metrics
 
         except GoogleAPIError as e:
             logger.error("GCP BigQuery sync failed: %s", e, exc_info=True)

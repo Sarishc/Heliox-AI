@@ -2,9 +2,11 @@
 
 import logging
 from abc import ABC, abstractmethod
-from datetime import date, datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from enum import Enum
+
+if TYPE_CHECKING:
+    from app.integrations.daily_costs import SyncProgress
 
 logger = logging.getLogger(__name__)
 
@@ -44,39 +46,6 @@ class IntegrationSyncError(Exception):
         self.provider = provider
         self.operation = operation
         self.original_error = original_error
-
-
-INITIAL_SYNC_DAYS = 30
-
-
-def sync_window(last_successful_sync_at: Optional[datetime]) -> Optional[tuple[date, date]]:
-    """
-    The whole UTC days still to import, as (first day, day after the last one).
-
-    Today is left out because its costs are still growing, and a synced day is added to the stored
-    total, so each day must be imported exactly once. None: every finished day is already in.
-    """
-    today = datetime.now(timezone.utc).date()
-    if last_successful_sync_at is None:
-        start = today - timedelta(days=INITIAL_SYNC_DAYS)
-    else:
-        if last_successful_sync_at.tzinfo is not None:  # PostgreSQL answers in the session's time zone
-            last_successful_sync_at = last_successful_sync_at.astimezone(timezone.utc)
-        start = last_successful_sync_at.date()
-    return (start, today) if start < today else None
-
-
-def up_to_date() -> Dict[str, Any]:
-    """Sync metrics when there was no finished day left to import."""
-    today = datetime.now(timezone.utc).date().isoformat()
-    return {
-        "records_fetched": 0,
-        "records_saved": 0,
-        "records_skipped": 0,
-        "errors": [],
-        "up_to_date": True,
-        "date_range": {"start": today, "end": today},
-    }
 
 
 class IntegrationProvider(str, Enum):
@@ -168,9 +137,9 @@ class IntegrationBase(ABC):
         pass
 
     @abstractmethod
-    async def sync(self, team_id: str, last_sync_at: Optional[datetime] = None) -> Dict[str, Any]:
+    async def sync(self, team_id: str, progress: Optional["SyncProgress"] = None) -> Dict[str, Any]:
         """
-        Perform data synchronization.
+        Perform data synchronization. `progress` says what earlier syncs of the connection imported.
 
         Returns:
             { "records_fetched": int, "records_saved": int, "records_skipped": int, "errors": [] }

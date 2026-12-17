@@ -10,8 +10,9 @@ import pytest
 from sqlalchemy.orm import sessionmaker
 from test_cloud_integrations_e2e import AWS_CONFIG, AZURE_CONFIG, GCP_CONFIG
 
-import app.integrations.base as base
-from app.integrations.base import IntegrationProvider, IntegrationStatus, IntegrationSyncError, SyncStatus, sync_window
+import app.integrations.daily_costs as daily_costs
+from app.integrations.base import IntegrationProvider, IntegrationStatus, IntegrationSyncError, SyncStatus
+from app.integrations.daily_costs import SyncProgress
 from app.integrations.models import IntegrationConnection, IntegrationSyncRun
 from app.integrations.providers import aws_cost_explorer, azure_cost_management, gcp_billing_bigquery
 from app.models.cost import CostSnapshot
@@ -32,7 +33,7 @@ class Clock(datetime):
 @pytest.fixture(autouse=True)
 def clock(monkeypatch):
     Clock.current = NOW
-    monkeypatch.setattr(base, "datetime", Clock)
+    monkeypatch.setattr(daily_costs, "datetime", Clock)
     monkeypatch.setattr(integration_tasks, "datetime", Clock)
     return Clock
 
@@ -55,7 +56,7 @@ def _rows(db_session):
 
 
 def _sync(integration, team_id, last=None):
-    return asyncio.run(integration.sync(team_id=str(team_id), last_sync_at=last))
+    return asyncio.run(integration.sync(team_id=str(team_id), progress=SyncProgress(last)))
 
 
 class FakeCostExplorer:
@@ -63,6 +64,7 @@ class FakeCostExplorer:
 
     def __init__(self):
         self.requests = []
+        self.amounts = {}  # days that cost something else
 
     def get_cost_and_usage(self, **kwargs):
         self.requests.append(kwargs)
@@ -77,7 +79,7 @@ class FakeCostExplorer:
                     "Groups": [
                         {
                             "Keys": ["Amazon Elastic Compute Cloud - Compute", "111122223333"],
-                            "Metrics": {"UnblendedCost": {"Amount": "10", "Unit": "USD"}},
+                            "Metrics": {"UnblendedCost": {"Amount": self.amounts.get(day, "10"), "Unit": "USD"}},
                         }
                     ],
                 }
@@ -97,11 +99,11 @@ def cost_explorer(monkeypatch):
 
 def test_window_holds_finished_days_only():
     today = NOW.date()
-    assert sync_window(None) == (today - timedelta(days=30), today)
-    assert sync_window(NOW - timedelta(days=2)) == (today - timedelta(days=2), today)
-    assert sync_window(NOW - timedelta(hours=1)) is None
+    assert SyncProgress(None).window() == (today - timedelta(days=30), today)
+    assert SyncProgress(NOW - timedelta(days=2)).window() == (today - timedelta(days=2), today)
+    assert SyncProgress(NOW - timedelta(hours=1)).window() is None
     # 20:00 on the 9th in New York is already the 10th in UTC
-    assert sync_window(datetime(2026, 5, 9, 20, 0, tzinfo=timezone(timedelta(hours=-4)))) is None
+    assert SyncProgress(datetime(2026, 5, 9, 20, 0, tzinfo=timezone(timedelta(hours=-4)))).window() is None
 
 
 def test_aws_tags_select_costs_but_never_the_team(db_session, teams, cost_explorer):
@@ -248,6 +250,51 @@ def test_repeated_syncs_count_every_day_once(db_session, run, cost_explorer, clo
     rows = _rows(db_session)
     assert set(rows.values()) == {Decimal("10")}
     assert sorted(day for _, day in rows) == [date(2026, 4, 10) + timedelta(days=i) for i in range(33)]
+
+
+def test_late_bill_for_a_recent_day_corrects_it(db_session, run, cost_explorer, clock):
+    """Bills change for a day or two: the difference is added, and other amounts in the row stay."""
+    late, gone = date(2026, 5, 9), date(2026, 5, 8)
+    cost_explorer.amounts = {late: "1.234"}
+    run()
+    row = db_session.query(CostSnapshot).filter(CostSnapshot.date == late).one()
+    row.cost_usd += 5  # from another connection of the team
+    db_session.commit()
+    first = run.connection.sync_runs[0].metrics_json["records_saved"]
+
+    cost_explorer.amounts = {late: "20", gone: "0"}
+    clock.current = NOW + timedelta(days=1)
+    second = run()
+    rows = {day: cost for (_, day), cost in _rows(db_session).items()}
+    assert rows[late] == Decimal("25") and rows[gone] == 0 and rows[date(2026, 5, 10)] == 10
+    assert (first, second.metrics_json["records_saved"]) == (30, 1)  # corrections are not metered again
+
+    clock.current = NOW + timedelta(days=5)
+    run()
+    clock.current = NOW + timedelta(days=6)
+    run()
+    assert cost_explorer.requests[-1]["TimePeriod"]["Start"] == "2026-05-12"  # older days are final
+
+
+def test_worker_that_dies_after_saving_costs_does_not_count_them_again(db_session, run, cost_explorer, monkeypatch):
+    class Killed(BaseException):
+        pass
+
+    connector = aws_cost_explorer.AWSCostExplorerIntegration
+    sync = connector.sync
+
+    async def dies_afterwards(self, **kwargs):
+        await sync(self, **kwargs)
+        raise Killed
+
+    monkeypatch.setattr(connector, "sync", dies_afterwards)
+    with pytest.raises(Killed):
+        run()
+    monkeypatch.setattr(connector, "sync", sync)
+    db_session.expire_all()
+    run()
+    rows = _rows(db_session)
+    assert len(rows) == 30 and set(rows.values()) == {Decimal("10")}
 
 
 def test_day_that_ends_during_a_sync_is_imported_by_the_next_one(db_session, run, cost_explorer, clock):

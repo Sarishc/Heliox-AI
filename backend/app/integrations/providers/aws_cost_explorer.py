@@ -1,6 +1,7 @@
 """AWS Cost Explorer integration for automatic cost ingestion."""
 
 import logging
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -16,11 +17,9 @@ from app.integrations.base import (
     IntegrationProvider,
     IntegrationSyncError,
     IntegrationHealthStatus,
-    sync_window,
-    up_to_date,
 )
+from app.integrations.daily_costs import DailyCosts, SyncProgress, save_daily_costs
 from app.integrations.registry import integration_registry
-from app.models.cost import CostSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +32,7 @@ class AWSCostExplorerIntegration(IntegrationBase):
     into Heliox cost_snapshots table. Supports:
     - Multiple linked AWS accounts
     - Importing only costs with certain cost allocation tag values
-    - Incremental syncs (each finished day is imported once)
+    - Incremental syncs (each finished day counts once; the latest days are corrected)
 
     Required configuration:
     - aws_access_key_id: IAM user Access Key ID with Cost Explorer permissions
@@ -271,7 +270,7 @@ class AWSCostExplorerIntegration(IntegrationBase):
                 "details": {"error": str(e)},
             }
 
-    async def sync(self, team_id: str, last_sync_at: Optional[datetime] = None) -> Dict[str, Any]:
+    async def sync(self, team_id: str, progress: Optional[SyncProgress] = None) -> Dict[str, Any]:
         """
         Sync cost data from AWS Cost Explorer.
 
@@ -279,10 +278,11 @@ class AWSCostExplorerIntegration(IntegrationBase):
             IntegrationSyncError: On unrecoverable API failure.
         """
         logger.info("Starting AWS Cost Explorer sync for team %s", team_id)
-        window = sync_window(last_sync_at)
+        progress = progress or SyncProgress()
+        window = progress.window()
         if window is None:
-            logger.info("Nothing to sync for team %s: every finished day is already imported", team_id)
-            return up_to_date()
+            logger.info("Nothing to sync for team %s: no day has finished since the last sync", team_id)
+            return progress.up_to_date()
         start_date, end_date = window  # end_date itself is not included
         db = next(get_db())
         try:
@@ -329,6 +329,7 @@ class AWSCostExplorerIntegration(IntegrationBase):
             records_saved = 0
             records_skipped = 0
             errors: List[str] = []
+            costs: DailyCosts = defaultdict(Decimal)
 
             for result_by_time in results_by_time:
                 date_str = result_by_time["TimePeriod"]["Start"]
@@ -344,58 +345,39 @@ class AWSCostExplorerIntegration(IntegrationBase):
                         records_skipped += 1
                         continue
 
-                    provider = "aws"
                     gpu_type = "unknown"
                     if "EC2" in service or "Elastic Compute" in service:
                         gpu_type = "ec2"
                     elif "SageMaker" in service:
                         gpu_type = "sagemaker"
 
-                    existing = (
-                        db.query(CostSnapshot)
-                        .filter(
-                            CostSnapshot.team_id == target_team_id,
-                            CostSnapshot.date == date,
-                            CostSnapshot.provider == provider,
-                            CostSnapshot.gpu_type == gpu_type,
-                        )
-                        .first()
-                    )
+                    costs[(date, gpu_type)] += cost
+                    if not progress.is_correction(date):  # these rows are metered, so each counts once
+                        records_saved += 1
 
-                    if existing:
-                        existing.cost_usd = existing.cost_usd + cost
-                        existing.updated_at = datetime.now(timezone.utc)
-                    else:
-                        db.add(
-                            CostSnapshot(
-                                team_id=target_team_id,
-                                date=date,
-                                provider=provider,
-                                gpu_type=gpu_type,
-                                cost_usd=cost,
-                            )
-                        )
-                    records_saved += 1
-
-            db.commit()
+            metrics = save_daily_costs(
+                db,
+                progress,
+                team_id=target_team_id,
+                provider="aws",
+                window=window,
+                costs=costs,
+                metrics={
+                    "records_fetched": records_fetched,
+                    "records_saved": records_saved,
+                    "records_skipped": records_skipped,
+                    "errors": errors,
+                    "linked_accounts": self.linked_account_ids or ["all"],
+                    "tag_key": self.cost_allocation_tag_key or None,
+                },
+            )
             logger.info(
                 "AWS sync completed: %d fetched, %d saved, %d skipped",
                 records_fetched,
                 records_saved,
                 records_skipped,
             )
-            return {
-                "records_fetched": records_fetched,
-                "records_saved": records_saved,
-                "records_skipped": records_skipped,
-                "errors": errors,
-                "date_range": {
-                    "start": start_date.isoformat(),
-                    "end": end_date.isoformat(),
-                },
-                "linked_accounts": self.linked_account_ids or ["all"],
-                "tag_key": self.cost_allocation_tag_key or None,
-            }
+            return metrics
 
         except ClientError as e:
             error_code = e.response.get("Error", {}).get("Code", "Unknown")

@@ -1,14 +1,17 @@
 """Celery tasks for integration syncs."""
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
+
+from sqlalchemy.orm import Session
 
 from app.celery_app import celery_app
 from app.core.db import get_db
 from app.core.single_run import single_run, try_lock
 from app.integrations.base import IntegrationProvider, IntegrationStatus, SyncStatus
+from app.integrations.daily_costs import SyncProgress, imported_until
 from app.integrations.encryption import get_encryption
 from app.integrations.models import IntegrationConnection, IntegrationSyncRun
 from app.integrations.registry import integration_registry
@@ -18,6 +21,30 @@ logger = logging.getLogger(__name__)
 # A run is RUNNING from the moment it is queued, so this covers the wait for a worker as well as the
 # sync itself (at most 5 minutes). Older runs were abandoned and no longer hold up the next sync.
 SYNC_RUN_STALE_AFTER = timedelta(hours=2)
+
+
+def _imported_until(metrics: dict) -> datetime:
+    return imported_until(date.fromisoformat(metrics["date_range"]["end"]))
+
+
+def _remembered(db: Session, connection_id: UUID) -> dict | None:
+    """What the connection's latest sync added for the latest days, so that this one can correct it."""
+    recent = IntegrationSyncRun.metrics_json["recent"]
+    latest = (
+        db.query(IntegrationSyncRun.metrics_json)
+        .filter(IntegrationSyncRun.connection_id == connection_id, recent["from"].as_string().isnot(None))
+        .order_by(IntegrationSyncRun.started_at.desc())
+        .first()
+    )
+    return latest[0]["recent"] if latest else None
+
+
+def _save_progress(db: Session, connection_id: UUID, sync_run_id: UUID, metrics: dict) -> None:
+    """Runs in the transaction that saves the costs."""
+    db.query(IntegrationSyncRun).filter(IntegrationSyncRun.id == sync_run_id).update({"metrics_json": metrics})
+    db.query(IntegrationConnection).filter(IntegrationConnection.id == connection_id).update(
+        {"last_successful_sync_at": _imported_until(metrics)}
+    )
 
 
 @celery_app.task(bind=True, max_retries=3)
@@ -82,13 +109,12 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
         try:
             import asyncio
 
-            started_at = datetime.now(timezone.utc)
-            metrics = asyncio.run(
-                integration.sync(
-                    team_id=str(connection.team_id),
-                    last_sync_at=connection.last_successful_sync_at,
-                )
+            progress = SyncProgress(
+                last_successful_sync_at=connection.last_successful_sync_at,
+                remembered=_remembered(db, connection.id),
+                save=lambda session, metrics: _save_progress(session, connection.id, sync_run.id, metrics),
             )
+            metrics = asyncio.run(integration.sync(team_id=str(connection.team_id), progress=progress))
 
             # Update sync run
             sync_run.status = SyncStatus.SUCCESS
@@ -98,13 +124,9 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
             # Update connection
             connection.status = IntegrationStatus.ACTIVE
             connection.last_sync_at = datetime.now(timezone.utc)
-            # The next sync starts from this day. A sync that ran past midnight has not imported the day
-            # that ended meanwhile, so it counts from its start.
-            imported_until = ((metrics or {}).get("date_range") or {}).get("end")
-            finished_at = datetime.now(timezone.utc)
-            ran_past_midnight = imported_until is not None and imported_until < finished_at.date().isoformat()
-            connection.last_successful_sync_at = started_at if ran_past_midnight else finished_at
+            connection.last_successful_sync_at = _imported_until(metrics)
             connection.last_error = None
+            db.commit()  # before the metering below, whose own failure rolls this session back
 
             # Record ingestion usage for billing
             records_saved = metrics.get("records_saved", 0) if metrics else 0

@@ -209,6 +209,8 @@ def get_daily_costs(
     api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
 ) -> Any:
     """Total spend for each day that has any, oldest first."""
+    if end_date < start_date:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="end_date must be >= start_date")
     rows = (
         db.query(CostSnapshotModel.date, func.sum(CostSnapshotModel.cost_usd))
         .filter(

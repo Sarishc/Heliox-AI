@@ -26,7 +26,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 from uuid import UUID
 
-from sqlalchemy import Float, Row, and_, case, cast, func, or_, select
+from sqlalchemy import Float, Row, and_, case, cast, func, literal_column, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.cost import CostSnapshot, UsageSnapshot
@@ -35,6 +35,10 @@ from app.models.job import Job
 METHOD = "gpu-cost-attribution/2026-10-27"
 
 Key = Tuple[date, str, str]  # (day, provider, gpu_type)
+
+
+# In SQL, trim() alone removes only spaces. Written into the query, so that GROUP BY sees equal expressions
+WHITESPACE = literal_column("' \t\n\r'")
 
 
 def _norm(value: Optional[str]) -> str:
@@ -223,7 +227,7 @@ def _by_day_and_gpu(model, metrics: Dict[str, Any], team_id: Optional[UUID], sta
         raw = raw.where(model.team_id == team_id)
     # Summed by the stored names first: the index answers that, and leaves few rows to rename
     daily = raw.group_by(model.date, model.provider, model.gpu_type).subquery()
-    provider, gpu_type = (func.lower(func.trim(name)) for name in (daily.c.provider, daily.c.gpu_type))
+    provider, gpu_type = (func.lower(func.trim(name, WHITESPACE)) for name in (daily.c.provider, daily.c.gpu_type))
     return (
         select(
             daily.c.date,

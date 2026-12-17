@@ -11,7 +11,7 @@ rows) and times every read request the pages make, as a signed-in member of one 
     python scripts/load_test_reads.py seed
     python scripts/load_test_reads.py run > ../docs/performance/read-paths.md
 
-It only touches a database whose name ends in "_load".
+It only works on this machine, with a database whose name ends in "_load".
 """
 
 import argparse
@@ -165,12 +165,14 @@ def run(engine, repeat: int, users: int) -> bool:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=["seed", "run"])
-    parser.add_argument("--repeat", type=int, default=40)
+    parser.add_argument("--repeat", type=int, default=100)
     parser.add_argument("--users", type=int, default=4)
     args = parser.parse_args()
     database = create_engine(os.environ["DATABASE_URL"])
     if not (database.url.database or "").endswith("_load"):
         sys.exit('The database name must end in "_load".')
+    if {database.url.host, httpx.URL(API).host} - {"localhost", "127.0.0.1"}:
+        sys.exit("The database and the API must run on this machine.")
     if args.action == "seed":
         seed(database)
     elif not run(database, args.repeat, args.users):

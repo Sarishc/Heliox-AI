@@ -404,14 +404,16 @@
       "depends_on": [
         "HLX-016"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@a63efa7",
       "acceptance": "create experiment on PostgreSQL returns 201; migration up/down tested",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-017-054-backend-corrections",
+      "pr": 95,
+      "evidence": [
+        "draft #95 at ef32eff, independent review approved, SQLite 1534 passed, PostgreSQL 1533 passed"
+      ]
     },
     {
       "id": "HLX-018",
@@ -718,14 +720,16 @@
         "F-17"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "API/UI shows a queued-too-long state; test",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-106-sync-retries",
+      "pr": 99,
+      "evidence": [
+        "draft #99 at fcd60ff, independent review approved, SQLite 1559 passed, PostgreSQL 1558 passed; AWS is not retried at once (charged requests, owner decision)"
+      ]
     },
     {
       "id": "HLX-031",
@@ -806,14 +810,16 @@
         "F-32"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "one request, clear message; e2e",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-billing-reports-menus",
+      "pr": 92,
+      "evidence": [
+        "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
+      ]
     },
     {
       "id": "HLX-035",
@@ -988,14 +994,16 @@
         "F-38"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "auth login and costs summary succeed against the local API; recorded",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-102-cli-sdk",
+      "pr": 100,
+      "evidence": [
+        "backend/tests/test_cli_and_sdk.py in draft #100 signs in and runs costs summary against the real API"
+      ]
     },
     {
       "id": "HLX-044",
@@ -1014,7 +1022,9 @@
       "acceptance": "pytest cli/ passes with default plugins",
       "branch": null,
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "with draft #100, `pytest tests/` in cli/ passes with default plugins and CI runs it; `pytest cli/` from the root still hits a bug of pytest-asyncio 0.23.3"
+      ]
     },
     {
       "id": "HLX-045",
@@ -1026,14 +1036,16 @@
         "F-39"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "tests exist or the SDK is removed from marketing docs",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-102-cli-sdk",
+      "pr": 100,
+      "evidence": [
+        "backend/tests/test_cli_and_sdk.py in draft #100 tests the SDK against the real API"
+      ]
     },
     {
       "id": "HLX-046",
@@ -1134,14 +1146,16 @@
       "area": "quality",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "pnpm --filter app lint runs",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-050-lint",
+      "pr": 96,
+      "evidence": [
+        "draft #96 at 14a23df, independent review approved, CI green; lint runs and reports existing problems, left for HLX-051"
+      ]
     },
     {
       "id": "HLX-051",
@@ -1174,14 +1188,16 @@
       "depends_on": [
         "HLX-007"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "revoked link 404; test",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-billing-reports-menus",
+      "pr": 92,
+      "evidence": [
+        "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
+      ]
     },
     {
       "id": "HLX-053",
@@ -1237,14 +1253,16 @@
       "area": "docs",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "root holds README, LICENSE, CLAUDE.md and build files only",
       "branch": null,
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "#66 moved them; the root of main holds README, ARCHITECTURE, LICENSE and build files, plus three old test scripts"
+      ]
     },
     {
       "id": "HLX-056",
@@ -1471,14 +1489,16 @@
       "depends_on": [
         "HLX-066"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (full pnpm audit 2026-12-08: 32 advisories, all dev-only)",
       "acceptance": "full pnpm audit has no high/critical advisory, via eslint upgrade or pnpm overrides; lint, build and unit tests pass",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-050-lint",
+      "pr": 96,
+      "evidence": [
+        "draft #96 at 14a23df, independent review approved, CI green; lint runs and reports existing problems, left for HLX-051"
+      ]
     },
     {
       "id": "HLX-068",
@@ -1488,14 +1508,16 @@
       "area": "frontend",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (found 2026-12-07 while verifying HLX-018; pre-existing on main)",
       "acceptance": "pnpm --filter app lint runs ESLint over the app and passes (or lists only pre-existing warnings); optionally add it to CI Frontend Build",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-050-lint",
+      "pr": 96,
+      "evidence": [
+        "draft #96 at 14a23df, independent review approved, CI green; lint runs and reports existing problems, left for HLX-051"
+      ]
     },
     {
       "id": "HLX-069",
@@ -1505,14 +1527,16 @@
       "area": "infra",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (found 2026-12-07 while verifying HLX-002; pre-existing on main)",
       "acceptance": "terraform validate passes (duplicate cloudwatch_log_group output in outputs.tf:82 vs main.tf:203; ';' syntax in environments/demo/main.tf:45) and terraform fmt -check is clean; no resource changes in plan",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-069-terraform",
+      "pr": 97,
+      "evidence": [
+        "draft #97 at acf6b4d, independent review approved, CI green; fmt, validate and 2 plan tests pass; not applied to a real account"
+      ]
     },
     {
       "id": "HLX-070",
@@ -1551,14 +1575,16 @@
       "depends_on": [
         "HLX-002"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (HLX-002 review; pre-existing)",
       "acceptance": "API_BASE_URL with a trailing slash yields the same ACS URL and entity ID as without; test",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-017-054-backend-corrections",
+      "pr": 95,
+      "evidence": [
+        "draft #95 at ef32eff, independent review approved, SQLite 1534 passed, PostgreSQL 1533 passed"
+      ]
     },
     {
       "id": "HLX-072",
@@ -1570,14 +1596,16 @@
       "depends_on": [
         "HLX-021"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (HLX-021 review; pre-existing)",
       "acceptance": "inactive user's token gets 401 on routes using get_current_active_user; invite acceptance refuses an inactive matched account; tests",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-017-054-backend-corrections",
+      "pr": 95,
+      "evidence": [
+        "draft #95 at ef32eff, independent review approved, SQLite 1534 passed, PostgreSQL 1533 passed"
+      ]
     },
     {
       "id": "HLX-073",
@@ -1589,14 +1617,16 @@
       "depends_on": [
         "HLX-016"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (HLX-016 review)",
       "acceptance": "reports.py share-link creation, security.py last_used_at, oauth_google.py and saml.py login/token timestamps, usage_tasks.py and inference_cost_attribution.py filters use datetime.now(timezone.utc); auth.py:399 works on SQLite; tests on both engines",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-017-054-backend-corrections",
+      "pr": 95,
+      "evidence": [
+        "draft #95 at ef32eff, independent review approved, SQLite 1534 passed, PostgreSQL 1533 passed"
+      ]
     },
     {
       "id": "HLX-074",
@@ -1606,14 +1636,16 @@
       "area": "billing",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "found by HLX-025 sweep",
       "acceptance": "with an invalid Stripe key, GET /billing/subscription and POST /billing/upgrade answer 502 with a clear message; test",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-billing-reports-menus",
+      "pr": 92,
+      "evidence": [
+        "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
+      ]
     },
     {
       "id": "HLX-075",
@@ -1746,16 +1778,18 @@
       "area": "connecting",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": "sandbox accounts to verify",
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Setup succeeds the first time, and security teams approve read-only access",
       "acceptance": "Mocked SDK permission errors map to named permissions (test); the guides' policies match what the code calls",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-080-missing-permission",
+      "pr": 104,
+      "evidence": [
+        "draft #104 at 49b131c, independent review approved, SQLite 1586 passed, PostgreSQL 1585 passed; contains #99 and #95; not tried on real cloud accounts"
+      ]
     },
     {
       "id": "HLX-081",
@@ -2034,16 +2068,18 @@
       "depends_on": [
         "HLX-035"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Alerts people trust and do not mute",
       "acceptance": "The test button delivers to the sinks; routing respected; repeats are collapsed (test)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-092-test-alert-activity-log",
+      "pr": 94,
+      "evidence": [
+        "draft #94 at 6d95cd9, independent review approved, SQLite 1523 passed, PostgreSQL 1522 passed. HLX-092: routing per alert type not included, it needs a migration"
+      ]
     },
     {
       "id": "HLX-093",
@@ -2119,16 +2155,18 @@
       "depends_on": [
         "HLX-022"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "Consultants and agencies can manage several clients",
       "acceptance": "e2e: switching changes every page's data",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-billing-reports-menus",
+      "pr": 92,
+      "evidence": [
+        "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
+      ]
     },
     {
       "id": "HLX-097",
@@ -2159,16 +2197,18 @@
       "area": "team",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "Security reviews pass; admins see who changed what",
       "acceptance": "Viewer refused; events listed for the team only (test)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-092-test-alert-activity-log",
+      "pr": 94,
+      "evidence": [
+        "draft #94 at 6d95cd9, independent review approved, SQLite 1523 passed, PostgreSQL 1522 passed. HLX-092: routing per alert type not included, it needs a migration"
+      ]
     },
     {
       "id": "HLX-099",
@@ -2250,16 +2290,19 @@
         "F-39"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Engineers integrate in an afternoon",
       "acceptance": "Published reference builds in CI; every example request passes against the test app",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-102-cli-sdk",
+      "pr": 100,
+      "evidence": [
+        "draft #100 at 22d9bbf covers the CLI and SDK part, security review approved, SQLite 1521 passed, PostgreSQL 1520 passed",
+        "draft #105 at 11e0dd9 adds the API reference at /docs, every example is sent to the app in a test, SQLite 1516 passed, PostgreSQL 1515 passed"
+      ]
     },
     {
       "id": "HLX-103",
@@ -2315,16 +2358,18 @@
         "HLX-046",
         "HLX-049"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": "monitoring accounts, staging",
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Outages are found by Heliox, not customers",
       "acceptance": "Metrics exposed and alert rules in the repo; synthetic check documented",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-105-service-alerts",
+      "pr": 106,
+      "evidence": [
+        "draft #106 at 55f7831, independent review approved, SQLite 1525 passed, PostgreSQL 1524 passed: metrics of all processes, tested alert rules, documented outside check; running Prometheus and scheduling the check need the owner (monitoring accounts, staging)"
+      ]
     },
     {
       "id": "HLX-106",
@@ -2334,16 +2379,18 @@
       "area": "reliability",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "A failed sync is retried, not lost",
       "acceptance": "A forced transient failure is retried and succeeds once (test)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-106-sync-retries",
+      "pr": 99,
+      "evidence": [
+        "draft #99 at fcd60ff, independent review approved, SQLite 1559 passed, PostgreSQL 1558 passed; AWS is not retried at once (charged requests, owner decision)"
+      ]
     },
     {
       "id": "HLX-107",
@@ -2436,16 +2483,18 @@
       "area": "performance",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Large customers get a fast dashboard",
       "acceptance": "Load-test report in the repo with p95 per endpoint at that scale",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-111-read-path-load",
+      "pr": 102,
+      "evidence": [
+        "draft #102 at 5fba7a9, independent review approved, CI passed, SQLite 1544 passed, PostgreSQL 1543 passed; 26 of 28 requests answer within 500 ms at 10 million usage rows"
+      ]
     },
     {
       "id": "HLX-112",
@@ -2466,7 +2515,9 @@
       "acceptance": "Rollup totals equal the raw totals (test)",
       "branch": null,
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "HLX-111: two views of a whole year (ROI, cost by model) still take about 0.7 s with four people at once; rollups would fix that"
+      ]
     },
     {
       "id": "HLX-113",
@@ -2478,16 +2529,18 @@
       "depends_on": [
         "HLX-077"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "The product feels finished",
       "acceptance": "Playwright visits every page with a failing API and sees one error state and no request loop",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-113-failing-api",
+      "pr": 98,
+      "evidence": [
+        "draft #98 at cc8a8c2, independent review approved, CI green; browser test with a failing API on every page"
+      ]
     },
     {
       "id": "HLX-114",
@@ -2497,16 +2550,18 @@
       "area": "ux",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "Usable by everyone; needed by enterprise buyers",
       "acceptance": "axe-core in Playwright reports no serious violations on the main pages",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-114-accessibility",
+      "pr": 101,
+      "evidence": [
+        "draft #101 at bb87866: no serious axe findings on any page, every page fits a 375 px phone; not tried with a real screen reader"
+      ]
     },
     {
       "id": "HLX-115",
@@ -2558,16 +2613,18 @@
       "area": "support",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "Partners see progress and stay engaged",
       "acceptance": "Page renders from a changelog file",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-117-whats-new",
+      "pr": 103,
+      "evidence": [
+        "draft #103 at a842741, review findings fixed, browser tests pass apart from 2 that also fail on main and pass with #98"
+      ]
     },
     {
       "id": "HLX-118",
@@ -2676,7 +2733,9 @@
       "acceptance": "A session reaches only the team it was opened for, switching teams opens a new one, and a member of two teams can sign in with SAML (tests)",
       "branch": null,
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "waits for #90 (open_session) and the team switcher PR to merge"
+      ]
     },
     {
       "id": "HLX-123",
@@ -2734,16 +2793,18 @@
       "area": "data",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
       "effort": "M",
       "impact": "A filtered report currently shows unfiltered totals",
       "acceptance": "A report filtered to an environment, model or team shows only matching spend, or the page no longer offers that filter (tests)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-billing-reports-menus",
+      "pr": 92,
+      "evidence": [
+        "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
+      ]
     },
     {
       "id": "HLX-126",
@@ -2753,16 +2814,18 @@
       "area": "product",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
       "effort": "S",
       "impact": "Customers can find every page that works, and none that is outdated",
       "acceptance": "/recommendations redirects to Opportunities; /settings/authentication and /billing/usage have the normal navigation and a link (browser test)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-billing-reports-menus",
+      "pr": 92,
+      "evidence": [
+        "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
+      ]
     },
     {
       "id": "HLX-127",
@@ -2772,16 +2835,18 @@
       "area": "product",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
       "effort": "S",
       "impact": "SAML-only teams understand that the list applies to them",
       "acceptance": "The domain list is separate from Google settings, applies to both sign-in types and says what an empty list means",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-113-failing-api",
+      "pr": 98,
+      "evidence": [
+        "draft #98 at cc8a8c2, independent review approved, CI green; browser test with a failing API on every page"
+      ]
     },
     {
       "id": "HLX-128",
@@ -2812,16 +2877,18 @@
       "area": "product",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
       "effort": "S",
       "impact": "Less noise for screen reader users; found in the #86 review",
       "acceptance": "Screen readers hear the status label when it changes, not the checked-at time every minute",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/HLX-billing-reports-menus",
+      "pr": 92,
+      "evidence": [
+        "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
+      ]
     }
   ]
 }

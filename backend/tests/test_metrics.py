@@ -114,10 +114,10 @@ print(metrics.get_metrics()[0].decode())
 """
 
 
-def _process(folder, amount: int) -> str:
+def _process(folder, amount: int, code: str = _ONE_PROCESS) -> str:
     env = {**os.environ, "PROMETHEUS_MULTIPROC_DIR": str(folder)}
     done = subprocess.run(
-        [sys.executable, "-c", _ONE_PROCESS, str(amount)],
+        [sys.executable, "-c", code, str(amount)],
         env=env,
         capture_output=True,
         text=True,
@@ -134,6 +134,21 @@ def test_processes_add_up_their_numbers(tmp_path):
     assert 'heliox_http_requests_total{method="GET",path_template="/x",status_class="2xx"} 7.0' in text
     # The first process has ended, so its request is not in flight any more
     assert 'heliox_http_requests_in_flight{method="GET"} 1.0' in text
+
+
+def test_a_reused_process_number_starts_without_requests_in_flight(tmp_path):
+    code = """
+import os, sys
+from pathlib import Path
+folder = Path(os.environ["PROMETHEUS_MULTIPROC_DIR"])
+left_behind = folder / f"gauge_livesum_{os.getpid()}.db"
+left_behind.write_bytes(next(folder.glob("gauge_livesum_*.db")).read_bytes())
+from app.core import metrics
+metrics.IN_FLIGHT_REQUESTS.labels("GET").inc()
+print(metrics.get_metrics()[0].decode())
+"""
+    _process(tmp_path, 1)
+    assert 'heliox_http_requests_in_flight{method="GET"} 1.0' in _process(tmp_path, 1, code)
 
 
 def test_an_unusable_folder_does_not_stop_the_api(tmp_path):

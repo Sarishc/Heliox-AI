@@ -5,7 +5,7 @@
 # severity "page" wakes someone up; "ticket" can wait for working hours.
 # How to load, route and test these rules: docs/OBSERVABILITY.md
 groups:
-  - name: heliox-measurements
+  - name: heliox
     rules:
       - record: heliox:errors:ratio_rate5m
         expr: sum(rate(heliox_http_requests_total{status_class="5xx"}[5m])) / sum(rate(heliox_http_requests_total[5m]))
@@ -23,8 +23,6 @@ groups:
           /
           sum(rate(heliox_http_request_duration_seconds_count{path_template!~".*/assistant.*"}[15m]))
 
-  - name: heliox-alerts
-    rules:
       - alert: HelioxApiDown
         expr: up{job="heliox-api"} == 0 or absent(up{job="heliox-api"})
         for: 3m

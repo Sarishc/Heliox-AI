@@ -37,7 +37,7 @@ heliox_http_requests_in_flight{method}  # gauge
 
 **Paths** are address patterns such as `/api/v1/teams/{team_id}`, never the address itself. Requests that match no pattern, or are refused before matching, count as `(no route)`.
 
-**Several processes:** the Docker image runs five API processes, and each scrape reaches one. They add up their numbers through files in `PROMETHEUS_MULTIPROC_DIR`, which the image sets. Set it too if you run `uvicorn --workers` another way.
+**Several processes:** the Docker image runs several API processes, and each scrape reaches one. They add up their numbers through files in `PROMETHEUS_MULTIPROC_DIR`, which the image sets. The general `process_*` and `python_gc_*` metrics are not reported then. Set it too if you run `uvicorn --workers` another way.
 
 **Scrape config:**
 ```yaml
@@ -57,7 +57,7 @@ Over 30 days, 99.5% of requests don't fail on our side, and 95% answer within ha
 | `HelioxApiDown` | No scrape has worked for 3 minutes | page |
 | `HelioxManyRequestsFail` | More than 7.2% fail, over an hour and the last 5 minutes | page |
 | `HelioxSomeRequestsFail` | More than 3% fail, over 6 hours and the last 30 minutes | ticket |
-| `HelioxSlow` | More than 5% take over half a second, for 15 minutes | ticket |
+| `HelioxSlow` | More than 5% take over half a second, for 15 minutes (not counting the assistant, which waits for a language model) | ticket |
 
 To use them, name the file under `rule_files` in Prometheus, keep the job name `heliox-api` from above, and have Alertmanager send `severity: page` to whoever is on call. CI tests the rules; to do it yourself:
 
@@ -75,7 +75,7 @@ Prometheus can't see a broken domain, certificate or web app, or stopped backgro
 HELIOX_API_KEY=... python3 scripts/synthetic_check.py --web https://app.example.com --api https://api.example.com
 ```
 
-Run it every five minutes from a machine outside the production network, against staging as well as production, and alert when it exits with 1 twice in a row. Use a key of a team made for testing.
+Run it every five minutes from a machine outside the production network, against staging as well as production, and alert when it exits with 1 twice in a row. Use a full-access key of a team made for testing.
 
 ## Correlation IDs
 

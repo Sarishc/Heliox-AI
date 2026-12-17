@@ -14,6 +14,10 @@ if _MULTIPROC_DIR:
     # prometheus_client reads the variable when it is imported, and needs the folder to exist
     try:
         os.makedirs(_MULTIPROC_DIR, exist_ok=True)
+        if not os.access(_MULTIPROC_DIR, os.W_OK):
+            raise PermissionError(f"can't write to {_MULTIPROC_DIR}")
+        # After a container restarts, a process can get the number of an earlier one; its requests are gone
+        Path(_MULTIPROC_DIR, f"gauge_livesum_{os.getpid()}.db").unlink(missing_ok=True)
     except OSError as error:
         logging.getLogger(__name__).warning("Metrics cover one process only: %s", error)
         del os.environ["PROMETHEUS_MULTIPROC_DIR"]

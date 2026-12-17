@@ -47,7 +47,7 @@ def select_session_team(db: Session, user, requested: str | None) -> UUID | None
 
 
 def _session_team(request: Request, db: Session) -> TeamContext | None:
-    """The team the request's live session acts on, or None."""
+    """The team of the request's live session, or None."""
     user = session_user(db, get_token_from_cookie_or_header(request))
     if user is None:
         return None

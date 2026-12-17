@@ -14,10 +14,10 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.auth.sessions import open_session, set_session_cookie
 from app.auth.deps import get_current_active_user, get_current_user_optional
 from app.auth.brute_force import check_login_rate_limit, is_locked_out, record_login_attempt
 from app.auth.security import verify_password
-from app.auth.sessions import open_session, set_session_cookie
 from app.core.audit import record_audit_event
 from app.core.client_ip import get_client_address
 from app.models.team import Team

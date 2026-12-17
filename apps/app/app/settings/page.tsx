@@ -64,7 +64,7 @@ export default function SettingsPage() {
   const [newKeyName, setNewKeyName] = useState("Founder key");
   // Ingest-only keys work on every plan (agent/SDK); full access needs Growth+
   const [newKeyScope, setNewKeyScope] = useState<"ingest" | "full">("ingest");
-  const [newKeyValue, setNewKeyValue] = useState<string | null>(null);
+  const [newKey, setNewKey] = useState<{ id: string; api_key: string } | null>(null);
   const [budgetInput, setBudgetInput] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"viewer" | "admin">("viewer");
@@ -128,21 +128,21 @@ export default function SettingsPage() {
 
   const createApiKey = () =>
     change("The key wasn't created.", async () => {
-      const response = await fetchJson<{ api_key: string }>(`/api/v1/teams/${teamId}/api-keys`, {
+      const response = await fetchJson<{ id: string; api_key: string }>(`/api/v1/teams/${teamId}/api-keys`, {
         method: "POST",
         body: JSON.stringify({ team_id: teamId, key_name: newKeyName, scope: newKeyScope }),
       });
-      setNewKeyValue(response.api_key);
+      setNewKey(response);
       return "New API key created. Save it now: it isn't shown again.";
     });
 
   const rotateApiKey = (key: TeamApiKey) =>
     change("The key wasn't replaced.", async () => {
-      const response = await fetchJson<{ api_key: string }>(`/api/v1/teams/${teamId}/api-keys/${key.id}/rotate`, {
+      const response = await fetchJson<{ id: string; api_key: string }>(`/api/v1/teams/${teamId}/api-keys/${key.id}/rotate`, {
         method: "POST",
         body: JSON.stringify({ team_id: teamId, key_name: key.key_name }),
       });
-      setNewKeyValue(response.api_key);
+      setNewKey(response);
       return `${key.key_name} has a new key. Save it now: it isn't shown again.`;
     });
 
@@ -150,7 +150,7 @@ export default function SettingsPage() {
     if (!window.confirm(`Revoke ${key.key_name}? Anything that uses it stops sending data.`)) return;
     void change("The key wasn't revoked.", async () => {
       await fetchJson(`/api/v1/teams/${teamId}/api-keys/${key.id}`, { method: "DELETE" });
-      setNewKeyValue(null); // it may be the one just shown
+      setNewKey((shown) => (shown?.id === key.id ? null : shown)); // another new key is shown only here
       return `${key.key_name} is revoked.`;
     });
   };
@@ -287,10 +287,10 @@ export default function SettingsPage() {
                   Create key
                 </button>
               </div>
-              {newKeyValue && (
+              {newKey && (
                 <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-md text-sm">
                   <p className="font-medium text-yellow-800">New API key (save now):</p>
-                  <p className="mt-1 text-yellow-900 break-all">{newKeyValue}</p>
+                  <p className="mt-1 text-yellow-900 break-all">{newKey.api_key}</p>
                 </div>
               )}
               <div className="mt-4 space-y-2">

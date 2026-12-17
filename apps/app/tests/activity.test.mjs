@@ -12,3 +12,8 @@ test("details leave out ids and empty values", () => {
   const recorded = { member_id: "x", id: "y", role: "admin", domains: [], note: null, enabled: false };
   assert.equal(activityDetails(recorded), "role: admin · enabled: false");
 });
+
+test("our own values become words, and what people typed stays as it is", () => {
+  const recorded = { email: "not_set_up", member_email: "john_doe@x.com", domains: ["my_team.com"] };
+  assert.equal(activityDetails(recorded), "email: not set up · member email: john_doe@x.com · domains: my_team.com");
+});

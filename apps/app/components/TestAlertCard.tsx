@@ -8,7 +8,7 @@ type Delivery = "sent" | "failed" | "not_set_up";
 
 const RESULT: Record<Delivery, string> = {
   sent: "sent. Check that it arrived.",
-  failed: "not delivered. Check the address or webhook, then try again.",
+  failed: "not delivered. Check the setup, then try again.",
   not_set_up: "not set up.",
 };
 
@@ -46,7 +46,7 @@ export default function TestAlertCard() {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h3 className="text-lg font-semibold text-slate-900">Check that alerts arrive</h3>
-      <p className="mt-2 text-sm text-slate-500">Sends one test message to Slack and email, where you set them up.</p>
+      <p className="mt-2 text-sm text-slate-500">Sends one test message to each channel you set up: to your Slack channel, and by email to you.</p>
       <button
         onClick={send}
         disabled={sending}

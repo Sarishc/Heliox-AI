@@ -139,6 +139,9 @@ class SlackWebhookResponse(BaseModel):
     masked_webhook_url: Optional[str]
 
 
+MAX_EMAIL_RECIPIENTS = 20
+
+
 class EmailAlertsRequest(BaseModel):
     team_id: UUID
     enable_email: bool = True
@@ -159,6 +162,8 @@ class EmailAlertsRequest(BaseModel):
                 continue
             if "@" not in email:
                 raise ValueError(f"Invalid email format: {email}")
+        if len({email.lower() for email in emails if email}) > MAX_EMAIL_RECIPIENTS:
+            raise ValueError(f"At most {MAX_EMAIL_RECIPIENTS} email recipients")
         return v
 
     @model_validator(mode="after")

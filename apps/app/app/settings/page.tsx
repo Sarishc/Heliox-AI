@@ -486,7 +486,7 @@ export default function SettingsPage() {
           )}
         </section>
 
-        {teamId && canManageKeys && <ActivityLog teamId={teamId} refreshKey={rotationKeyValue} />}
+        {teamId && canManageKeys && <ActivityLog key={teamId} teamId={teamId} refreshKey={rotationKeyValue} />}
 
         <section className="bg-white border border-gray-200 rounded-lg p-6">
           <h2 className="text-lg font-semibold text-gray-900">Ingestion Test</h2>

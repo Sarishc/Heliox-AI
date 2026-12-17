@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_active_user
-from app.core.audit import record_audit_event
+from app.core.audit import record_done
 from app.core.db import get_db
 from app.core.rate_limit import is_rate_limited
 from app.core.tenant import require_team_access
@@ -28,7 +28,7 @@ from app.services.webhook_secrets import get_webhook_url, mask_webhook, set_webh
 
 router = APIRouter()
 
-TESTS_PER_MINUTE = 3  # per team; recipients are typed in by hand, so this must not become a mail cannon
+TESTS_PER_MINUTE = 3  # per person
 
 Delivery = Literal["sent", "failed", "not_set_up"]
 
@@ -45,7 +45,7 @@ class TestAlertResponse(BaseModel):
 
 
 def _record(db: Session, user: Any, team_id: UUID, action: str, metadata: dict | None = None) -> None:
-    record_audit_event(db, team_id=team_id, actor_type="user", actor_id=str(user.id), action=action, metadata=metadata)
+    record_done(db, team_id=team_id, actor_type="user", actor_id=str(user.id), action=action, metadata=metadata)
 
 
 @router.post("/test", response_model=TestAlertResponse, summary="Send a test alert")
@@ -54,7 +54,12 @@ def send_test_alert(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_active_user),
 ) -> Any:
-    """Send one test message to each channel the team has set up, and say what happened (owner/admin only)."""
+    """
+    Send one test message to each channel the team has set up, and say what happened (owner/admin only).
+
+    The test email goes to the person asking. The recipients are typed in by hand and may be anyone, so a
+    button that mails them at will could be used against strangers.
+    """
     team_id = payload.team_id
     require_team_access(
         db,
@@ -68,7 +73,7 @@ def send_test_alert(
     recipients = _recipients_list(settings.email_recipients) if settings and settings.enable_email else []
     if not webhook_url and not recipients:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Set up Slack or email alerts first")
-    limited, retry_after = is_rate_limited(f"alert-test:{team_id}", "/alerts/test", TESTS_PER_MINUTE)
+    limited, retry_after = is_rate_limited(f"alert-test:{current_user.id}", "/alerts/test", TESTS_PER_MINUTE)
     if limited:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
@@ -81,7 +86,7 @@ def send_test_alert(
         if webhook_url:
             result["slack"] = "sent" if await SlackNotificationService(webhook_url).send_test_alert() else "failed"
         if recipients:
-            result["email"] = "sent" if await send_test_alert_email(to_emails=recipients) else "failed"
+            result["email"] = "sent" if await send_test_alert_email(to_email=current_user.email) else "failed"
         return result
 
     result = asyncio.run(send())  # this route runs in a worker thread, which has no event loop of its own
@@ -210,9 +215,9 @@ def set_email_alerts(
     if not settings.email_recipients:
         settings.enable_email = False
     db.commit()
-    _record(db, current_user, payload.team_id, "email_alerts_set", {"recipients": settings.email_recipients})
     db.refresh(settings)
     count, masked = _mask_email_recipients(settings.email_recipients)
+    _record(db, current_user, payload.team_id, "email_alerts_set", {"recipients": count})
     return EmailAlertsResponse(
         team_id=payload.team_id,
         enabled=bool(settings.enable_email),

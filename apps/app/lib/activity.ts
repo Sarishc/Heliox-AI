@@ -34,6 +34,9 @@ const ACTIONS: Record<string, string> = {
 
 const asWords = (name: string) => name.replace(/[._]/g, " ").replace(/\busd\b/, "(USD)");
 
+/** Our own values, such as not_set_up, become words; what someone typed (a name, an address) stays as it is. */
+const asValue = (value: string) => (/^[a-z]+(_[a-z]+)+$/.test(value) ? asWords(value) : value);
+
 export function activityTitle(action: string): string {
   const words = asWords(action);
   return ACTIONS[action] ?? words.charAt(0).toUpperCase() + words.slice(1);
@@ -44,6 +47,6 @@ export function activityDetails(metadata: Record<string, unknown>): string {
   return Object.entries(metadata)
     .filter(([name, value]) => !/(^|_)(id|episode)$/.test(name) && value !== null && value !== "")
     .filter(([, value]) => !(Array.isArray(value) && value.length === 0))
-    .map(([name, value]) => `${asWords(name)}: ${asWords(Array.isArray(value) ? value.join(", ") : String(value))}`)
+    .map(([name, value]) => `${asWords(name)}: ${Array.isArray(value) ? value.map((v) => asValue(String(v))).join(", ") : asValue(String(value))}`)
     .join(" · ");
 }

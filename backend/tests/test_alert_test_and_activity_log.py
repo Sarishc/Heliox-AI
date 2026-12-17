@@ -7,8 +7,10 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 
 from app.api.routes import alerts_webhook
+from app.core import audit
 from app.core.config import get_settings
 from app.models.alert_settings import AlertSettings
 from app.models.audit_log import AuditLog
@@ -39,7 +41,7 @@ def test_a_test_alert_reaches_slack_and_email_once(db_session, client, team, sla
     assert (response.status_code, response.json()) == (200, {"slack": "sent", "email": "sent"})
     assert len(received) == 1 and "Test alert" in received[0]["text"]
     [email] = _emails(outbox)
-    assert email["to"] == ["a@example.com", "b@example.com"]
+    assert email["to"] == ["admin@example.com"]  # never the recipients: anyone's address can be typed there
     assert db_session.query(AuditLog).filter(AuditLog.action == "alert_test_sent").count() == 1
 
 
@@ -109,6 +111,48 @@ def test_changes_are_recorded_with_who_made_them(db_session, client, team):  # n
     ):
         assert log[action]["actor_name"] == "admin@example.com", action
     assert "SECRETPART" not in json.dumps(response.json())
+    assert "a@example.com" not in json.dumps(response.json())
+    assert log["email_alerts_set"]["metadata"] == {"recipients": 1}
+
+
+def test_an_entry_that_cannot_be_written_does_not_undo_the_answer(db_session, client, team, monkeypatch):  # noqa: F811
+    """The budget is saved; an error here would make people create it twice."""
+
+    def broken(*args, **kwargs):
+        raise OperationalError("INSERT", {}, Exception("down"))
+
+    monkeypatch.setattr(audit, "record_audit_event", broken)
+    team_id, people = team
+    body = {"environment": "prod", "monthly_budget_usd": 500}
+    created = client.post("/api/v1/budgets", json=body, headers=people["admin"]["auth"])
+    assert created.status_code == 201, created.text
+    assert _log(client, team_id, people["owner"]).json() == []
+
+
+def test_one_odd_entry_does_not_hide_the_log(db_session, client, team):  # noqa: F811
+    team_id, people = team
+    db_session.add(AuditLog(team_id=UUID(team_id), actor_type="user", actor_id="ops@x", action="a", event_metadata={}))
+    db_session.commit()
+    [entry] = _log(client, team_id, people["owner"]).json()
+    assert entry["actor_name"] is None
+
+
+def test_alert_recipients_are_limited(client, team):  # noqa: F811
+    team_id, people = team
+    many = ",".join(f"p{n}@example.com" for n in range(21))
+    body = {"team_id": team_id, "enable_email": True, "email_recipients": many}
+    assert client.post("/api/v1/alerts/email", json=body, headers=people["admin"]["auth"]).status_code == 422
+
+
+def test_test_alerts_are_limited_per_person(db_session, client, team, monkeypatch):  # noqa: F811
+    """Another team of the same person gives no extra messages."""
+    keys = []
+    monkeypatch.setattr(alerts_webhook, "is_rate_limited", lambda key, *a: (keys.append(key), (True, 1))[1])
+    team_id, people = team
+    db_session.add(AlertSettings(team_id=UUID(team_id), enable_email=True, email_recipients="a@example.com"))
+    db_session.commit()
+    assert _test_alert(client, team_id, people["owner"]).status_code == 429
+    assert team_id not in keys[0]
 
 
 def test_the_log_is_for_owners_and_admins_of_that_team_and_comes_in_pages(db_session, client, team):  # noqa: F811

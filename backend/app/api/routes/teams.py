@@ -390,7 +390,14 @@ def list_audit_logs(
     logs = query.order_by(AuditLog.created_at.desc(), AuditLog.id).offset(offset).limit(limit).all()
 
     def ids(actor_type: str) -> set[UUID]:
-        return {UUID(log.actor_id) for log in logs if log.actor_type == actor_type and log.actor_id}
+        found = set()
+        for log in logs:
+            if log.actor_type == actor_type and log.actor_id:
+                try:
+                    found.add(UUID(log.actor_id))
+                except ValueError:  # free text in the table: one odd entry must not hide the whole log
+                    continue
+        return found
 
     names = {str(i): email for i, email in db.query(User.id, User.email).filter(User.id.in_(ids("user")))}
     keys = db.query(TeamAPIKey.id, TeamAPIKey.key_name).filter(

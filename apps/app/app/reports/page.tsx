@@ -227,12 +227,14 @@ function ReportsContent() {
           <div className="grid gap-4">
             <input
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              aria-label="Report name"
               placeholder="Report name"
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
             <textarea
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              aria-label="Description (optional)"
               placeholder="Description (optional)"
               value={description}
               onChange={(event) => setDescription(event.target.value)}

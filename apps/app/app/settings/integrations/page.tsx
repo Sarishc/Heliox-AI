@@ -398,6 +398,7 @@ function IntegrationCard({
             variant="outline"
             size="sm"
             fullWidth
+            aria-label={`Connect ${integration.display_name}`}
             onClick={onConnect}
             icon={<Plus className="w-4 h-4" />}
           >

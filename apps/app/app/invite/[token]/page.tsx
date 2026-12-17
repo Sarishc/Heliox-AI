@@ -140,10 +140,10 @@ export default function InviteAcceptPage({
             If you&apos;re logged in with matching email, click Accept. Otherwise enter a password to create an account.
           </p>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label htmlFor="invite-password-required-for-new-accounts" className="block text-sm font-medium text-slate-700 mb-1">
               Password (required for new accounts)
             </label>
-            <input
+            <input id="invite-password-required-for-new-accounts"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -153,10 +153,10 @@ export default function InviteAcceptPage({
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label htmlFor="invite-full-name-optional" className="block text-sm font-medium text-slate-700 mb-1">
               Full name (optional)
             </label>
-            <input
+            <input id="invite-full-name-optional"
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}

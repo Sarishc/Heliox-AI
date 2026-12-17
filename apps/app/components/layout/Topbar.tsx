@@ -15,6 +15,8 @@ import { DemoModeToggle } from "../ui/DemoModeToggle";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useDashboardFilters } from "@/components/DashboardFiltersContext";
 
+const THEME_KEY = "heliox_theme";
+
 interface TopbarProps {
   teamName?: string;
   menuOpen?: boolean;
@@ -60,7 +62,18 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
   }, [teamNameProp]);
   const teamName = teamNameProp ?? teams.find((team) => team.id === teamId)?.name ?? "Workspace";
   const [darkMode, setDarkMode] = useState(true);
+  useEffect(() => {
+    const light = localStorage.getItem(THEME_KEY) === "light";
+    setDarkMode(!light);
+    document.documentElement.classList.toggle("light", light);
+  }, []);
   const [userOpen, setUserOpen] = useState(false);
+  useEffect(() => {
+    if (!userOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => event.key === "Escape" && setUserOpen(false);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [userOpen]);
   const { setStartDate, setEndDate } = useDashboardFilters();
 
   const handleLogout = async () => {
@@ -78,6 +91,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
     const nextDarkMode = !darkMode;
     setDarkMode(nextDarkMode);
     document.documentElement.classList.toggle("light", !nextDarkMode);
+    localStorage.setItem(THEME_KEY, nextDarkMode ? "dark" : "light");
   };
 
   const setRange = (days: number) => {
@@ -157,7 +171,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
                   chooseTeam(event.target.value);
                   window.location.reload(); // every figure on the page belongs to the other team
                 }}
-                className="max-w-[130px] truncate bg-card outline-none"
+                className="max-w-[130px] truncate bg-card"
               >
                 {teams.map((team) => (
                   <option key={team.id} value={team.id}>
@@ -179,7 +193,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
               aria-label="Global time range"
               defaultValue="30"
               onChange={(event) => setRange(Number(event.target.value))}
-              className="bg-transparent px-2 py-1.5 font-mono-tabular text-[11px] text-foreground outline-none"
+              className="bg-transparent px-2 py-1.5 font-mono-tabular text-[11px] text-foreground"
             >
               <option value="1">Last 24h</option>
               <option value="7">Last 7d</option>
@@ -195,7 +209,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
             style={{ color: "var(--muted-foreground)" }}
             onMouseEnter={(e) => ((e.currentTarget as HTMLButtonElement).style.background = "var(--muted)")}
             onMouseLeave={(e) => ((e.currentTarget as HTMLButtonElement).style.background = "transparent")}
-            aria-label="Toggle dark mode"
+            aria-label={darkMode ? "Use the light theme" : "Use the dark theme"}
           >
             {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
@@ -206,6 +220,8 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
           {/* User avatar */}
           <div className="relative">
             <button
+              aria-label="Account"
+              aria-expanded={userOpen}
               onClick={() => setUserOpen(!userOpen)}
               className="flex items-center gap-2 rounded-xl px-2 py-1.5 transition-colors"
               onMouseEnter={(e) => ((e.currentTarget as HTMLButtonElement).style.background = "var(--muted)")}

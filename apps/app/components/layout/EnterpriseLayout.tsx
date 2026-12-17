@@ -36,6 +36,12 @@ export function EnterpriseLayout({ children, teamName }: EnterpriseLayoutProps) 
     <TeamGuard>
       <DashboardFiltersProvider>
         <div className="min-h-screen bg-background">
+        <a
+          href="#content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm"
+        >
+          Skip to content
+        </a>
         {/* Sidebar */}
         <Sidebar open={menuOpen} onClose={closeMenu} />
 
@@ -45,7 +51,7 @@ export function EnterpriseLayout({ children, teamName }: EnterpriseLayoutProps) 
           <Topbar teamName={teamName} menuOpen={menuOpen} onMenuClick={() => setMenuOpen(true)} />
 
           {/* Content Area with Page Transition */}
-          <main className="px-4 py-4 lg:px-5 lg:py-4">
+          <main id="content" tabIndex={-1} style={{ outline: "none" }} className="px-4 py-4 lg:px-5 lg:py-4">
             <div className="mx-auto max-w-screen-2xl">
               <div className="ops-breadcrumb mb-2">
                 Heliox <span aria-hidden="true">/</span> <strong>{pageName}</strong>

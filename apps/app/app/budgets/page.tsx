@@ -122,6 +122,7 @@ function BudgetsContent() {
         <h2 className="text-lg font-semibold text-slate-900">Create policy</h2>
         <div className="mt-4 grid gap-4 md:grid-cols-4">
           <select
+            aria-label="Environment"
             value={environment}
             onChange={(event) => setEnvironment(event.target.value as BudgetPolicy["environment"])}
             className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
@@ -133,18 +134,21 @@ function BudgetsContent() {
           <input
             value={project}
             onChange={(event) => setProject(event.target.value)}
+            aria-label="Project (optional)"
             placeholder="Project (optional)"
             className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
           />
           <input
             value={monthlyBudget}
             onChange={(event) => setMonthlyBudget(event.target.value)}
+            aria-label="Monthly budget (USD)"
             placeholder="Monthly budget (USD)"
             className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
           />
           <input
             value={thresholds}
             onChange={(event) => setThresholds(event.target.value)}
+            aria-label="Alert thresholds"
             placeholder="Thresholds (0.7,0.85,1.0)"
             className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
           />

@@ -41,11 +41,13 @@ class IntegrationSyncError(Exception):
         provider: str = "",
         operation: str = "",
         original_error: Optional[Exception] = None,
+        transient: bool = False,
     ):
         super().__init__(message)
         self.provider = provider
         self.operation = operation
         self.original_error = original_error
+        self.transient = transient  # the same request may well work a little later
 
 
 class IntegrationProvider(str, Enum):

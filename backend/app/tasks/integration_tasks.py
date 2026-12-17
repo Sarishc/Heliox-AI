@@ -6,6 +6,8 @@ from functools import partial
 from uuid import UUID
 
 
+from celery.exceptions import Reject
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.celery_app import celery_app
@@ -16,12 +18,17 @@ from app.integrations.daily_costs import SyncProgress, imported_until
 from app.integrations.encryption import get_encryption
 from app.integrations.models import IntegrationConnection, IntegrationSyncRun
 from app.integrations.registry import integration_registry
+from app.integrations.transient import is_transient
 
 logger = logging.getLogger(__name__)
 
 # A run is RUNNING from the moment it is queued, so this covers the wait for a worker as well as the
-# sync itself (at most 5 minutes). Older runs were abandoned and no longer hold up the next sync.
+# sync itself (at most 5 minutes) and its retries. Older runs were abandoned: the next tick closes them.
 SYNC_RUN_STALE_AFTER = timedelta(hours=2)
+
+# Seconds before each further try when the provider or the network was busy. Not for AWS, which charges for
+# every Cost Explorer request: there the next scheduled sync is the next try.
+RETRY_AFTER = (60, 300, 900)
 
 
 class SyncOvertaken(IntegrationSyncError):
@@ -63,10 +70,70 @@ def _save_progress(
         raise SyncOvertaken("Another sync of this connection finished meanwhile", operation="sync")
 
 
-@celery_app.task(bind=True, max_retries=3)
-def run_integration_sync(self, connection_id: str, sync_run_id: str):
+def _close_run(db: Session, sync_run: IntegrationSyncRun, error: str) -> None:
+    sync_run.status = SyncStatus.FAILED
+    sync_run.error = error
+    sync_run.finished_at = datetime.now(timezone.utc)
+    db.commit()
+
+
+def queue_sync(db: Session, connection: IntegrationConnection, triggered_by: str) -> IntegrationSyncRun:
     """
-    Run integration sync in background.
+    Record a sync and hand it to a worker. The run comes back FAILED if it could not be queued.
+
+    It replaces a sync that no worker has started yet, so that asking again doesn't pile them up.
+    """
+    now = datetime.now(timezone.utc)
+    db.query(IntegrationSyncRun).filter(
+        IntegrationSyncRun.connection_id == connection.id,
+        IntegrationSyncRun.pipeline == "legacy",
+        IntegrationSyncRun.status == SyncStatus.RUNNING,
+        IntegrationSyncRun.fetch_started_at.is_(None),
+    ).update(
+        {"status": SyncStatus.FAILED, "error": "Replaced by a newer sync before it started", "finished_at": now},
+        synchronize_session=False,
+    )
+    sync_run = IntegrationSyncRun(
+        connection_id=connection.id, started_at=now, status=SyncStatus.RUNNING, triggered_by=triggered_by
+    )
+    db.add(sync_run)
+    db.commit()
+    db.refresh(sync_run)
+    try:
+        run_integration_sync.delay(str(connection.id), str(sync_run.id))
+    except Exception:
+        # Nothing was queued: close the run, or it would hold up this connection's next sync
+        logger.error(f"Could not queue sync for connection {connection.id}", exc_info=True)
+        _close_run(db, sync_run, "The sync could not be queued")
+    return sync_run
+
+
+# acks_late: a sync whose worker died goes to another worker. Running it again is safe, because the costs
+# and how far they go are saved together. The attempts are counted, so one that kills its worker ends.
+@celery_app.task(bind=True, max_retries=len(RETRY_AFTER), acks_late=True, reject_on_worker_lost=True)
+def run_integration_sync(self, connection_id: str, sync_run_id: str):
+    """Run a sync in the background, and again a little later if the provider or the network was busy."""
+    tries = self.request.retries
+    error = _run_sync(connection_id, sync_run_id, may_retry=tries < len(RETRY_AFTER))
+    if error is None:
+        return
+    logger.warning(f"Sync run {sync_run_id} will be tried again: {error}")
+    try:
+        raise self.retry(exc=error, countdown=RETRY_AFTER[tries])
+    except Reject:  # the retry could not be queued
+        db = next(get_db())
+        try:
+            sync_run = db.query(IntegrationSyncRun).filter(IntegrationSyncRun.id == UUID(sync_run_id)).first()
+            if sync_run:
+                _close_run(db, sync_run, str(error))
+        finally:
+            db.close()
+        raise
+
+
+def _run_sync(connection_id: str, sync_run_id: str, *, may_retry: bool) -> Exception | None:
+    """
+    One try of a sync. Returns the error if it is worth another try; the run then stays open.
 
     Args:
         connection_id: Integration connection ID
@@ -97,11 +164,21 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
             return
 
         if not may_run:
-            sync_run.status = SyncStatus.FAILED
-            sync_run.error = "Another sync of this connection was already running"
-            sync_run.finished_at = datetime.now(timezone.utc)
-            db.commit()
+            _close_run(db, sync_run, "Another sync of this connection was already running")
             return
+
+        if sync_run.attempt >= sync_run.max_attempts:
+            connection.status = IntegrationStatus.ERROR
+            connection.last_error = "The sync stopped before it finished, several times in a row"
+            connection.last_sync_at = datetime.now(timezone.utc)
+            _close_run(db, sync_run, connection.last_error)
+            return
+
+        sync_run.attempt += 1
+        sync_run.fetch_started_at = datetime.now(timezone.utc)
+        sync_run.error = None
+        sync_run.error_details = None
+        db.commit()
 
         # Get integration class
         provider = IntegrationProvider(connection.provider)
@@ -110,10 +187,7 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
         if not integration_class:
             error_msg = f"Integration provider {provider.value} not available"
             logger.error(error_msg)
-            sync_run.status = SyncStatus.FAILED
-            sync_run.error = error_msg
-            sync_run.finished_at = datetime.now(timezone.utc)
-            db.commit()
+            _close_run(db, sync_run, error_msg)
             return
 
         # Decrypt config and create integration instance
@@ -192,10 +266,15 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
                 exc_info=True,
             )
 
-            # Update sync run
-            sync_run.status = SyncStatus.FAILED
+            db.rollback()
             sync_run.error = str(sync_error)
             sync_run.error_details = {"error_type": type(sync_error).__name__}
+            if may_retry and provider != IntegrationProvider.AWS and is_transient(sync_error):
+                db.commit()
+                return sync_error
+
+            # Update sync run
+            sync_run.status = SyncStatus.FAILED
             sync_run.finished_at = datetime.now(timezone.utc)
 
             if isinstance(sync_error, SyncOvertaken):
@@ -280,6 +359,25 @@ def run_scheduled_syncs():
             .all()
         )
 
+        # Close the runs whose worker died for good. One that had saved its costs did finish.
+        abandoned = db.query(IntegrationSyncRun).filter(
+            IntegrationSyncRun.pipeline == "legacy",
+            IntegrationSyncRun.status == SyncStatus.RUNNING,
+            IntegrationSyncRun.started_at <= now - SYNC_RUN_STALE_AFTER,
+        )
+        abandoned.filter(IntegrationSyncRun.finished_at.isnot(None)).update(
+            {"status": SyncStatus.SUCCESS, "error": None}, synchronize_session=False
+        )
+        abandoned.filter(IntegrationSyncRun.finished_at.is_(None)).update(
+            {
+                "status": SyncStatus.FAILED,
+                "error": func.coalesce(IntegrationSyncRun.error, "The sync never finished"),
+                "finished_at": now,
+            },
+            synchronize_session=False,
+        )
+        db.commit()
+
         # last_sync_at moves only when a sync finishes, so a slow one still looks due at the next tick
         syncing = {
             connection_id
@@ -307,27 +405,7 @@ def run_scheduled_syncs():
                 should_sync = minutes_since_sync >= connection.sync_interval_minutes
 
             if should_sync:
-                # Create sync run
-                sync_run = IntegrationSyncRun(
-                    connection_id=connection.id,
-                    started_at=now,
-                    status=SyncStatus.RUNNING,
-                    triggered_by="scheduled",
-                )
-                db.add(sync_run)
-                db.commit()
-                db.refresh(sync_run)
-
-                # Trigger async task
-                try:
-                    run_integration_sync.delay(str(connection.id), str(sync_run.id))
-                except Exception:
-                    # Nothing was queued: close the run, or it would hold up this connection's next sync
-                    logger.error(f"Could not queue sync for connection {connection.id}", exc_info=True)
-                    sync_run.status = SyncStatus.FAILED
-                    sync_run.error = "The sync could not be queued"
-                    sync_run.finished_at = datetime.now(timezone.utc)
-                    db.commit()
+                if queue_sync(db, connection, "scheduled").status == SyncStatus.FAILED:
                     continue
                 synced_count += 1
 

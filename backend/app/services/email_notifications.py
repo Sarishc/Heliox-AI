@@ -268,6 +268,15 @@ async def send_weekly_report_email(
     )
 
 
+async def send_test_alert_email(*, to_emails: List[str]) -> bool:
+    """An email that proves the recipients are right."""
+    html = _html_header("Test alert", "✅")
+    html += "<p>Budget, anomaly and spend alerts for your team will arrive at this address.</p>"
+    return await send_email_alert(
+        to_emails=to_emails, subject="Test alert from Heliox", html_body=html + _html_footer()
+    )
+
+
 async def send_budget_alert_email(
     *,
     to_emails: List[str],

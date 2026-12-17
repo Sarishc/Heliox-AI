@@ -1,12 +1,13 @@
 """Audit logging helpers."""
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from app.models.audit_log import AuditLog
+from app.models.team_api_key import TeamAPIKey
 
 logger = logging.getLogger(__name__)
 
@@ -53,3 +54,17 @@ def record_audit_event(
     )
     db.add(log)
     db.commit()
+
+
+def record_change(db: Session, auth_ctx: Any, action: str, metadata: Optional[dict] = None) -> None:
+    """Record a change made through a team API key (TeamAPIKey) or by a signed-in person (TeamContext)."""
+    by_key = isinstance(auth_ctx, TeamAPIKey)
+    actor = auth_ctx.id if by_key else auth_ctx.user_id
+    record_audit_event(
+        db,
+        team_id=auth_ctx.team_id,
+        actor_type="api_key" if by_key else "user",
+        actor_id=str(actor) if actor else None,
+        action=action,
+        metadata=metadata,
+    )

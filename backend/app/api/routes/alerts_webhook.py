@@ -1,13 +1,17 @@
 """Team-scoped Slack webhook and email alert management."""
 
-from typing import Any
+import asyncio
+from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_active_user
+from app.core.audit import record_audit_event
 from app.core.db import get_db
+from app.core.rate_limit import is_rate_limited
 from app.core.tenant import require_team_access
 from app.models.alert_settings import AlertSettings
 from app.models.team_member import TeamRole
@@ -18,9 +22,71 @@ from app.schemas.alert_settings import (
     SlackWebhookResponse,
     _mask_email_recipients,
 )
+from app.services.email_notifications import _recipients_list, send_test_alert_email
+from app.services.slack_notifications import SlackNotificationService
 from app.services.webhook_secrets import get_webhook_url, mask_webhook, set_webhook_url
 
 router = APIRouter()
+
+TESTS_PER_MINUTE = 3  # per team; recipients are typed in by hand, so this must not become a mail cannon
+
+Delivery = Literal["sent", "failed", "not_set_up"]
+
+
+class TestAlertRequest(BaseModel):
+    __test__ = False  # not a pytest class
+    team_id: UUID
+
+
+class TestAlertResponse(BaseModel):
+    __test__ = False
+    slack: Delivery
+    email: Delivery
+
+
+def _record(db: Session, user: Any, team_id: UUID, action: str, metadata: dict | None = None) -> None:
+    record_audit_event(db, team_id=team_id, actor_type="user", actor_id=str(user.id), action=action, metadata=metadata)
+
+
+@router.post("/test", response_model=TestAlertResponse, summary="Send a test alert")
+def send_test_alert(
+    payload: TestAlertRequest,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_active_user),
+) -> Any:
+    """Send one test message to each channel the team has set up, and say what happened (owner/admin only)."""
+    team_id = payload.team_id
+    require_team_access(
+        db,
+        user=current_user,
+        team_id=team_id,
+        allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN],
+    )
+    webhook_url = get_webhook_url(db, team_id)
+    # The team's own setting, not whether this server can send: a server that can't must show as "failed"
+    settings = db.query(AlertSettings).filter(AlertSettings.team_id == team_id).first()
+    recipients = _recipients_list(settings.email_recipients) if settings and settings.enable_email else []
+    if not webhook_url and not recipients:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Set up Slack or email alerts first")
+    limited, retry_after = is_rate_limited(f"alert-test:{team_id}", "/alerts/test", TESTS_PER_MINUTE)
+    if limited:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"Too many test alerts. Try again in {retry_after} seconds.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    async def send() -> dict[str, Delivery]:
+        result: dict[str, Delivery] = {"slack": "not_set_up", "email": "not_set_up"}
+        if webhook_url:
+            result["slack"] = "sent" if await SlackNotificationService(webhook_url).send_test_alert() else "failed"
+        if recipients:
+            result["email"] = "sent" if await send_test_alert_email(to_emails=recipients) else "failed"
+        return result
+
+    result = asyncio.run(send())  # this route runs in a worker thread, which has no event loop of its own
+    _record(db, current_user, team_id, "alert_test_sent", dict(result))
+    return result
 
 
 @router.post("/webhook", response_model=SlackWebhookResponse, status_code=status.HTTP_201_CREATED)
@@ -36,8 +102,8 @@ def set_slack_webhook(
         team_id=team_id,
         allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN],
     )
-    settings = db.query(AlertSettings).filter(AlertSettings.team_id == team_id).first()
     set_webhook_url(db, team_id, payload.slack_webhook_url)
+    _record(db, current_user, team_id, "slack_alerts_set")
     return SlackWebhookResponse(
         team_id=team_id,
         configured=True,
@@ -78,6 +144,7 @@ def delete_slack_webhook(
         allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN],
     )
     set_webhook_url(db, team_id, None)
+    _record(db, current_user, team_id, "slack_alerts_removed")
 
 
 # --- Email alerts ---
@@ -143,6 +210,7 @@ def set_email_alerts(
     if not settings.email_recipients:
         settings.enable_email = False
     db.commit()
+    _record(db, current_user, payload.team_id, "email_alerts_set", {"recipients": settings.email_recipients})
     db.refresh(settings)
     count, masked = _mask_email_recipients(settings.email_recipients)
     return EmailAlertsResponse(
@@ -171,3 +239,4 @@ def delete_email_alerts(
         settings.enable_email = False
         settings.email_recipients = None
         db.commit()
+        _record(db, current_user, team_id, "email_alerts_disabled")

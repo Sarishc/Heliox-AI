@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { Search, ChevronDown, Moon, Sun, Menu, LogOut, Clock3 } from "lucide-react";
 import { fetchJson } from "@/lib/api";
+import { chooseTeam, forgetTeam } from "@/lib/team";
 import { Button } from "../ui/Button";
 import { openCommandPalette } from "../ui/CommandPalette";
 import { DemoModeToggle } from "../ui/DemoModeToggle";
@@ -22,18 +23,19 @@ interface TopbarProps {
 
 export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: TopbarProps) {
   // The signed-in user's real team; a prop overrides it (e.g. the hosted demo tenant)
-  const [loadedTeamName, setLoadedTeamName] = useState<string | null>(null);
+  const [teams, setTeams] = useState<{ id: string; name: string }[]>([]);
+  const [teamId, setTeamId] = useState<string | null>(null);
   useEffect(() => {
     if (teamNameProp) return;
     let cancelled = false;
-    fetchJson<{ team_id: string }>("/api/v1/me", { skipAuthRedirect: true })
-      .then((me) =>
-        me.team_id
-          ? fetchJson<{ name: string }>(`/api/v1/teams/${me.team_id}`, { skipAuthRedirect: true })
-          : null
-      )
-      .then((team) => {
-        if (!cancelled && team?.name) setLoadedTeamName(team.name);
+    Promise.all([
+      fetchJson<{ team_id: string }>("/api/v1/me", { skipAuthRedirect: true }),
+      fetchJson<{ id: string; name: string }[]>("/api/v1/teams/", { skipAuthRedirect: true }),
+    ])
+      .then(([me, mine]) => {
+        if (cancelled) return;
+        setTeamId(me.team_id);
+        setTeams([...mine].sort((a, b) => a.name.localeCompare(b.name)));
       })
       .catch(() => {
         // Keep the neutral label; the page's own requests report auth or network problems
@@ -42,7 +44,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
       cancelled = true;
     };
   }, [teamNameProp]);
-  const teamName = teamNameProp ?? loadedTeamName ?? "Workspace";
+  const teamName = teamNameProp ?? teams.find((team) => team.id === teamId)?.name ?? "Workspace";
   const [darkMode, setDarkMode] = useState(true);
   const [userOpen, setUserOpen] = useState(false);
   const { setStartDate, setEndDate } = useDashboardFilters();
@@ -54,6 +56,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
     } catch {
       // ignore
     }
+    forgetTeam();
     window.location.href = "/login";
   };
 
@@ -123,30 +126,35 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
         {/* ── Right: controls ───────────────────────── */}
         <div className="flex items-center gap-2">
 
-          {/* Team selector */}
-          <button
-            className="hidden sm:flex items-center gap-2 rounded-sm px-2.5 py-1 text-[12px] font-medium transition-colors duration-150"
-            style={{
-              background: "var(--card)",
-              border: "1px solid var(--border)",
-              color: "var(--foreground)",
-            }}
-            onMouseEnter={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.borderColor = "#6366f1";
-            }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.borderColor = "var(--border)";
-            }}
-          >
+          {/* Team: a choice only for people in several teams */}
+          <div className="flex min-w-0 items-center gap-2 rounded-sm border border-border bg-card px-2 py-1 text-[12px] font-medium text-foreground sm:px-2.5">
             <span
-              className="flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-bold text-white"
+              aria-hidden="true"
+              className="hidden h-5 w-5 items-center justify-center rounded-md text-[10px] font-bold text-white sm:flex"
               style={{ background: "linear-gradient(135deg, #6366f1, #8b5cf6)" }}
             >
               {teamName.charAt(0)}
             </span>
-            <span className="max-w-[100px] truncate">{teamName}</span>
-            <ChevronDown className="h-3.5 w-3.5" style={{ color: "var(--muted-foreground)" }} />
-          </button>
+            {teams.length > 1 ? (
+              <select
+                aria-label="Team"
+                value={teamId ?? ""}
+                onChange={(event) => {
+                  chooseTeam(event.target.value);
+                  window.location.reload(); // every figure on the page belongs to the other team
+                }}
+                className="max-w-[130px] truncate bg-card outline-none"
+              >
+                {teams.map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="max-w-[100px] truncate">{teamName}</span>
+            )}
+          </div>
 
           {/* Demo mode toggle */}
           <DemoModeToggle />

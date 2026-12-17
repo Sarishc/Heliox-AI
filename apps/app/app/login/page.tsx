@@ -71,13 +71,13 @@ function LoginPageContent() {
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        if (body?.captcha_required || (response.status === 400 && body?.detail?.includes?.("CAPTCHA"))) {
+        if (body?.captcha_required || (response.status === 400 && String(body?.message).includes("CAPTCHA"))) {
           setCaptchaRequired(true);
           setCaptchaToken("");
           captchaRef.current?.resetCaptcha?.();
           setError("Complete the security check to continue.");
         } else if (response.status === 429) {
-          setError(body?.detail || "Too many attempts. Try again shortly.");
+          setError(body?.message || "Too many attempts. Try again shortly.");
         } else {
           setError("Email or password is incorrect.");
         }

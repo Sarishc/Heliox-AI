@@ -62,6 +62,11 @@ interface Subscription {
   features: any;
 }
 
+/** The server has no payment provider, or no price for the plan. Any other 503 is a passing outage. */
+function cannotSellOnline(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 503 && /not configured|can't be bought/.test(error.message);
+}
+
 function BillingContent() {
   const [plans, setPlans] = useState<PricingPlan[]>([]);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
@@ -115,8 +120,7 @@ function BillingContent() {
 
       window.location.href = response.checkout_url;
     } catch (err: any) {
-      // 503: this server has no payment provider, or no price for the plan
-      if (err instanceof ApiError && err.status === 503) {
+      if (cannotSellOnline(err)) {
         setBillingUnavailable(true);
       } else {
         setError(err.message || "Failed to start checkout");
@@ -142,7 +146,7 @@ function BillingContent() {
       // Same tab: a tab opened after the request is blocked as a popup. Stripe links back here.
       window.location.href = response.portal_url;
     } catch (err: any) {
-      if (err instanceof ApiError && err.status === 503) setBillingUnavailable(true);
+      if (cannotSellOnline(err)) setBillingUnavailable(true);
       else setError(err.message || "Failed to open customer portal");
     }
   }

@@ -236,6 +236,13 @@ export async function bootstrapDevApiKey(): Promise<void> {
   // No-op: cookie-only auth; no API key storage
 }
 
+/** What a failed response says went wrong. The API answers `message`; `detail` is FastAPI's own form. */
+export async function errorMessage(response: Response, fallback: string): Promise<string> {
+  const body = await response.json().catch(() => null);
+  const message = body?.message ?? body?.detail ?? fallback;
+  return typeof message === "string" ? message : JSON.stringify(message);
+}
+
 /** A failed API call, with the HTTP status the server answered. */
 export class ApiError extends Error {
   readonly status: number;
@@ -261,14 +268,7 @@ export async function fetchJson<T = unknown>(
   const response = await fetchApi(endpoint, options);
 
   if (!response.ok) {
-    let detail = response.statusText;
-    try {
-      const body = await response.json();
-      detail = body?.detail ?? body?.message ?? detail;
-    } catch {
-      // ignore
-    }
-    throw new ApiError(typeof detail === "string" ? detail : JSON.stringify(detail), response.status);
+    throw new ApiError(await errorMessage(response, response.statusText), response.status);
   }
 
   if (response.status === 204) return undefined as T; // deletes answer with no body

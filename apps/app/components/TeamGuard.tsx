@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { fetchJson } from "@/lib/api";
+import { ApiError, fetchJson } from "@/lib/api";
+import { forgetTeam, teamFromCookies } from "@/lib/team";
 
 interface MeResponse {
   team_id: string;
@@ -37,8 +38,14 @@ export function TeamGuard({ children }: { children: React.ReactNode }) {
         }
         setReady(true);
       })
-      .catch(() => {
+      .catch((error) => {
         if (cancelled) return;
+        if (error instanceof ApiError && error.status === 403 && teamFromCookies(document.cookie)) {
+          // Removed from the chosen team, or signed in as someone else: back to their first team
+          forgetTeam();
+          window.location.reload();
+          return;
+        }
         // Not authenticated — redirect to login
         if (window.location.pathname !== "/login") {
           window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;

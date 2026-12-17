@@ -63,8 +63,14 @@ def _require_stripe() -> None:
 
 
 def _payment_provider_failed(error: stripe.StripeError) -> HTTPException:
-    """502 for a Stripe call that failed. Stripe's own message goes to the log: it can quote our key."""
-    logger.error("Stripe call failed: %s", error, exc_info=True)
+    """502 for a Stripe call that failed. Stripe's own message can quote our key, so it is neither sent nor logged."""
+    logger.error(
+        "Stripe call failed: %s (status %s, code %s, request %s)",
+        type(error).__name__,
+        error.http_status,
+        error.code,
+        error.request_id,
+    )
     return HTTPException(
         status_code=status.HTTP_502_BAD_GATEWAY,
         detail="The payment provider didn't accept the request. Nothing was charged. Please try again later.",

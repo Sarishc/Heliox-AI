@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { format, subDays } from "date-fns";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
-import { fetchJson, getApiUrl } from "@/lib/api";
+import { errorMessage, fetchApi, fetchJson } from "@/lib/api";
 
 type ReportSection =
   | "overview_kpis"
@@ -167,8 +167,14 @@ function ReportsContent() {
       method: "POST",
       body: JSON.stringify({ file_type: fileType }),
     });
-    // The answer is an attachment, so the page stays; a new tab would be blocked as a popup
-    window.location.href = getApiUrl(`/api/v1/reports/runs/${run.id}/download`);
+    const response = await fetchApi(`/api/v1/reports/runs/${run.id}/download`);
+    if (!response.ok) throw new Error(await errorMessage(response, response.statusText));
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `report-${run.id}.${fileType}`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const showSharing = async (report: SavedReport) => {
@@ -182,7 +188,7 @@ function ReportsContent() {
       body: JSON.stringify({ expires_in_days: Number(shareExpiry) || undefined }),
     });
     setShareLink({ id: created.id, url: created.share_url });
-    await showSharing(report);
+    await attempt("The link was created, but the list couldn't be refreshed", () => showSharing(report));
   };
 
   const handleRevoke = async (report: SavedReport, linkId: string) => {

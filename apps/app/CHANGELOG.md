@@ -14,8 +14,8 @@ Leave out internal work and security details.
 - **Savings so far.** The Recommendations page adds up what you have saved by following its advice.
 - **Clearer recommendations.** Each one shows its evidence, how sure Heliox is, the monthly saving and the next steps.
 - **Know how current your data is.** The dashboard shows the date its figures run through, and Integrations shows the state of every connection and warns when a source stops sending data.
-- **One message for each exceeded budget.** You get one Slack message and one email, not several.
-- **More ways to sign in.** Link your Google account in Settings, or set up single sign-on with SAML for your team.
+- **One message for each exceeded budget.** Each channel that you set up, Slack or email, gets one message, not several.
+- **Sign in with Google.** Link your Google account in Settings to sign in with it.
 - **Reports and Alerts in the menu.** Both pages are now easy to find, and links to shared reports open on the web app.
 
 ## October 2026

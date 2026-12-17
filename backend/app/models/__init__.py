@@ -25,6 +25,7 @@ from app.models.usage import UsageEvent, UsageDailyRollup
 from app.models.user import User
 from app.models.waitlist import WaitlistEntry
 from app.models.invoice_total import InvoiceTotal
+from app.models.ingest_rejection import IngestRejection
 from app.integrations.models import IntegrationConnection, IntegrationSyncRun
 from app.models.cost_ledger import (
     BillingCanonicalFact,
@@ -75,6 +76,7 @@ __all__ = [
     "User",
     "WaitlistEntry",
     "InvoiceTotal",
+    "IngestRejection",
     "SavedReport",
     "ReportShareLink",
     "ReportRun",

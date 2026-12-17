@@ -74,9 +74,9 @@ aws configure
 #### 1.1 Create ACM Certificate
 
 ```bash
-# Request certificate for your domain
+# Request a certificate for the API's hostname (the load balancer uses it)
 aws acm request-certificate \
-  --domain-name heliox.company.com \
+  --domain-name api.heliox.company.com \
   --validation-method DNS \
   --region us-east-1
 
@@ -185,7 +185,8 @@ Update the following in `terraform.tfvars`:
 
 ```hcl
 # Required values:
-domain_name         = "heliox.company.com"
+domain_name         = "heliox.company.com"          # where the web app runs (deployed separately)
+api_base_url        = "https://heliox.company.com"  # the same address: the web app passes /api to the API
 acm_certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/..."
 db_password         = "STRONG_PASSWORD_HERE"
 api_image           = "123456789012.dkr.ecr.us-east-1.amazonaws.com/heliox/api:latest"
@@ -218,14 +219,14 @@ terraform apply
 
 ### Step 5: Configure DNS
 
-Point your domain to the ALB:
+This configuration creates the API only. Point a hostname for it, covered by the certificate from step 1.1, to the ALB. Then deploy the web app (`apps/app`) on `domain_name` with `API_PROXY_TARGET` set to that hostname; it passes `/api` on to the API:
 
 ```bash
 # Get ALB DNS name from terraform output
 ALB_DNS=$(terraform output -raw alb_dns_name)
 
 # Create CNAME record in your DNS provider:
-# heliox.company.com -> <alb_dns_name>
+# api.heliox.company.com -> <alb_dns_name>
 ```
 
 Example for Route 53:
@@ -241,7 +242,7 @@ aws route53 change-resource-record-sets \
     "Changes": [{
       "Action": "CREATE",
       "ResourceRecordSet": {
-        "Name": "heliox.company.com",
+        "Name": "api.heliox.company.com",
         "Type": "A",
         "AliasTarget": {
           "HostedZoneId": "'$ALB_ZONE_ID'",
@@ -304,7 +305,7 @@ aws ecs describe-services \
 aws logs tail /ecs/heliox-production --follow
 
 # Test API endpoint
-curl https://heliox.company.com/health
+curl https://api.heliox.company.com/health
 ```
 
 ### Step 8: Initial Setup

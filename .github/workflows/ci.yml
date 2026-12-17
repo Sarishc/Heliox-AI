@@ -448,6 +448,10 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Today's date
+        id: today
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - name: Build backend image
         uses: docker/build-push-action@v5
         with:
@@ -456,6 +460,8 @@ jobs:
           push: false
           load: true
           tags: heliox-api:${{ github.sha }}
+          # Installs the day's Debian security updates instead of reusing an older cached layer
+          build-args: SECURITY_UPDATES_DATE=${{ steps.today.outputs.date }}
           cache-from: type=gha
           # A failed cache upload (e.g. "error writing layer blob") shouldn't fail a good build
           cache-to: type=gha,mode=max,ignore-error=true

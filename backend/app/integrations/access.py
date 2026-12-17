@@ -13,12 +13,7 @@ from app.integrations.base import IntegrationHealthStatus
 
 PERMISSIONS = {
     "aws": ("ce:GetCostAndUsage",),
-    "gcp": (
-        "bigquery.datasets.get",
-        "bigquery.tables.get",
-        "bigquery.tables.getData",
-        "bigquery.jobs.create",
-    ),
+    "gcp": ("bigquery.jobs.create", "bigquery.tables.getData"),
     "azure": ("Microsoft.CostManagement/query/action", "Microsoft.CostManagement/query/read"),
 }
 
@@ -48,7 +43,8 @@ def explain_aws(code: str, text: str, arn: Optional[str]) -> Dict[str, Any]:
         action = re.search(r"not authorized to perform: ([\w-]+:\w+)", text)
         missing = action.group(1) if action else PERMISSIONS["aws"][0]
         who = arn or "this user"
-        if "explicit deny" in text:
+        # A rule above the user: attaching a policy to the user wouldn't help
+        if re.search(r"explicit deny|no (service|resource) control policy|no permissions boundary", text):
             return unhealthy(
                 f"A policy in AWS forbids {missing} for {who}. Ask your AWS administrator to allow it.",
                 missing,
@@ -62,21 +58,22 @@ def _refused_key(message: str, code: str) -> Dict[str, Any]:
     return unhealthy(message, credentials_valid=False, api_reachable=True, error_code=code)
 
 
-def explain_gcp(needed: str, account: str, project: str, dataset: str, text: str) -> Dict[str, Any]:
-    """Google refused a call that needs `needed`; its answer often, but not always, names the permission."""
-    found = dict(credentials_valid=True, service_account=account)
+def explain_gcp(text: str, **found: Any) -> Dict[str, Any]:
+    """Google refused the query. Its answer often, but not always, names the permission."""
+    project, dataset, account = found["project_id"], found["dataset"], found["service_account"]
+    found["credentials_valid"] = True
     if "has not been used in project" in text or "it is disabled" in text:
         return unhealthy(f"The BigQuery API is turned off in project {project}. Turn it on in the console.", **found)
     if "quota" in text.lower():
         return unhealthy("Google's query limit for this project is used up. Try again later.", **found)
     named = re.search(r"\bbigquery\.\w+\.\w+", text)
-    if named and named.group(0) in PERMISSIONS["gcp"]:
+    if named:
         missing = named.group(0)
-    elif "permission to query table" in text:
+    elif re.search(r"Access Denied: (Table|Dataset)|permission to query table", text):
         missing = "bigquery.tables.getData"
     else:
-        missing = needed
-    if missing == "bigquery.jobs.create":
+        missing = "bigquery.jobs.create"
+    if missing.startswith("bigquery.jobs."):
         role, place = "BigQuery Job User", f"project {project}"
     else:
         role, place = "BigQuery Data Viewer", f"dataset {dataset}"
@@ -105,7 +102,7 @@ def explain_azure_token(text: str) -> Dict[str, Any]:
 
 def explain_azure(subscription: str, text: str) -> Dict[str, Any]:
     named = re.search(r"perform action '([\w./*]+)'", text)
-    missing = named.group(1) if named else PERMISSIONS["azure"][0]
+    missing = named.group(1) if named else " or ".join(PERMISSIONS["azure"])
     return unhealthy(
         f"The app registration lacks the permission {missing}. Give it the role Cost Management Reader on "
         f"subscription {subscription}.",

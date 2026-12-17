@@ -220,8 +220,6 @@ function IntegrationsContent() {
                     setShowAzureForm(true);
                   } else if (integration.provider === "gcp_billing_bigquery") {
                     setShowGCPForm(true);
-                  } else {
-                    showInfo("Coming soon", "This integration is not yet available");
                   }
                 }}
               />

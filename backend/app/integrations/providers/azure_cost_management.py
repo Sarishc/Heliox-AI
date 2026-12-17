@@ -229,27 +229,11 @@ class AzureCostManagementIntegration(IntegrationBase):
                 logger.warning("Azure refused the credentials")
                 return explain_azure_token(str(e))
 
-            params = {"api-version": COST_API_VERSION}
-
             today = datetime.now(timezone.utc).date()
-            yesterday = today - timedelta(days=1)
-            body = {
-                "type": "Usage",
-                "timeframe": "Custom",
-                "timePeriod": {"from": yesterday.isoformat(), "to": today.isoformat()},
-                "dataset": {
-                    "granularity": "Daily",
-                    "aggregation": {"totalCost": {"name": "Cost", "function": "Sum"}},
-                    "grouping": [{"type": "Dimension", "name": "ServiceName"}],
-                },
-            }
-
-            headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
             # Every subscription, as a sync saves nothing when one of them fails
             async with httpx.AsyncClient(timeout=30.0) as client:
                 for sub_id in self.subscription_ids:
-                    url = f"{AZURE_MANAGEMENT_BASE}/subscriptions/{sub_id}/providers/Microsoft.CostManagement/query"
-                    resp = await client.post(url, params=params, json=body, headers=headers)
+                    resp = await self._query_subscription(client, sub_id, token, today - timedelta(days=1), today)
                     if resp.status_code == 401:
                         return unhealthy(
                             f"Azure didn't accept the credentials for subscription {sub_id}. Check that it belongs to "
@@ -258,7 +242,8 @@ class AzureCostManagementIntegration(IntegrationBase):
                             api_reachable=True,
                             subscription_id=sub_id,
                         )
-                    if resp.status_code == 403:
+                    # Azure also answers 403 for a subscription that is turned off, for example
+                    if resp.status_code == 403 and (not resp.text or "authoriz" in resp.text.lower()):
                         return explain_azure(sub_id, resp.text)
                     if resp.status_code == 429:
                         return unhealthy(

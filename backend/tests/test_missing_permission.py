@@ -64,6 +64,12 @@ async def test_aws_names_the_missing_action_and_who_needs_it():
             "is not authorized to perform: ce:GetCostAndUsage with an explicit deny in a service control policy",
             "A policy in AWS forbids ce:GetCostAndUsage",
         ),
+        (
+            "ce",
+            "AccessDeniedException",
+            "is not authorized to perform: ce:GetCostAndUsage because no service control policy allows the action",
+            "A policy in AWS forbids ce:GetCostAndUsage",
+        ),
         ("ce", "ThrottlingException", "Rate exceeded", "AWS API error: Rate exceeded"),
     ],
 )
@@ -74,12 +80,12 @@ async def test_aws_tells_other_problems_apart(where, code, text, says):
     assert answer["details"]["credentials_valid"] is (where == "ce")
 
 
-async def check_gcp(**fails):
-    """`fails` maps a client method to its error; `result` is the query's own."""
+async def check_gcp(query=None, result=None):
+    """(answer, the BigQuery calls made). `query` and `result` are the errors Google gives."""
     client = MagicMock()
-    client.get_table.return_value.num_rows = 5
-    for name, error in fails.items():
-        (client.query.return_value.result if name == "result" else getattr(client, name)).side_effect = error
+    client.query.side_effect = query
+    client.query.return_value.result.side_effect = result
+    client.query.return_value.result.return_value = [(5,)]
     key = {
         "type": "service_account",
         "project_id": "my-project",
@@ -91,24 +97,28 @@ async def check_gcp(**fails):
         {"gcp_project_id": "my-project", "bigquery_dataset": "billing", "service_account_json": json.dumps(key)}
     )
     with patch.object(integration, "_get_bigquery_client", return_value=client):
-        return await integration.health()
+        return await integration.health(), [call[0] for call in client.method_calls]
 
 
 @pytest.mark.parametrize(
-    "call, text, missing, role",
+    "fails, missing, role",
     [
-        ("get_dataset", "Access Denied: Dataset my-project:billing", "bigquery.datasets.get", "BigQuery Data Viewer"),
-        ("get_table", "Permission bigquery.tables.get denied on table", "bigquery.tables.get", "BigQuery Data Viewer"),
-        ("query", "User does not have bigquery.jobs.create permission", "bigquery.jobs.create", "BigQuery Job User"),
+        ({"query": "User does not have bigquery.jobs.create permission"}, "bigquery.jobs.create", "BigQuery Job User"),
+        ({"query": "Access Denied: Project my-project"}, "bigquery.jobs.create", "BigQuery Job User"),
         # Google can refuse the table already when the query starts
-        ("query", "User does not have permission to query table t", "bigquery.tables.getData", "BigQuery Data Viewer"),
-        ("result", "Access Denied", "bigquery.tables.getData", "BigQuery Data Viewer"),
+        (
+            {"query": "Access Denied: Table my-project:billing.t: User does not have permission to query table"},
+            "bigquery.tables.getData",
+            "BigQuery Data Viewer",
+        ),
+        ({"result": "Access Denied: Dataset my-project:billing"}, "bigquery.tables.getData", "BigQuery Data Viewer"),
     ],
 )
-async def test_gcp_names_the_missing_permission_and_the_role(call, text, missing, role):
-    answer = await check_gcp(**{call: Forbidden(text)})
+async def test_gcp_names_the_missing_permission_and_the_role(fails, missing, role):
+    answer, _ = await check_gcp(**{call: Forbidden(text) for call, text in fails.items()})
     assert answer["status"] == "unhealthy"
     assert answer["details"]["missing_permission"] == missing
+    assert answer["details"]["project_id"] == "my-project"
     assert missing in answer["message"] and f"the role {role} on the" in answer["message"]
     assert "heliox@my-project.iam.gserviceaccount.com" in answer["message"]
 
@@ -116,22 +126,25 @@ async def test_gcp_names_the_missing_permission_and_the_role(call, text, missing
 @pytest.mark.parametrize(
     "fails, says",
     [
-        ({"get_dataset": NotFound("x")}, "Dataset 'billing' wasn't found in project 'my-project'"),
-        ({"get_table": NotFound("x")}, "Table 'gcp_billing_export_v1' wasn't found"),
-        ({"get_dataset": RefreshError("invalid_grant")}, "doesn't accept this service account key"),
+        (
+            {"result": NotFound("Not found: Dataset my-project:billing")},
+            "Dataset 'billing' wasn't found in project 'my-project'",
+        ),
+        ({"result": NotFound("Not found: Table my-project:billing.t")}, "Table 'gcp_billing_export_v1' wasn't found"),
+        ({"query": RefreshError("invalid_grant")}, "doesn't accept this service account key"),
         ({"query": Forbidden("Quota exceeded: too many queries")}, "query limit"),
-        ({"get_dataset": Forbidden("BigQuery API has not been used in project 1 before")}, "API is turned off"),
+        ({"query": Forbidden("BigQuery API has not been used in project 1 before")}, "API is turned off"),
     ],
 )
 async def test_gcp_tells_other_problems_apart(fails, says):
-    answer = await check_gcp(**fails)
+    answer, _ = await check_gcp(**fails)
     assert answer["status"] == "unhealthy"
     assert says in answer["message"]
     assert "missing_permission" not in answer["details"]
 
 
 async def test_gcp_answers_healthy():
-    answer = await check_gcp()
+    answer, _ = await check_gcp()
     assert (answer["status"], answer["details"]["table_rows"]) == ("healthy", 5)
 
 
@@ -139,7 +152,7 @@ async def check_azure(answer=lambda sub: httpx.Response(200, json={}), token="t"
     asked = []
 
     def handle(request):
-        asked.append(request.url.path)
+        asked.append((request.method, request.url.path))
         return answer(request.url.path.split("/")[2])
 
     integration = AzureCostManagementIntegration(
@@ -172,6 +185,18 @@ async def test_azure_names_the_permission_and_the_subscription_even_if_it_is_not
     assert f"role Cost Management Reader on subscription {SUBSCRIPTIONS[1]}" in result["message"]
 
 
+async def test_azure_names_both_actions_when_azure_names_none():
+    result, _ = await check_azure(lambda sub: httpx.Response(403, json={"error": {"code": "AuthorizationFailed"}}))
+    assert result["details"]["missing_permission"] == " or ".join(PERMISSIONS["azure"])
+
+
+async def test_azure_does_not_blame_the_role_for_a_subscription_that_is_turned_off():
+    error = {"code": "SubscriptionNotRegistered", "message": "The subscription is disabled"}
+    result, _ = await check_azure(lambda sub: httpx.Response(403, json={"error": error}))
+    assert "The subscription is disabled" in result["message"]
+    assert "missing_permission" not in result["details"]
+
+
 @pytest.mark.parametrize(
     "code, says",
     [
@@ -201,5 +226,11 @@ async def test_the_guides_ask_for_what_the_code_uses():
     roles = re.search(r"\| Role \|.*?\n\n", (GUIDES / "gcp.md").read_text(), re.DOTALL).group(0)
     assert set(re.findall(r"`(bigquery\.[\w.]+)`", roles)) == set(PERMISSIONS["gcp"])
 
+    _, calls = await check_gcp()
+    assert calls == ["query"]  # jobs.create and tables.getData; a lookup would need more
+
+    _, asked = await check_azure()
+    paths = {(method, path.split("/providers/")[1]) for method, path in asked}
+    assert paths == {("POST", "Microsoft.CostManagement/query")}
     role = json.loads(re.search(r"```json\n(.*?)```", (GUIDES / "azure.md").read_text(), re.DOTALL).group(1))
     assert role["Actions"] == list(PERMISSIONS["azure"])

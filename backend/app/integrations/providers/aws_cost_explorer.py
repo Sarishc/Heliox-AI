@@ -61,7 +61,7 @@ class AWSCostExplorerIntegration(IntegrationBase):
     config_schema_fields = {
         "aws_access_key_id": {
             "type": "string",
-            "description": "AWS IAM Access Key ID with ce:GetCostAndUsage and sts:GetCallerIdentity permissions",
+            "description": "AWS IAM Access Key ID with the ce:GetCostAndUsage permission",
             "placeholder": "AKIAIOSFODNN7EXAMPLE",
             "required": True,
             "secret": False,

@@ -28,4 +28,4 @@ A new role can take a few minutes to work.
 | The client secret is wrong | Enter the secret's value, not its ID. |
 | The client secret has expired | Create a new one and update the connection. |
 | Azure doesn't know this client ID / tenant ID | Check both IDs on the registration's overview page. |
-| The app registration lacks the permission `Microsoft.CostManagement/query/action` | Give it Cost Management Reader on the subscription that the message names. |
+| The app registration lacks the permission `Microsoft.CostManagement/query/…` | Give it Cost Management Reader on the subscription that the message names. |

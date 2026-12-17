@@ -183,7 +183,7 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
         """
         Check GCP BigQuery integration health.
 
-        Tests: credentials → dataset exists → table exists → can query.
+        Runs a query on the billing table, as a sync does.
         Never raises — all exceptions are caught.
         """
         logger.debug("Checking GCP BigQuery billing integration health")
@@ -192,56 +192,36 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
             dataset_ref = f"{self.gcp_project_id}.{self.bigquery_dataset}"
 
             table_ref = f"{dataset_ref}.{self.billing_export_table}"
-            account = self.service_account_info.get("client_email", "unknown")
             found = {
                 "project_id": self.gcp_project_id,
                 "dataset": self.bigquery_dataset,
                 "table": self.billing_export_table,
-                "service_account": account,
+                "service_account": self.service_account_info.get("client_email", "unknown"),
             }
 
-            # The calls of a sync, each with the permission it needs
-            needed = "bigquery.datasets.get"
+            # Like a sync, only a query: looking up the dataset or table would need permissions that a sync doesn't
             try:
-                client.get_dataset(dataset_ref)
-                needed = "bigquery.tables.get"
-                table = client.get_table(table_ref)
-                needed = "bigquery.jobs.create"
-                job = client.query(f"SELECT COUNT(*) as count FROM `{table_ref}` LIMIT 1")
-                needed = "bigquery.tables.getData"
-                list(job.result())
+                rows = list(client.query(f"SELECT COUNT(*) as count FROM `{table_ref}`").result())
             except Forbidden as e:
-                logger.warning("GCP refused %s", needed)
-                return explain_gcp(needed, account, self.gcp_project_id, self.bigquery_dataset, str(e))
-            except NotFound:
-                if needed == "bigquery.datasets.get":
-                    return unhealthy(
-                        f"Dataset '{self.bigquery_dataset}' wasn't found in project '{self.gcp_project_id}'. "
-                        "Check both names.",
-                        credentials_valid=True,
-                        dataset_exists=False,
-                        **found,
+                logger.warning("GCP refused the billing query")
+                return explain_gcp(str(e), **found)
+            except NotFound as e:
+                if "Not found: Table" in str(e):
+                    message = (
+                        f"Table '{self.billing_export_table}' wasn't found in dataset '{self.bigquery_dataset}'. Check "
+                        "its name, and that Cloud Billing export to BigQuery is turned on."
                     )
-                return unhealthy(
-                    f"Table '{self.billing_export_table}' wasn't found in dataset '{self.bigquery_dataset}'. Check "
-                    "its name, and that Cloud Billing export to BigQuery is turned on.",
-                    credentials_valid=True,
-                    dataset_exists=True,
-                    table_exists=False,
-                    **found,
-                )
+                else:
+                    message = (
+                        f"Dataset '{self.bigquery_dataset}' wasn't found in project '{self.gcp_project_id}'. "
+                        "Check both names."
+                    )
+                return unhealthy(message, credentials_valid=True, **found)
 
             return {
                 "status": IntegrationHealthStatus.HEALTHY.value,
                 "message": "GCP BigQuery billing connection successful",
-                "details": {
-                    "credentials_valid": True,
-                    "dataset_exists": True,
-                    "table_exists": True,
-                    "can_query": True,
-                    "table_rows": table.num_rows,
-                    **found,
-                },
+                "details": {"credentials_valid": True, "table_rows": rows[0][0], **found},
             }
 
         except RefreshError:

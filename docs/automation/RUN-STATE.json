@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-15",
+  "updated": "2026-12-17",
   "baseline_commit": "177ea6a897c2265a5d055956bc32df74354da807",
   "schedule": {
     "status": "ACTIVE",
@@ -18,10 +18,10 @@
   },
   "current_step": "HLX-078",
   "last_run": {
-    "date": "2026-12-16",
+    "date": "2026-12-17",
     "kind": "scheduled",
     "steps_attempted": [],
-    "notes": "No new step started: 10 automation PRs open (>8). Registry: #30,#42,#45,#51,#71,#73,#74,#77,#78,#85,#87,#88 merged -> 14 steps done; HLX-005 back to todo (#27 closed redundant, verify on main). Merged main into #72 (1516 pass), #75 (build+39 unit), #67 (1533), #90 (1529; resolved 8 auth conflicts, tests merged from main now use open_session), #80 (fixed test for API_BASE_URL guard), #81 (1536), #82 (1517), #40/#70 (1520). Stray backend/dump.rdb pushed by mistake to #75/#90/#40 and removed. Next: HLX-078 or HLX-005 re-verify, after PR load drops."
+    "notes": "No new step started: 10 automation PRs open (>8), 40 steps in_review. No PR merged since 12-16 (only main commit: #93 CI image refresh, CI files only). Required checks green on heads of #40,#67,#72,#80,#81,#82,#90,#91; #75 (stacked on #72) had no CI, so opened CI-only draft PR #107. Branches behind main only by #93 were not merged (no code overlap, checks already green). No test environment installed: no code changed. Next: when PRs merge, move steps to done; otherwise HLX-078/HLX-005 once PR load <=8."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -74,7 +74,8 @@
     "70": "main",
     "80": "main",
     "81": "main",
-    "82": "main"
+    "82": "main",
+    "75": "feature/HLX-097-invite-only-members"
   },
   "open_owner_decisions": [
     "PR #26: run SHOW timezone on production; if not UTC, decide on a one-off backfill of jobs.start_time/end_time",

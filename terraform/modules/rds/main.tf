@@ -60,8 +60,9 @@ resource "aws_db_parameter_group" "postgres" {
   }
 
   parameter {
-    name  = "shared_preload_libraries"
-    value = "pg_stat_statements"
+    name         = "shared_preload_libraries"
+    value        = "pg_stat_statements"
+    apply_method = "pending-reboot" # a static parameter: AWS refuses to apply it at once
   }
 
   tags = {
@@ -75,7 +76,7 @@ resource "aws_db_instance" "postgres" {
 
   # Engine
   engine            = "postgres"
-  engine_version    = "15.4"
+  engine_version    = "15"
   instance_class    = var.db_instance_class
   allocated_storage = var.db_allocated_storage
   storage_type      = "gp3"

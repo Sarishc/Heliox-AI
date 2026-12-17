@@ -1548,7 +1548,7 @@
       "depends_on": [
         "HLX-001"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (HLX-002 review)",
@@ -1563,7 +1563,8 @@
         "terraform ECS change UNVERIFIED (no terraform available)",
         "#40 at 58de5e5: suite at b6a78d7 SQLite 1398 passed, PostgreSQL 1397 passed; review APPROVE on 6bb4409"
       ],
-      "review": "independent subagent (diff only): no correctness/security findings"
+      "review": "independent subagent (diff only): no correctness/security findings",
+      "merge_commit": "e2cc4f958fb484d1a9eef6d8e514d7743424d175"
     },
     {
       "id": "HLX-071",
@@ -2004,7 +2005,7 @@
       "source": "market-readiness-roadmap",
       "effort": "L",
       "impact": "**Proves Heliox's ROI** in the customer's own numbers: the renewal argument",
-      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual × days (test); no saving when cost did not drop; per-team isolation (test)",
+      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual \u00d7 days (test); no saving when cost did not drop; per-team isolation (test)",
       "branch": "feature/HLX-089-realized-savings",
       "pr": 61,
       "evidence": [

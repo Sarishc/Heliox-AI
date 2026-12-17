@@ -18,6 +18,7 @@ import {
   Blocks,
   CreditCard,
   Settings,
+  Megaphone,
   Command,
 } from "lucide-react";
 
@@ -101,6 +102,14 @@ export function CommandPalette() {
         icon: <Settings className="w-5 h-5" />,
         action: () => router.push("/settings"),
         keywords: ["account", "preferences", "config"],
+      },
+      {
+        id: "whats-new",
+        label: "What's new",
+        description: "Recent changes to Heliox",
+        icon: <Megaphone className="w-5 h-5" />,
+        action: () => router.push("/whats-new"),
+        keywords: ["changelog", "updates", "releases"],
       },
     ],
     [router]

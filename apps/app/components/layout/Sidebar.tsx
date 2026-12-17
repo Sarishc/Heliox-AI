@@ -23,6 +23,7 @@ import {
   ChevronDown,
   PiggyBank,
   Scale,
+  Megaphone,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand/BrandLogo";
 import { SystemStatus } from "./SystemStatus";
@@ -69,6 +70,7 @@ const navigationSections: NavSection[] = [
       { label: "Integrations", href: "/settings/integrations", icon: <Blocks     className="h-[15px] w-[15px]" /> },
       { label: "Billing",      href: "/billing",               icon: <CreditCard  className="h-[15px] w-[15px]" /> },
       { label: "Settings",     href: "/settings",              icon: <Settings    className="h-[15px] w-[15px]" /> },
+      { label: "What's new",   href: "/whats-new",             icon: <Megaphone   className="h-[15px] w-[15px]" /> },
     ],
   },
 ];

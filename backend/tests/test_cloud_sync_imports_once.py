@@ -1,10 +1,13 @@
 """A cloud sync files costs under the connection's own team, and imports every finished day exactly once."""
 
 import asyncio
+import threading
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
+from uuid import UUID
 
 import pytest
 from sqlalchemy.orm import sessionmaker
@@ -12,7 +15,7 @@ from test_cloud_integrations_e2e import AWS_CONFIG, AZURE_CONFIG, GCP_CONFIG
 
 import app.integrations.daily_costs as daily_costs
 from app.integrations.base import IntegrationProvider, IntegrationStatus, IntegrationSyncError, SyncStatus
-from app.integrations.daily_costs import SyncProgress
+from app.integrations.daily_costs import SyncProgress, save_daily_costs
 from app.integrations.models import IntegrationConnection, IntegrationSyncRun
 from app.integrations.providers import aws_cost_explorer, azure_cost_management, gcp_billing_bigquery
 from app.models.cost import CostSnapshot
@@ -295,6 +298,71 @@ def test_worker_that_dies_after_saving_costs_does_not_count_them_again(db_sessio
     run()
     rows = _rows(db_session)
     assert len(rows) == 30 and set(rows.values()) == {Decimal("10")}
+
+
+def test_a_sync_that_lost_its_lock_saves_nothing(pg_api):
+    """The lock is let go if the database drops its connection; the costs must still not be added twice."""
+    team_id, day = UUID(pg_api.signed_in("owner").team_id), date(2026, 5, 9)
+    with pg_api.session() as db:
+        connection = IntegrationConnection(
+            team_id=team_id, provider=IntegrationProvider.AWS, name="AWS", config_encrypted="x"
+        )
+        db.add(connection)
+        db.commit()
+        sync_run = IntegrationSyncRun(connection_id=connection.id, started_at=NOW, triggered_by="manual")
+        db.add(sync_run)
+        db.commit()
+        # Both syncs started before the connection had any successful one
+        save = partial(
+            integration_tasks._save_progress,
+            connection_id=connection.id,
+            sync_run_id=sync_run.id,
+            started_from=None,
+        )
+
+    def sync():
+        with pg_api.session() as db:
+            save_daily_costs(
+                db,
+                SyncProgress(save=save),
+                team_id=team_id,
+                provider="aws",
+                window=(day, date(2026, 5, 10)),
+                costs={(day, "ec2"): Decimal("10")},
+                metrics={},
+            )
+
+    sync()
+    with pytest.raises(IntegrationSyncError, match="finished meanwhile"):
+        sync()
+    with pg_api.session() as db:
+        [row] = db.query(CostSnapshot).filter(CostSnapshot.team_id == team_id).all()
+        assert row.cost_usd == Decimal("10")
+        assert integration_tasks._remembered(db, connection.id)["costs"] == [["2026-05-09", "ec2", "10.00"]]
+
+
+def test_two_connections_adding_to_one_row_at_once_lose_nothing(pg_api, monkeypatch):
+    """On PostgreSQL: the second sync starts while the first has written its costs but not committed them."""
+    team_id = UUID(pg_api.signed_in("owner").team_id)
+    window, day = (date(2026, 5, 9), date(2026, 5, 10)), date(2026, 5, 9)
+
+    def save(progress):
+        with pg_api.session() as db:
+            costs = {(day, "ec2"): Decimal("10")}
+            save_daily_costs(db, progress, team_id=team_id, provider="aws", window=window, costs=costs, metrics={})
+
+    second = threading.Thread(target=save, args=(SyncProgress(),))
+
+    def start_second(db, metrics):
+        second.start()
+        second.join(timeout=1)
+        assert second.is_alive()  # it waits
+
+    save(SyncProgress(save=start_second))
+    second.join(timeout=10)
+    with pg_api.session() as db:
+        [row] = db.query(CostSnapshot).filter(CostSnapshot.team_id == team_id).all()
+        assert row.cost_usd == Decimal("20")
 
 
 def test_day_that_ends_during_a_sync_is_imported_by_the_next_one(db_session, run, cost_explorer, clock):

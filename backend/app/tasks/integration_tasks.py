@@ -2,6 +2,7 @@
 
 import logging
 from datetime import date, datetime, timedelta, timezone
+from functools import partial
 from uuid import UUID
 
 
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.celery_app import celery_app
 from app.core.db import get_db
 from app.core.single_run import single_run, try_lock
-from app.integrations.base import IntegrationProvider, IntegrationStatus, SyncStatus
+from app.integrations.base import IntegrationProvider, IntegrationStatus, IntegrationSyncError, SyncStatus
 from app.integrations.daily_costs import SyncProgress, imported_until
 from app.integrations.encryption import get_encryption
 from app.integrations.models import IntegrationConnection, IntegrationSyncRun
@@ -33,18 +34,29 @@ def _remembered(db: Session, connection_id: UUID) -> dict | None:
     latest = (
         db.query(IntegrationSyncRun.metrics_json)
         .filter(IntegrationSyncRun.connection_id == connection_id, recent["from"].as_string().isnot(None))
-        .order_by(IntegrationSyncRun.started_at.desc())
+        .order_by(IntegrationSyncRun.finished_at.desc())
         .first()
     )
     return latest[0]["recent"] if latest else None
 
 
-def _save_progress(db: Session, connection_id: UUID, sync_run_id: UUID, metrics: dict) -> None:
-    """Runs in the transaction that saves the costs."""
-    db.query(IntegrationSyncRun).filter(IntegrationSyncRun.id == sync_run_id).update({"metrics_json": metrics})
-    db.query(IntegrationConnection).filter(IntegrationConnection.id == connection_id).update(
-        {"last_successful_sync_at": _imported_until(metrics)}
+def _save_progress(
+    db: Session, metrics: dict, *, connection_id: UUID, sync_run_id: UUID, started_from: datetime | None
+) -> None:
+    """Runs in the transaction that saves the costs, and cancels it if another sync got there first."""
+    db.query(IntegrationSyncRun).filter(IntegrationSyncRun.id == sync_run_id).update(
+        {"metrics_json": metrics, "finished_at": datetime.now(timezone.utc)}
     )
+    moved = (
+        db.query(IntegrationConnection)
+        .filter(
+            IntegrationConnection.id == connection_id,
+            IntegrationConnection.last_successful_sync_at.is_not_distinct_from(started_from),
+        )
+        .update({"last_successful_sync_at": _imported_until(metrics)}, synchronize_session=False)
+    )
+    if not moved:
+        raise IntegrationSyncError("Another sync of this connection finished meanwhile", operation="sync")
 
 
 @celery_app.task(bind=True, max_retries=3)
@@ -112,7 +124,12 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
             progress = SyncProgress(
                 last_successful_sync_at=connection.last_successful_sync_at,
                 remembered=_remembered(db, connection.id),
-                save=lambda session, metrics: _save_progress(session, connection.id, sync_run.id, metrics),
+                save=partial(
+                    _save_progress,
+                    connection_id=connection.id,
+                    sync_run_id=sync_run.id,
+                    started_from=connection.last_successful_sync_at,
+                ),
             )
             metrics = asyncio.run(integration.sync(team_id=str(connection.team_id), progress=progress))
 

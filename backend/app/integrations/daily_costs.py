@@ -17,6 +17,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.models.cost import CostSnapshot
+from app.models.team import Team
 
 INITIAL_SYNC_DAYS = 30
 CORRECTED_DAYS = 3  # how many finished days are asked for again
@@ -99,6 +100,8 @@ def save_daily_costs(
 ) -> Dict[str, Any]:
     """Add the costs of a window to the team's snapshots, commit, and return the metrics with what to remember."""
     start, end = window
+    # The team's syncs save one after another: two connections may add to the same row, or both create it
+    db.query(Team.id).filter(Team.id == team_id).with_for_update(key_share=True).all()
     costs = {key: cost.quantize(Decimal("0.01")) for key, cost in costs.items()}  # as the column stores them
     for day, gpu_type in sorted(costs.keys() | progress.recent.keys()):
         now = costs.get((day, gpu_type), Decimal(0))
@@ -113,13 +116,14 @@ def save_daily_costs(
                 CostSnapshot.provider == provider,
                 CostSnapshot.gpu_type == gpu_type,
             )
+            .with_for_update()  # an upload may be writing it
             .first()
         )
         if existing:
             # An upload may have replaced the amount meanwhile: a correction must not push it below zero
             existing.cost_usd = max(existing.cost_usd + difference, min(now, Decimal(0)))
             existing.updated_at = datetime.now(timezone.utc)
-        else:
+        elif now:
             db.add(CostSnapshot(team_id=team_id, date=day, provider=provider, gpu_type=gpu_type, cost_usd=now))
 
     keep_from = max(start, end - timedelta(days=CORRECTED_DAYS))

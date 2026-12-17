@@ -228,8 +228,11 @@ def list_share_links(
     auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
 ) -> Any:
     """Links that still open this report. Their addresses are shown once, at creation, and not stored."""
+    team_id = get_effective_team_id(auth_ctx)
+    if not db.query(SavedReport.id).filter(SavedReport.id == report_id, SavedReport.team_id == team_id).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
     return (
-        _active_share_links(db, report_id=report_id, team_id=get_effective_team_id(auth_ctx))
+        _active_share_links(db, report_id=report_id, team_id=team_id)
         .filter(ReportShareLink.expires_at > datetime.now(timezone.utc))
         .order_by(ReportShareLink.created_at.desc())
         .all()

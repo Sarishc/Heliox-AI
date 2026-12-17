@@ -242,7 +242,7 @@ def test_a_revoked_share_link_stops_working(report_api):
     assert "share_url" not in ours.get(links).json()[0]
 
     # Another team can neither see nor revoke it
-    assert theirs.get(links).json() == []
+    assert theirs.get(links).status_code == 404
     assert theirs.delete(f"{links}/{revoked['id']}").status_code == 404
     assert ours.get(public[revoked["id"]]).status_code == 200
 

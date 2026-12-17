@@ -68,7 +68,7 @@ test("an owner changes SAML, and a new setup after removing it starts from safe 
   const { sent } = await openAs(page, "owner");
   await expect(page.getByRole("button", { name: "Save SAML Config" })).toBeDisabled(); // no certificate yet
   await page.getByLabel(/IdP X.509 Certificate/).fill("-----BEGIN CERTIFICATE-----");
-  await page.getByLabel("Default role for new users:").selectOption("owner");
+  await page.getByLabel("Default role for new users:").selectOption("admin");
   await page.getByRole("button", { name: "Save SAML Config" }).click();
   await expect(page.getByRole("status").filter({ hasText: "SAML sign-in is saved." })).toBeVisible();
   expect(sent).toEqual([
@@ -76,7 +76,7 @@ test("an owner changes SAML, and a new setup after removing it starts from safe 
       idp_entity_id: saml.idp_entity_id,
       idp_sso_url: saml.idp_sso_url,
       enabled: false,
-      default_role: "owner",
+      default_role: "admin",
       idp_x509_cert: "-----BEGIN CERTIFICATE-----",
     },
   ]);

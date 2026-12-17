@@ -107,7 +107,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
       <div className="flex h-12 items-center justify-between gap-3 px-4">
 
         {/* ── Left: mobile menu + search ────────────── */}
-        <div className="flex flex-1 items-center gap-3">
+        <div className="flex flex-1 items-center gap-3 sm:min-w-0">
           <button
             onClick={onMenuClick}
             aria-label="Open menu"
@@ -119,7 +119,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
           </button>
 
           {/* Search bar */}
-          <div className="relative w-full max-w-[320px]">
+          <div className="relative w-9 shrink-0 sm:w-full sm:max-w-[320px] sm:shrink">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
               style={{ color: "var(--heliox-text-muted)" }}
@@ -128,12 +128,12 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
               type="button"
               onClick={openCommandPalette}
               aria-keyshortcuts="Meta+K Control+K"
-              className="w-full truncate rounded-sm border border-border bg-card py-1.5 pl-9 pr-10 text-left text-[12px] text-muted-foreground transition-colors duration-150 hover:border-[#6366f1]"
+              className="h-8 w-full truncate rounded-sm border border-border bg-card text-left sm:pl-9 sm:pr-10 text-[12px] text-muted-foreground transition-colors duration-150 hover:border-[#6366f1]"
             >
-              Jump to a page…
+              <span className="sr-only sm:not-sr-only">Jump to a page…</span>
             </button>
             <kbd
-              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+              className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md px-1.5 sm:block py-0.5 text-[10px] font-medium"
               style={{
                 background: "var(--muted)",
                 color: "var(--muted-foreground)",
@@ -146,7 +146,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
         </div>
 
         {/* ── Right: controls ───────────────────────── */}
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
 
           {/* Team: a choice only for people in several teams */}
           <div className="flex min-w-0 items-center gap-2 rounded-sm border border-border bg-card px-2 py-1 text-[12px] font-medium text-foreground sm:px-2.5">

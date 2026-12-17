@@ -644,12 +644,12 @@ export default function Opportunities() {
                   key={rec.id}
                   className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow"
                 >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex items-start gap-3 flex-1">
+                  <div className="flex flex-wrap items-start justify-between gap-4 sm:flex-nowrap">
+                    <div className="flex min-w-0 flex-1 basis-full items-start gap-3 sm:basis-0">
                       <span className="text-2xl">
                         {severityStyles[rec.severity].icon}
                       </span>
-                      <div className="flex-1">
+                      <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 mb-2">
                           <h3 className="text-lg font-semibold text-gray-900">
                             {rec.title}
@@ -730,7 +730,7 @@ export default function Opportunities() {
                         </div>
                       </div>
                     </div>
-                    <div className="text-right min-w-[180px]">
+                    <div className="min-w-[180px] flex-1 text-right sm:flex-none">
                       <p className="text-sm text-gray-500 mb-1">
                         Potential savings
                       </p>

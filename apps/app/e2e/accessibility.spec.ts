@@ -2,7 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 /**
- * HLX-114: no serious accessibility problem on any page, for a new account and with data on the page.
+ * HLX-114: no serious accessibility problem on any page, for a new account and with data on the page,
+ * and no page that is wider than a phone.
  * Needs the real API to sign up (see golden-path.spec.ts).
  */
 const SIGNED_OUT = ["/login", "/signup", "/forgot-password", "/reset-password?token=x", "/invite/x", "/share/x"];
@@ -24,7 +25,7 @@ const SIGNED_IN = [
 ];
 
 test("no serious accessibility problems on any page", async ({ page }) => {
-  test.setTimeout(400_000);
+  test.setTimeout(480_000);
 
   const scan = async (label: string) => {
     const { violations } = await new AxeBuilder({ page })
@@ -46,6 +47,22 @@ test("no serious accessibility problems on any page", async ({ page }) => {
   const setLight = (on: boolean) =>
     page.evaluate((light) => document.documentElement.classList.toggle("light", light), on);
 
+  const fitsPhone = async (label: string) => {
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.waitForTimeout(500); // charts redraw
+    const tooWide = await page.evaluate(() => {
+      const root = document.documentElement;
+      if (root.scrollWidth <= root.clientWidth) return [];
+      return [...document.querySelectorAll("body *")]
+        .filter((e) => e.getBoundingClientRect().right > root.clientWidth + 1)
+        .slice(0, 6)
+        .map((e) => e.outerHTML.slice(0, 160));
+    });
+    expect.soft(tooWide, `${label}, on a phone`).toEqual([]);
+    await page.setViewportSize(size);
+  };
+
   const check = (path: string, label = path) =>
     test.step(label, async () => {
       if (path) await page.goto(path);
@@ -55,6 +72,7 @@ test("no serious accessibility problems on any page", async ({ page }) => {
       await page.waitForTimeout(500); // color transitions
       await scan(`${label}, light theme`);
       await setLight(false);
+      await fitsPhone(label);
     });
 
   for (const path of SIGNED_OUT) await check(path);

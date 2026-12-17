@@ -1,5 +1,6 @@
 "use client";
 
+import { AccessNeeded } from "@/components/AccessNeeded";
 import { useState } from "react";
 import { fetchJson } from "@/lib/api";
 
@@ -138,6 +139,8 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
           ✕
         </button>
       </div>
+
+      <AccessNeeded cloud="aws" />
 
       <div className="space-y-4">
         {/* Connection Name */}
@@ -282,8 +285,8 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
           >
             <div className="flex items-start gap-2">
               <span className="text-2xl">{testResult.valid ? "✓" : "✗"}</span>
-              <div className="flex-1">
-                <p className={`font-medium ${testResult.valid ? "text-green-800" : "text-red-800"}`}>
+              <div className="min-w-0 flex-1">
+                <p className={`break-words font-medium ${testResult.valid ? "text-green-800" : "text-red-800"}`}>
                   {testResult.message}
                 </p>
                 {testResult.account_id && (

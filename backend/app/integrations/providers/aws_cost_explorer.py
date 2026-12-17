@@ -11,6 +11,7 @@ import boto3
 from botocore.exceptions import ClientError, BotoCoreError
 
 from app.core.db import get_db
+from app.integrations.access import explain_aws
 from app.integrations.base import (
     IntegrationBase,
     IntegrationConfigError,
@@ -190,6 +191,7 @@ class AWSCostExplorerIntegration(IntegrationBase):
         Never raises — all exceptions are caught and returned as unhealthy.
         """
         logger.debug("Checking AWS Cost Explorer integration health")
+        arn = None
         try:
             identity = self._get_caller_identity()
             account_id = identity["Account"]
@@ -222,33 +224,9 @@ class AWSCostExplorerIntegration(IntegrationBase):
             }
 
         except ClientError as e:
-            error_code = e.response.get("Error", {}).get("Code", "Unknown")
-            error_message = e.response.get("Error", {}).get("Message", str(e))
-            logger.error(
-                "AWS Cost Explorer health check failed: %s - %s",
-                error_code,
-                error_message,
-            )
-            if error_code in (
-                "InvalidClientTokenId",
-                "SignatureDoesNotMatch",
-                "AccessDenied",
-            ):
-                message = "Invalid AWS credentials or insufficient permissions"
-            elif error_code == "UnrecognizedClientException":
-                message = "AWS credentials are invalid or expired"
-            else:
-                message = f"AWS API error: {error_message}"
-            return {
-                "status": IntegrationHealthStatus.UNHEALTHY.value,
-                "message": message,
-                "details": {
-                    "api_reachable": error_code != "EndpointConnectionError",
-                    "credentials_valid": error_code not in ("InvalidClientTokenId", "SignatureDoesNotMatch"),
-                    "error_code": error_code,
-                    "error_message": error_message,
-                },
-            }
+            error = e.response.get("Error", {})
+            logger.warning("AWS Cost Explorer check failed: %s", error.get("Code"))
+            return explain_aws(error.get("Code", "Unknown"), error.get("Message", str(e)), arn)
 
         except BotoCoreError as e:
             logger.error("AWS boto3 error: %s", e, exc_info=True)

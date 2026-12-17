@@ -54,8 +54,8 @@ _EXPLANATIONS: List[tuple[str, str]] = [
     ),
     (
         r"PERMISSION_DENIED|403 .*(BigQuery|Permission denied)|bigquery.*permission",
-        "Google Cloud refused access: the service account needs BigQuery Data Viewer and BigQuery Job User on "
-        "the billing export dataset.",
+        "Google Cloud refused access: the service account needs BigQuery Data Viewer on the billing "
+        "export dataset and BigQuery Job User on the project.",
     ),
     (
         r"AADSTS|invalid_client|ClientSecretCredential",

@@ -7,11 +7,13 @@ from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
+from google.auth.exceptions import RefreshError
 from google.cloud import bigquery
 from google.oauth2 import service_account
-from google.api_core.exceptions import GoogleAPIError, BadRequest, Forbidden
+from google.api_core.exceptions import BadRequest, Forbidden, GoogleAPIError, NotFound
 
 from app.core.db import get_db
+from app.integrations.access import explain_gcp, unhealthy
 from app.integrations.base import (
     IntegrationBase,
     IntegrationConfigError,
@@ -74,8 +76,8 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
         "service_account_json": {
             "type": "string",
             "description": (
-                "Full service account JSON key. The service account requires BigQuery Data Viewer "
-                "on the billing dataset. Paste the entire JSON object."
+                "Full service account JSON key. The service account requires BigQuery Data Viewer on the billing "
+                "dataset and BigQuery Job User on the project. Paste the entire JSON object."
             ),
             "placeholder": '{"type":"service_account","project_id":"..."}',
             "required": True,
@@ -189,81 +191,66 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
             client = self._get_bigquery_client()
             dataset_ref = f"{self.gcp_project_id}.{self.bigquery_dataset}"
 
+            table_ref = f"{dataset_ref}.{self.billing_export_table}"
+            account = self.service_account_info.get("client_email", "unknown")
+            found = {
+                "project_id": self.gcp_project_id,
+                "dataset": self.bigquery_dataset,
+                "table": self.billing_export_table,
+                "service_account": account,
+            }
+
+            # The calls of a sync, each with the permission it needs
+            needed = "bigquery.datasets.get"
             try:
                 client.get_dataset(dataset_ref)
-                dataset_exists = True
-            except Exception as e:
-                logger.warning("Dataset %s not accessible: %s", dataset_ref, e)
-                dataset_exists = False
-
-            table_ref = f"{dataset_ref}.{self.billing_export_table}"
-            table_rows = 0
-            try:
+                needed = "bigquery.tables.get"
                 table = client.get_table(table_ref)
-                table_exists = True
-                table_rows = table.num_rows
-            except Exception as e:
-                logger.warning("Table %s not accessible: %s", table_ref, e)
-                table_exists = False
-
-            can_query = False
-            if table_exists:
-                try:
-                    query = f"SELECT COUNT(*) as count FROM `{table_ref}` LIMIT 1"
-                    list(client.query(query).result())
-                    can_query = True
-                except Exception as e:
-                    logger.error("GCP query test failed: %s", e)
-
-            if dataset_exists and table_exists and can_query:
-                return {
-                    "status": IntegrationHealthStatus.HEALTHY.value,
-                    "message": "GCP BigQuery billing connection successful",
-                    "details": {
-                        "credentials_valid": True,
-                        "dataset_exists": True,
-                        "table_exists": True,
-                        "can_query": True,
-                        "project_id": self.gcp_project_id,
-                        "dataset": self.bigquery_dataset,
-                        "table": self.billing_export_table,
-                        "table_rows": table_rows,
-                        "service_account": self.service_account_info.get("client_email", "unknown"),
-                    },
-                }
-
-            if not dataset_exists:
-                message = f"BigQuery dataset '{self.bigquery_dataset}' not found or not accessible"
-            elif not table_exists:
-                message = f"Billing export table '{self.billing_export_table}' not found"
-            else:
-                message = "Cannot query billing export table — check service account permissions"
+                needed = "bigquery.jobs.create"
+                job = client.query(f"SELECT COUNT(*) as count FROM `{table_ref}` LIMIT 1")
+                needed = "bigquery.tables.getData"
+                list(job.result())
+            except Forbidden as e:
+                logger.warning("GCP refused %s", needed)
+                return explain_gcp(needed, account, self.gcp_project_id, self.bigquery_dataset, str(e))
+            except NotFound:
+                if needed == "bigquery.datasets.get":
+                    return unhealthy(
+                        f"Dataset '{self.bigquery_dataset}' wasn't found in project '{self.gcp_project_id}'. "
+                        "Check both names.",
+                        credentials_valid=True,
+                        dataset_exists=False,
+                        **found,
+                    )
+                return unhealthy(
+                    f"Table '{self.billing_export_table}' wasn't found in dataset '{self.bigquery_dataset}'. Check "
+                    "its name, and that Cloud Billing export to BigQuery is turned on.",
+                    credentials_valid=True,
+                    dataset_exists=True,
+                    table_exists=False,
+                    **found,
+                )
 
             return {
-                "status": IntegrationHealthStatus.UNHEALTHY.value,
-                "message": message,
+                "status": IntegrationHealthStatus.HEALTHY.value,
+                "message": "GCP BigQuery billing connection successful",
                 "details": {
                     "credentials_valid": True,
-                    "dataset_exists": dataset_exists,
-                    "table_exists": table_exists,
-                    "can_query": can_query,
-                    "project_id": self.gcp_project_id,
-                    "service_account": self.service_account_info.get("client_email", "unknown"),
+                    "dataset_exists": True,
+                    "table_exists": True,
+                    "can_query": True,
+                    "table_rows": table.num_rows,
+                    **found,
                 },
             }
 
-        except Forbidden as e:
-            logger.error("GCP permission denied: %s", e)
-            return {
-                "status": IntegrationHealthStatus.UNHEALTHY.value,
-                "message": "Permission denied — check service account IAM roles (requires BigQuery Data Viewer)",
-                "details": {
-                    "credentials_valid": True,
-                    "error": "Forbidden",
-                    "error_message": str(e),
-                    "service_account": self.service_account_info.get("client_email", "unknown"),
-                },
-            }
+        except RefreshError:
+            logger.warning("Google refused the service account key")
+            return unhealthy(
+                "Google doesn't accept this service account key. It may have been deleted or turned off; create a "
+                "new one.",
+                credentials_valid=False,
+            )
 
         except BadRequest as e:
             logger.error("GCP bad request: %s", e)

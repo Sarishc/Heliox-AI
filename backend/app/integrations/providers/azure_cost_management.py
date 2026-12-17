@@ -9,9 +9,11 @@ from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 import httpx
+from azure.core.exceptions import ClientAuthenticationError
 from azure.identity import ClientSecretCredential
 
 from app.core.db import get_db
+from app.integrations.access import explain_azure, explain_azure_token, unhealthy
 from app.integrations.base import (
     IntegrationBase,
     IntegrationConfigError,
@@ -217,22 +219,16 @@ class AzureCostManagementIntegration(IntegrationBase):
         """
         Check Azure Cost Management integration health.
 
-        Tests credential validity and Cost Management API access on the first
-        subscription. Never raises — all exceptions are caught.
+        Tests the credentials, then a cost query on each subscription. Never raises — all exceptions are caught.
         """
         logger.debug("Checking Azure Cost Management integration health")
         try:
-            token = self._get_token()
-            if not token:
-                return {
-                    "status": IntegrationHealthStatus.UNHEALTHY.value,
-                    "message": "Failed to obtain Azure access token",
-                    "details": {"credentials_valid": False},
-                }
+            try:
+                token = self._get_token()
+            except ClientAuthenticationError as e:
+                logger.warning("Azure refused the credentials")
+                return explain_azure_token(str(e))
 
-            sub_id = self.subscription_ids[0]
-            scope = f"/subscriptions/{sub_id}"
-            url = f"{AZURE_MANAGEMENT_BASE}{scope}/providers/Microsoft.CostManagement/query"
             params = {"api-version": COST_API_VERSION}
 
             today = datetime.now(timezone.utc).date()
@@ -248,65 +244,46 @@ class AzureCostManagementIntegration(IntegrationBase):
                 },
             }
 
+            headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+            # Every subscription, as a sync saves nothing when one of them fails
             async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await client.post(
-                    url,
-                    params=params,
-                    json=body,
-                    headers={
-                        "Authorization": f"Bearer {token}",
-                        "Content-Type": "application/json",
-                    },
-                )
-
-            if resp.status_code == 200:
-                return {
-                    "status": IntegrationHealthStatus.HEALTHY.value,
-                    "message": "Azure Cost Management connection successful",
-                    "details": {
-                        "credentials_valid": True,
-                        "api_reachable": True,
-                        "subscription_id": sub_id,
-                        "subscriptions_count": len(self.subscription_ids),
-                    },
-                }
-
-            if resp.status_code == 401:
-                return {
-                    "status": IntegrationHealthStatus.UNHEALTHY.value,
-                    "message": "Invalid Azure credentials or insufficient permissions",
-                    "details": {
-                        "credentials_valid": False,
-                        "api_reachable": True,
-                        "error": "Unauthorized",
-                    },
-                }
-
-            if resp.status_code == 403:
-                return {
-                    "status": IntegrationHealthStatus.UNHEALTHY.value,
-                    "message": "Access denied — ensure the app has Cost Management Reader role on the subscription",
-                    "details": {
-                        "credentials_valid": True,
-                        "api_reachable": True,
-                        "error": "Forbidden",
-                    },
-                }
-
-            try:
-                err_body = resp.json()
-                err_msg = err_body.get("error", {}).get("message", resp.text)
-            except Exception:
-                err_msg = resp.text or str(resp.status_code)
+                for sub_id in self.subscription_ids:
+                    url = f"{AZURE_MANAGEMENT_BASE}/subscriptions/{sub_id}/providers/Microsoft.CostManagement/query"
+                    resp = await client.post(url, params=params, json=body, headers=headers)
+                    if resp.status_code == 401:
+                        return unhealthy(
+                            f"Azure didn't accept the credentials for subscription {sub_id}. Check that it belongs to "
+                            "this tenant.",
+                            credentials_valid=False,
+                            api_reachable=True,
+                            subscription_id=sub_id,
+                        )
+                    if resp.status_code == 403:
+                        return explain_azure(sub_id, resp.text)
+                    if resp.status_code == 429:
+                        return unhealthy(
+                            "Azure is limiting requests at the moment. Try again in a minute.",
+                            credentials_valid=True,
+                            api_reachable=True,
+                            subscription_id=sub_id,
+                        )
+                    if resp.status_code != 200:
+                        return unhealthy(
+                            f"Azure refused subscription {sub_id}: {_azure_error(resp)}",
+                            credentials_valid=True,
+                            api_reachable=True,
+                            subscription_id=sub_id,
+                            status_code=resp.status_code,
+                        )
 
             return {
-                "status": IntegrationHealthStatus.UNHEALTHY.value,
-                "message": f"Azure API error: {err_msg}",
+                "status": IntegrationHealthStatus.HEALTHY.value,
+                "message": "Azure Cost Management connection successful",
                 "details": {
                     "credentials_valid": True,
                     "api_reachable": True,
-                    "status_code": resp.status_code,
-                    "error": err_msg[:200],
+                    "subscription_id": self.subscription_ids[0],
+                    "subscriptions_count": len(self.subscription_ids),
                 },
             }
 

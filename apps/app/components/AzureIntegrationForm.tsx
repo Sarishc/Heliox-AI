@@ -1,5 +1,6 @@
 "use client";
 
+import { AccessNeeded } from "@/components/AccessNeeded";
 import { useState } from "react";
 import { fetchJson } from "@/lib/api";
 
@@ -133,6 +134,8 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
         </button>
       </div>
 
+      <AccessNeeded cloud="azure" />
+
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -249,9 +252,9 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
           >
             <div className="flex items-start gap-2">
               <span className="text-2xl">{testResult.valid ? "✓" : "✗"}</span>
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <p
-                  className={`font-medium ${
+                  className={`break-words font-medium ${
                     testResult.valid ? "text-green-800" : "text-red-800"
                   }`}
                 >

@@ -1,0 +1,73 @@
+# promtool test rules ops/prometheus/heliox-alerts.test.yml
+rule_files: [heliox-alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: healthy traffic raises nothing
+    interval: 1m
+    input_series:
+      - {series: 'up{job="heliox-api"}', values: 1x120}
+      - {series: 'heliox_http_requests_total{status_class="2xx"}', values: 0+1000x120}
+      - {series: 'heliox_http_requests_total{status_class="5xx"}', values: 0+1x120}
+      - {series: 'heliox_http_request_duration_seconds_bucket{le="0.5", path_template="/api/v1/costs/total"}', values: 0+990x120}
+      - {series: 'heliox_http_request_duration_seconds_count{path_template="/api/v1/costs/total"}', values: 0+1000x120}
+      # Slow on purpose: it waits for a language model
+      - {series: 'heliox_http_request_duration_seconds_bucket{le="0.5", path_template="/api/v1/assistant/query"}', values: 0+0x120}
+      - {series: 'heliox_http_request_duration_seconds_count{path_template="/api/v1/assistant/query"}', values: 0+500x120}
+    alert_rule_test:
+      - {eval_time: 2h, alertname: HelioxApiDown, exp_alerts: []}
+      - {eval_time: 2h, alertname: HelioxManyRequestsFail, exp_alerts: []}
+      - {eval_time: 2h, alertname: HelioxSomeRequestsFail, exp_alerts: []}
+      - {eval_time: 2h, alertname: HelioxSlow, exp_alerts: []}
+
+  - name: a tenth of the requests fail
+    interval: 1m
+    input_series:
+      - {series: 'up{job="heliox-api"}', values: 1x120}
+      - {series: 'heliox_http_requests_total{status_class="2xx"}', values: 0+90x120}
+      - {series: 'heliox_http_requests_total{status_class="5xx"}', values: 0+10x120}
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: HelioxManyRequestsFail
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: 10% of requests fail
+              action: Group heliox_http_errors_total by path_template to see where, then look in Sentry. Was something just deployed?
+
+  - name: one failure on a quiet night wakes nobody
+    interval: 1m
+    input_series:
+      - {series: 'up{job="heliox-api"}', values: 1x120}
+      - {series: 'heliox_http_requests_total{status_class="2xx"}', values: 0x60 1x60}
+      - {series: 'heliox_http_requests_total{status_class="5xx"}', values: 0x110 1x10}
+    alert_rule_test:
+      - {eval_time: 1h55m, alertname: HelioxManyRequestsFail, exp_alerts: []}
+
+  - name: a fifth of the requests are slow
+    interval: 1m
+    input_series:
+      - {series: 'up{job="heliox-api"}', values: 1x60}
+      - {series: 'heliox_http_request_duration_seconds_bucket{le="0.5", path_template="/api/v1/costs/total"}', values: 0+80x60}
+      - {series: 'heliox_http_request_duration_seconds_count{path_template="/api/v1/costs/total"}', values: 0+100x60}
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: HelioxSlow
+        exp_alerts:
+          - exp_labels: {severity: ticket}
+            exp_annotations:
+              summary: 20% of requests take more than half a second
+              action: Look for "SLOW REQUEST" in the API logs, then at the database's load.
+
+  - name: the API stops answering
+    interval: 1m
+    input_series:
+      - {series: 'up{job="heliox-api"}', values: 1x10 0x10}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: HelioxApiDown, exp_alerts: []}
+      - eval_time: 20m
+        alertname: HelioxApiDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: heliox-api}
+            exp_annotations:
+              summary: The API doesn't answer
+              action: Look at the API containers and their logs, then at /ready for the database and Redis.

@@ -60,6 +60,17 @@ jobs:
           mypy app --ignore-missing-imports --no-error-summary
         continue-on-error: true
 
+  # ── Alert rules ───────────────────────────────────────────────────────────────
+  alert-rules:
+    name: Alert Rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the Prometheus alert rules
+        run: >-
+          docker run --rm -v "$PWD/ops/prometheus:/rules:ro" --entrypoint promtool
+          prom/prometheus:v3.5.0 test rules /rules/heliox-alerts.test.yml
+
   # ── Unit tests ────────────────────────────────────────────────────────────────
   unit-tests:
     name: Unit Tests

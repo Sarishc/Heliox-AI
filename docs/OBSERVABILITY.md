@@ -21,6 +21,7 @@ Phase 5 — Production reliability: tracing, metrics, logging, alerting.
 | `GET /ready` | Readiness — DB + Redis connected | readinessProbe |
 | `GET /readiness` | Alias for /ready | readinessProbe |
 | `GET /health/db` | Database-only health | — |
+| `GET /api/v1/health` | Database, Redis and background workers | — |
 | `GET /metrics` | Prometheus metrics | — |
 
 ## Prometheus Metrics
@@ -29,12 +30,14 @@ Phase 5 — Production reliability: tracing, metrics, logging, alerting.
 heliox_http_requests_total{method, path_template, status_class}
 heliox_http_request_duration_seconds{method, path_template}
 heliox_http_errors_total{method, path_template}  # 5xx only
-heliox_http_requests_in_flight{method, path_template}  # gauge
+heliox_http_requests_in_flight{method}  # gauge
 ```
 
-**Excluded paths** (not recorded, to avoid probe noise): `/health`, `/health/db`, `/liveness`, `/readiness`, `/ready`, `/metrics`, `/`
+**Excluded paths** (not recorded, to avoid probe noise): `/health`, `/health/db`, `/api/v1/health`, `/liveness`, `/readiness`, `/ready`, `/metrics`, `/`
 
-**Path normalization:** UUIDs → `{id}`, numeric IDs → `{id}`, long tokens → `{token}` (low cardinality)
+**Paths** are address patterns such as `/api/v1/teams/{team_id}`, never the address itself. Requests that match no pattern, or are refused before matching, count as `(no route)`.
+
+**Several processes:** the Docker image runs five API processes, and each scrape reaches one. They add up their numbers through files in `PROMETHEUS_MULTIPROC_DIR`, which the image sets. Set it too if you run `uvicorn --workers` another way.
 
 **Scrape config:**
 ```yaml
@@ -44,6 +47,35 @@ scrape_configs:
     static_configs:
       - targets: ['api:8000']
 ```
+
+## Service levels and alerts
+
+Over 30 days, 99.5% of requests don't fail on our side, and 95% answer within half a second. [`ops/prometheus/heliox-alerts.yml`](../ops/prometheus/heliox-alerts.yml) raises an alert when that is in danger:
+
+| Alert | When | Severity |
+|-------|------|----------|
+| `HelioxApiDown` | No scrape has worked for 3 minutes | page |
+| `HelioxManyRequestsFail` | More than 7.2% fail, over an hour and the last 5 minutes | page |
+| `HelioxSomeRequestsFail` | More than 3% fail, over 6 hours and the last 30 minutes | ticket |
+| `HelioxSlow` | More than 5% take over half a second, for 15 minutes | ticket |
+
+To use them, name the file under `rule_files` in Prometheus, keep the job name `heliox-api` from above, and have Alertmanager send `severity: page` to whoever is on call. CI tests the rules; to do it yourself:
+
+```bash
+docker run --rm -v "$PWD/ops/prometheus:/rules:ro" --entrypoint promtool prom/prometheus:v3.5.0 test rules /rules/heliox-alerts.test.yml
+```
+
+Each alert has an `action` that says where to look first.
+
+## Checking from outside
+
+Prometheus can't see a broken domain, certificate or web app, or stopped background workers. [`scripts/synthetic_check.py`](../scripts/synthetic_check.py) can. It opens the sign-in page, asks the API about its database, Redis and workers, and reads with an API key:
+
+```bash
+HELIOX_API_KEY=... python3 scripts/synthetic_check.py --web https://app.example.com --api https://api.example.com
+```
+
+Run it every five minutes from a machine outside the production network, against staging as well as production, and alert when it exits with 1 twice in a row. Use a key of a team made for testing.
 
 ## Correlation IDs
 

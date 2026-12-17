@@ -15,6 +15,7 @@ import {
   Clock,
   Calendar,
 } from "lucide-react";
+import { LoadError } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { toCsv } from "@/lib/analytics-csv";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -31,7 +32,6 @@ import { fetchJson } from "@/lib/api";
 // Existing chart components
 import CostByModelChart from "@/components/CostByModelChart";
 import CostByTeamChart from "@/components/CostByTeamChart";
-import UtilizationHeatmap from "@/components/UtilizationHeatmap";
 
 /** One (provider, GPU type) row from GET /api/v1/costs/resources. */
 interface ResourceRow {
@@ -82,7 +82,8 @@ function AnalyticsContent() {
   const [filterProvider, setFilterProvider] = useState("all");
   // The response is stored with the range it answers, so a new range reads as loading (and
   // the previous range's numbers are not shown) until its own response arrives.
-  const rangeKey = `${startDate}|${endDate}`;
+  const [attempt, setAttempt] = useState(0);
+  const rangeKey = `${startDate}|${endDate}|${attempt}`;
   const [result, setResult] = useState<{
     key: string;
     data: ResourceBreakdown | null;
@@ -99,12 +100,12 @@ function AnalyticsContent() {
       `/api/v1/costs/resources?start_date=${startDate}&end_date=${endDate}`
     )
       .then((data) => {
-        if (!cancelled) setResult({ key: `${startDate}|${endDate}`, data, error: null });
+        if (!cancelled) setResult({ key: rangeKey, data, error: null });
       })
       .catch((err) => {
         if (cancelled) return;
         setResult({
-          key: `${startDate}|${endDate}`,
+          key: rangeKey,
           data: null,
           error: err instanceof Error ? err.message : "Could not load analytics",
         });
@@ -112,7 +113,7 @@ function AnalyticsContent() {
     return () => {
       cancelled = true;
     };
-  }, [startDate, endDate]);
+  }, [startDate, endDate, rangeKey]);
 
   const providers = useMemo(
     () => Array.from(new Set((breakdown?.resources ?? []).map((r) => r.provider))).sort(),
@@ -250,15 +251,10 @@ function AnalyticsContent() {
         }
       />
 
-      {loadError && (
-        <div
-          role="alert"
-          className="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300"
-        >
-          Could not load analytics: {loadError}
-        </div>
-      )}
-
+      {loadError ? (
+        <LoadError what="Analytics" reason={loadError} onRetry={() => setAttempt((n) => n + 1)} />
+      ) : (
+      <>
       {/* KPIs */}
       <KPIGrid columns={4} className="mb-8">
         <KPI
@@ -323,17 +319,6 @@ function AnalyticsContent() {
         </Card>
       </div>
 
-      {/* Utilization Heatmap */}
-      <Card className="mb-8">
-        <CardHeader>
-          <CardTitle>Utilization Heatmap</CardTitle>
-          <CardDescription>Hour-by-hour GPU utilization patterns</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <UtilizationHeatmap />
-        </CardContent>
-      </Card>
-
       {/* Detailed Breakdown Table */}
       <Card>
         <CardHeader>
@@ -362,6 +347,8 @@ function AnalyticsContent() {
           />
         </CardContent>
       </Card>
+      </>
+      )}
     </>
   );
 }

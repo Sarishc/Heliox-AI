@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 
 /**
- * HLX-113: every page while the API answers 500. A page says what failed and offers a way on; it doesn't
- * ask again and again, and it never shows an empty account or invented figures. Needs the real API to
+ * HLX-113: every page while the API answers 500. A page names each part that failed once, with a way to
+ * try again; it doesn't ask again and again, and it never looks like an empty account. Needs the real API to
  * sign up (see golden-path.spec.ts).
  */
 const PAGES = [
@@ -63,14 +63,29 @@ test("every page says once that loading failed, and stops asking", async ({ page
       const counts = new Map<string, number>();
       for (const address of asked) counts.set(address, (counts.get(address) ?? 0) + 1);
       for (const [address, times] of counts) if (times > MAX_PER_ADDRESS) problems.push(`${times} × ${address}`);
-      const errors = await alert.count();
-      if (errors > 1) problems.push(`${errors} errors: ${(await alert.allInnerTexts()).join(" / ").replace(/\n/g, " ")}`);
+      const errors = await alert.allInnerTexts();
+      if (new Set(errors).size !== errors.length) problems.push(`the same error twice: ${errors.join(" / ")}`);
+      for (const error of errors) {
+        if (!/couldn.t be loaded/.test(error) || !error.includes("Try again")) problems.push(`unclear: ${error}`);
+      }
       const text = await page.getByRole("main").innerText().catch(() => "");
-      if (/no cost data yet|no .* yet\b|undefined|NaN|\[object/i.test(text)) problems.push("looks like an empty account");
-      if (/loading/i.test(text)) problems.push("still loading");
+      if (/no cost data yet|no .* yet\b|no pending|not set\b|coming soon|undefined|NaN|\[object/i.test(text)) problems.push("looks like an empty account");
+      if (/\bloading/i.test(text)) problems.push("still loading");
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fail${path.replace(/\//g, "_")}.png` });
+      if (path === "/settings/authentication" && (await page.getByRole("main").getByRole("textbox").count()))
+        problems.push("a blank form that could be saved over the real settings");
       if (crashes.length) problems.push(`crashed: ${crashes.splice(0).join("; ")}`);
       expect.soft(problems, path).toEqual([]);
     });
   }
+
+  await test.step("trying again works once the API is back", async () => {
+    await page.goto("/budgets");
+    const alert = page.getByRole("main").getByRole("alert");
+    await expect(alert).toBeVisible({ timeout: 20_000 });
+    await page.unroute("**/api/v1/**");
+    await alert.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText("No budgets configured yet")).toBeVisible({ timeout: 20_000 });
+    await expect(alert).toHaveCount(0);
+  });
 });

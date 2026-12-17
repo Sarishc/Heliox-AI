@@ -17,6 +17,7 @@ import {
   ExternalLink,
   Sparkles,
 } from "lucide-react";
+import { LoadError, reasonOf } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
@@ -73,6 +74,7 @@ function BillingContent() {
   const [loading, setLoading] = useState(true);
   const [upgrading, setUpgrading] = useState<string | null>(null);
   const [error, setError] = useState<string>("");
+  const [loadFailure, setLoadFailure] = useState<{ reason: string | null } | null>(null);
   const [billingUnavailable, setBillingUnavailable] = useState(false);
 
   useEffect(() => {
@@ -82,6 +84,7 @@ function BillingContent() {
   async function loadData() {
     setLoading(true);
     setError("");
+    setLoadFailure(null);
     setBillingUnavailable(false);
     try {
       const [plansData, subData] = await Promise.all([
@@ -93,8 +96,7 @@ function BillingContent() {
       setPlans(plansData);
       setSubscription(subData);
     } catch (err: any) {
-      console.error("Failed to load billing data:", err);
-      setError(err.message || "Failed to load billing data");
+      setLoadFailure({ reason: reasonOf(err) });
     } finally {
       setLoading(false);
     }
@@ -228,11 +230,15 @@ function BillingContent() {
         </Card>
       )}
 
+      {loadFailure && !isDemoMode() && (
+        <LoadError what="Your plan" reason={loadFailure.reason} onRetry={loadData} />
+      )}
+
       {/* Error Message */}
       {error && !isDemoMode() && (
         <Card variant="flat" className="mb-6 border-l-4 border-l-danger-500">
           <CardContent className="py-4">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3" role="alert">
               <AlertCircle className="w-5 h-5 text-danger-600" />
               <p className="text-danger-900 dark:text-danger-100">{error}</p>
             </div>

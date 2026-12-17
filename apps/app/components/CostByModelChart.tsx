@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadError } from "@/components/ui/LoadError";
 import { useEffect, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 import {
@@ -116,6 +117,7 @@ export default function CostByModelChart({ startDate, endDate }: CostByModelChar
   const [data, setData] = useState<ModelCost[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -143,14 +145,12 @@ export default function CostByModelChart({ startDate, endDate }: CostByModelChar
     };
 
     fetchData();
-  }, [startDate, endDate]);
+  }, [startDate, endDate, attempt]);
 
   if (loading) return <ChartSkeleton />;
   if (error) {
     return (
-      <p role="alert" className="py-12 text-center text-sm text-rose-600">
-        Could not load costs: {error}
-      </p>
+      <LoadError what="Costs by model" reason={error} onRetry={() => setAttempt((n) => n + 1)} />
     );
   }
   if (data.length === 0) {

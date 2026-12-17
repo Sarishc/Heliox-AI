@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertTriangle, Server } from "lucide-react";
+import { LoadError } from "@/components/ui/LoadError";
 import { fetchJson } from "@/lib/api";
 import { isDemoMode } from "@/lib/demoData";
 import { useDashboardFilters } from "@/components/DashboardFiltersContext";
@@ -27,6 +28,7 @@ export default function CapacityRiskCard() {
   const [data, setData] = useState<ScheduleForecastResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const load = async () => {
@@ -49,7 +51,7 @@ export default function CapacityRiskCard() {
       }
     };
     load();
-  }, [startDate, endDate]);
+  }, [startDate, endDate, attempt]);
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -71,7 +73,7 @@ export default function CapacityRiskCard() {
           <Skeleton className="h-6 w-32" />
         </div>
       ) : error ? (
-        <p className="mt-6 text-sm text-rose-600">{error}</p>
+        <LoadError className="mt-6" what="Capacity risk" reason={error} onRetry={() => setAttempt((n) => n + 1)} />
       ) : data?.error ? (
         <p className="mt-6 text-sm text-slate-500">
           Capacity risk needs {data.days_needed ?? 7} days of GPU usage data; you have{" "}

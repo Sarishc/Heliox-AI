@@ -17,6 +17,7 @@ import {
   PiggyBank,
   Sparkles,
 } from "lucide-react";
+import { LoadError } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
@@ -90,6 +91,7 @@ function ROIContent() {
   const [data, setData] = useState<ROIDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const load = async () => {
@@ -113,7 +115,7 @@ function ROIContent() {
       }
     };
     load();
-  }, [startDate, endDate]);
+  }, [startDate, endDate, attempt]);
 
   if (loading) {
     return (
@@ -124,16 +126,7 @@ function ROIContent() {
   }
 
   if (error || !data) {
-    return (
-      <div className="rounded-lg border border-amber-200 bg-amber-50 p-6">
-        <p className="text-sm text-amber-800">
-          {error ?? "No ROI data available. Connect integrations and ingest cost data to see savings opportunities."}
-        </p>
-        <p className="mt-2 text-xs text-amber-700">
-          Ensure your team has cost snapshots and usage data for the selected date range.
-        </p>
-      </div>
-    );
+    return <LoadError what="ROI and savings" reason={error} onRetry={() => setAttempt((n) => n + 1)} />;
   }
 
   const hasSavings = data.estimated_potential_savings_usd > 0;

@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadError } from "@/components/ui/LoadError";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -327,8 +328,13 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
         </div>
       )}
 
-      {/* ── Empty / Error state ─────────── */}
-      {!loading && (error || !hasData) && (
+      {/* ── Error state ─────────────────── */}
+      {!loading && error && !forecastData && (
+        <LoadError what="The forecast" reason={error} onRetry={fetchForecast} />
+      )}
+
+      {/* ── Empty state ─────────────────── */}
+      {!loading && (forecastData ? error || !hasData : !error) && (
         <div
           className="rounded-xl p-6 text-center"
           style={{
@@ -361,9 +367,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
               lineHeight: 1.5,
             }}
           >
-            {forecastData?.days_found !== undefined || !error
-              ? `A forecast needs ${forecastData?.days_needed ?? 7} days of spend data; you have ${forecastData?.days_found ?? 0}.`
-              : `Could not load the forecast: ${error}`}
+            {`A forecast needs ${forecastData?.days_needed ?? 7} days of spend data; you have ${forecastData?.days_found ?? 0}.`}
           </p>
           <div className="flex flex-col items-center gap-2">
             <Link
@@ -374,22 +378,6 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
               Connect data source
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
-            {error && (
-              <button
-                onClick={fetchForecast}
-                className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 transition-colors"
-                style={{
-                  fontSize: "13px",
-                  color: "var(--heliox-text-secondary)",
-                  background: "var(--muted)",
-                  border: "none",
-                  cursor: "pointer",
-                }}
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Try again
-              </button>
-            )}
           </div>
         </div>
       )}

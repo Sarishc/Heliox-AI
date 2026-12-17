@@ -259,6 +259,20 @@ def test_only_a_signed_in_owner_can_change_the_idp(client, db_session, team_with
     assert client.delete(url, headers=session(owner)).status_code == 204
 
 
+def test_a_switched_off_config_still_counts_as_configured(client, db_session, team_with_saml) -> None:
+    """Or the settings page would offer a blank form over it."""
+    from app.core.security import create_access_token
+
+    team, owner, config = team_with_saml
+    config.enabled = False
+    db_session.commit()
+    headers = {"Authorization": f"Bearer {create_access_token({'sub': owner.email})}", "X-Team-Id": str(team.id)}
+    assert client.get("/api/v1/teams/sso/settings", headers=headers).json()["saml_configured"] is True
+    db_session.delete(config)
+    db_session.commit()
+    assert client.get("/api/v1/teams/sso/settings", headers=headers).json()["saml_configured"] is False
+
+
 def test_the_login_error_is_encoded_not_written_into_a_page(client) -> None:
     from app.api.routes.auth_saml import _redirect_to_login_error
 

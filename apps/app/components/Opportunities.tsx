@@ -13,6 +13,7 @@ import {
   ThumbsUp,
   TrendingDown,
 } from "lucide-react";
+import { LoadError } from "@/components/ui/LoadError";
 import { fetchJson } from "@/lib/api";
 import { isDemoMode } from "@/lib/demo-mode";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -609,25 +610,7 @@ export default function Opportunities() {
           </div>
         )}
 
-        {error && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-6 mb-6">
-            <div className="flex items-start gap-3">
-              <AlertCircle className="w-6 h-6 text-red-600 flex-shrink-0 mt-0.5" />
-              <div>
-                <h3 className="text-lg font-semibold text-red-900 mb-1">
-                  Error loading recommendations
-                </h3>
-                <p className="text-red-700">{error}</p>
-                <button
-                  onClick={fetchRecommendations}
-                  className="mt-3 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
-                >
-                  Try again
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {error && <LoadError what="Opportunities" reason={error} onRetry={fetchRecommendations} className="mb-6" />}
 
         {!loading && !error && (
           <div className="space-y-4">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { LoadError } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { fetchJson } from "@/lib/api";
 import { isDemoMode } from "@/lib/demoData";
@@ -162,9 +163,7 @@ function BudgetsContent() {
             Loading budget policies...
           </div>
         ) : error ? (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700">
-            {error}
-          </div>
+          <LoadError what="Your budgets" reason={error} onRetry={loadAll} />
         ) : policies.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500">
             No budgets configured yet. Create your first policy with the form on this page to get a warning

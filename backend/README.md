@@ -118,8 +118,7 @@ Railway will use `/health` for health monitoring.
 
 ### API Documentation
 
-- Swagger UI: `https://your-app.railway.app/docs`
-- ReDoc: `https://your-app.railway.app/redoc`
+- API reference: `https://your-app.railway.app/docs`
 
 ## Development
 

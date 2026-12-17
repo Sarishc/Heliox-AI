@@ -181,14 +181,15 @@ def _page(app: Any, server: str) -> str:
 which every plan has, can only send data. Reading data needs a full-access key, which comes with a paid plan.</p>
 <pre tabindex=0><code>export HELIOX_API_KEY=your-key</code></pre>
 <h2 id="errors">Errors</h2>
-<p>An error answers with a matching HTTP status and this JSON. Quote the <code>request_id</code> when you ask for
-help.</p>
+<p>Go by the HTTP status. Most errors answer with this JSON. <code>error</code> can be a number or a short text, so
+don't rely on it. Quote the <code>request_id</code> when you ask for help.</p>
 <pre tabindex=0><code>{{"error": 403, "message": "...", "request_id": "..."}}</code></pre>
 <table><tr><th>Status<th>Meaning
 <tr><td>401<td>The key is missing, wrong or turned off.
+<tr><td>402<td>Your plan doesn't include this feature.
 <tr><td>403<td>The key or the plan doesn't allow this.
 <tr><td>422<td>A value is missing or wrong. A list in <code>details</code> says which.
-<tr><td>429<td>Too many requests. Wait a minute and try again.</table>
+<tr><td>429<td>Too many requests. The <code>Retry-After</code> header says how many seconds to wait.</table>
 {sections}
 <p>The full description for tools: <a href="/openapi.json">openapi.json</a></p></body></html>"""
 

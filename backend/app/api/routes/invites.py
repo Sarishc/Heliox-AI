@@ -30,9 +30,10 @@ def _get_invite_by_token(db: Session, token: str) -> TeamInvite | None:
 def _invite_valid(invite: TeamInvite) -> bool:
     if invite.accepted_at:
         return False
-    if invite.expires_at.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc):
-        return False
-    return True
+    expires_at = invite.expires_at
+    if expires_at.tzinfo is None:  # SQLite drops the zone; PostgreSQL answers in the session's zone
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return expires_at > datetime.now(timezone.utc)
 
 
 @router.get("/{token}", response_model=InviteValidateResponse, tags=["Invites"])

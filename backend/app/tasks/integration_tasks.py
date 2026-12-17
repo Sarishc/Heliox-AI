@@ -7,7 +7,7 @@ from uuid import UUID
 
 from app.celery_app import celery_app
 from app.core.db import get_db
-from app.core.single_run import single_run
+from app.core.single_run import single_run, try_lock
 from app.integrations.base import IntegrationProvider, IntegrationStatus, SyncStatus
 from app.integrations.encryption import get_encryption
 from app.integrations.models import IntegrationConnection, IntegrationSyncRun
@@ -31,6 +31,8 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
     """
     logger.info(f"Starting integration sync for connection {connection_id}, run {sync_run_id}")
 
+    # Two syncs of one connection at once would both import the same days
+    lock, may_run = try_lock(f"integration-sync:{connection_id}")
     db = next(get_db())
 
     try:
@@ -47,6 +49,17 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
             logger.error(f"Sync run {sync_run_id} not found")
             return
 
+        if sync_run.status != SyncStatus.RUNNING:
+            logger.warning(f"Sync run {sync_run_id} already finished; not running it again")
+            return
+
+        if not may_run:
+            sync_run.status = SyncStatus.FAILED
+            sync_run.error = "Another sync of this connection was already running"
+            sync_run.finished_at = datetime.now(timezone.utc)
+            db.commit()
+            return
+
         # Get integration class
         provider = IntegrationProvider(connection.provider)
         integration_class = integration_registry.get(provider)
@@ -56,7 +69,7 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
             logger.error(error_msg)
             sync_run.status = SyncStatus.FAILED
             sync_run.error = error_msg
-            sync_run.finished_at = datetime.utcnow()
+            sync_run.finished_at = datetime.now(timezone.utc)
             db.commit()
             return
 
@@ -69,6 +82,7 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
         try:
             import asyncio
 
+            started_at = datetime.now(timezone.utc)
             metrics = asyncio.run(
                 integration.sync(
                     team_id=str(connection.team_id),
@@ -79,12 +93,17 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
             # Update sync run
             sync_run.status = SyncStatus.SUCCESS
             sync_run.metrics_json = metrics
-            sync_run.finished_at = datetime.utcnow()
+            sync_run.finished_at = datetime.now(timezone.utc)
 
             # Update connection
             connection.status = IntegrationStatus.ACTIVE
-            connection.last_sync_at = datetime.utcnow()
-            connection.last_successful_sync_at = datetime.utcnow()
+            connection.last_sync_at = datetime.now(timezone.utc)
+            # The next sync starts from this day. A sync that ran past midnight has not imported the day
+            # that ended meanwhile, so it counts from its start.
+            imported_until = ((metrics or {}).get("date_range") or {}).get("end")
+            finished_at = datetime.now(timezone.utc)
+            ran_past_midnight = imported_until is not None and imported_until < finished_at.date().isoformat()
+            connection.last_successful_sync_at = started_at if ran_past_midnight else finished_at
             connection.last_error = None
 
             # Record ingestion usage for billing
@@ -134,12 +153,12 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
             sync_run.status = SyncStatus.FAILED
             sync_run.error = str(sync_error)
             sync_run.error_details = {"error_type": type(sync_error).__name__}
-            sync_run.finished_at = datetime.utcnow()
+            sync_run.finished_at = datetime.now(timezone.utc)
 
             # Update connection
             connection.status = IntegrationStatus.ERROR
             connection.last_error = str(sync_error)
-            connection.last_sync_at = datetime.utcnow()
+            connection.last_sync_at = datetime.now(timezone.utc)
 
             # SSE: notify team of sync failure
             try:
@@ -170,13 +189,15 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
             if sync_run:
                 sync_run.status = SyncStatus.FAILED
                 sync_run.error = f"Critical error: {str(e)}"
-                sync_run.finished_at = datetime.utcnow()
+                sync_run.finished_at = datetime.now(timezone.utc)
                 db.commit()
         except:
             pass
 
     finally:
         db.close()
+        if lock is not None:
+            lock.close()  # ends the transaction, which releases the lock
 
 
 @celery_app.task
@@ -198,14 +219,15 @@ def run_scheduled_syncs():
 
         # Query for connections where:
         # - auto_sync_enabled = True
-        # - status = ACTIVE
+        # - status = ACTIVE or ERROR
         # - last_sync_at is None OR (now - last_sync_at) >= sync_interval_minutes
 
         connections = (
             db.query(IntegrationConnection)
             .filter(
                 IntegrationConnection.auto_sync_enabled == True,
-                IntegrationConnection.status == IntegrationStatus.ACTIVE,
+                # One failure must not end automatic syncs: a connection in error is tried again
+                IntegrationConnection.status.in_([IntegrationStatus.ACTIVE, IntegrationStatus.ERROR]),
                 IntegrationConnection.deleted_at.is_(None),
             )
             .all()

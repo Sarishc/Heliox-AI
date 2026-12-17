@@ -131,8 +131,8 @@ async def get_current_active_user(
         User instance
 
     Raises:
-        HTTPException: If user is inactive
+        HTTPException: 401 if the user is inactive
     """
     if not current_user.is_active:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Inactive user")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive user")
     return current_user

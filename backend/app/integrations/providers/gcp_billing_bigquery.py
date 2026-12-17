@@ -2,7 +2,7 @@
 
 import json
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from uuid import UUID
@@ -10,7 +10,6 @@ from uuid import UUID
 from google.cloud import bigquery
 from google.oauth2 import service_account
 from google.api_core.exceptions import GoogleAPIError, BadRequest, Forbidden
-from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.integrations.base import (
@@ -19,10 +18,11 @@ from app.integrations.base import (
     IntegrationProvider,
     IntegrationSyncError,
     IntegrationHealthStatus,
+    sync_window,
+    up_to_date,
 )
 from app.integrations.registry import integration_registry
 from app.models.cost import CostSnapshot
-from app.models.team import Team
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +45,6 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
 
     Optional configuration:
     - billing_export_table: Table name (default: gcp_billing_export_v1)
-    - label_key_for_team: Label key for team mapping (e.g., "team")
     """
 
     provider = IntegrationProvider.GCP_BILLING_BIGQUERY
@@ -57,7 +56,7 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
         "bigquery_dataset",
         "service_account_json",
     ]
-    optional_config_fields = ["billing_export_table", "label_key_for_team"]
+    optional_config_fields = ["billing_export_table"]
 
     config_schema_fields = {
         "gcp_project_id": {
@@ -91,16 +90,6 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
             "required": False,
             "secret": False,
         },
-        "label_key_for_team": {
-            "type": "string",
-            "description": (
-                "GCP resource label key used to map costs to Heliox teams. "
-                "Leave empty to assign all costs to the integration owner team."
-            ),
-            "placeholder": "team",
-            "required": False,
-            "secret": False,
-        },
     }
 
     def __init__(self, config: Dict[str, Any]):
@@ -108,7 +97,6 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
         self.gcp_project_id = config["gcp_project_id"]
         self.bigquery_dataset = config["bigquery_dataset"]
         self.billing_export_table = config.get("billing_export_table", "gcp_billing_export_v1")
-        self.label_key_for_team = config.get("label_key_for_team", "")
         if isinstance(config["service_account_json"], str):
             self.service_account_info = json.loads(config["service_account_json"])
         else:
@@ -311,14 +299,6 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
                 "details": {"error": e.__class__.__name__, "error_message": str(e)},
             }
 
-    def _map_team_by_label(self, db: Session, team_id: UUID, label_value: str) -> Optional[Team]:
-        team = db.query(Team).filter(Team.name.ilike(f"%{label_value}%")).first()
-        if team:
-            logger.debug("Mapped label '%s' to team %s", label_value, team.id)
-            return team
-        logger.debug("No team for label '%s', using owner team %s", label_value, team_id)
-        return db.query(Team).filter(Team.id == team_id).first()
-
     async def sync(self, team_id: str, last_sync_at: Optional[datetime] = None) -> Dict[str, Any]:
         """
         Sync cost data from GCP BigQuery billing export.
@@ -327,47 +307,28 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
             IntegrationSyncError: On unrecoverable API or BigQuery failure.
         """
         logger.info("Starting GCP BigQuery billing sync for team %s", team_id)
+        window = sync_window(last_sync_at)
+        if window is None:
+            logger.info("Nothing to sync for team %s: every finished day is already imported", team_id)
+            return up_to_date()
+        start_date, end_date = window  # end_date itself is not included
         db = next(get_db())
         try:
-            end_date = datetime.utcnow().date()
-            if last_sync_at:
-                start_date = last_sync_at.date()
-                logger.info("Incremental sync from %s to %s", start_date, end_date)
-            else:
-                start_date = end_date - timedelta(days=30)
-                logger.info("Initial sync: last 30 days (%s to %s)", start_date, end_date)
-
             table_ref = f"{self.gcp_project_id}.{self.bigquery_dataset}.{self.billing_export_table}"
 
-            if self.label_key_for_team:
-                query = f"""
-                    SELECT
-                        DATE(usage_start_time) as usage_date,
-                        service.description as service_name,
-                        project.id as project_id,
-                        (SELECT value FROM UNNEST(labels) WHERE key = @label_key) as team_label,
-                        SUM(cost) as total_cost
-                    FROM `{table_ref}`
-                    WHERE DATE(usage_start_time) >= @start_date
-                      AND DATE(usage_start_time) < @end_date
-                      AND cost > 0
-                    GROUP BY usage_date, service_name, project_id, team_label
-                    ORDER BY usage_date DESC
-                """
-            else:
-                query = f"""
-                    SELECT
-                        DATE(usage_start_time) as usage_date,
-                        service.description as service_name,
-                        project.id as project_id,
-                        SUM(cost) as total_cost
-                    FROM `{table_ref}`
-                    WHERE DATE(usage_start_time) >= @start_date
-                      AND DATE(usage_start_time) < @end_date
-                      AND cost > 0
-                    GROUP BY usage_date, service_name, project_id
-                    ORDER BY usage_date DESC
-                """
+            query = f"""
+                SELECT
+                    DATE(usage_start_time) as usage_date,
+                    service.description as service_name,
+                    project.id as project_id,
+                    SUM(cost) as total_cost
+                FROM `{table_ref}`
+                WHERE DATE(usage_start_time) >= @start_date
+                  AND DATE(usage_start_time) < @end_date
+                  AND cost > 0
+                GROUP BY usage_date, service_name, project_id
+                ORDER BY usage_date DESC
+            """
 
             job_config = bigquery.QueryJobConfig(
                 query_parameters=[
@@ -375,11 +336,8 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
                     bigquery.ScalarQueryParameter("end_date", "DATE", end_date),
                 ]
             )
-            if self.label_key_for_team:
-                job_config.query_parameters.append(
-                    bigquery.ScalarQueryParameter("label_key", "STRING", self.label_key_for_team)
-                )
 
+            target_team_id = UUID(team_id)  # costs always belong to the team that owns the connection
             client = self._get_bigquery_client()
             logger.debug("Executing BigQuery billing query")
             results = client.query(query, job_config=job_config).result()
@@ -394,17 +352,10 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
                 usage_date = row.usage_date
                 service_name = row.service_name or "Unknown"
                 total_cost = Decimal(str(row.total_cost))
-                team_label = getattr(row, "team_label", None) if self.label_key_for_team else None
 
                 if total_cost <= 0:
                     records_skipped += 1
                     continue
-
-                if team_label and self.label_key_for_team:
-                    mapped_team = self._map_team_by_label(db, UUID(team_id), team_label)
-                    target_team_id = mapped_team.id if mapped_team else UUID(team_id)
-                else:
-                    target_team_id = UUID(team_id)
 
                 provider = "gcp"
                 service_lower = service_name.lower()
@@ -430,7 +381,7 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
 
                 if existing:
                     existing.cost_usd = existing.cost_usd + total_cost
-                    existing.updated_at = datetime.utcnow()
+                    existing.updated_at = datetime.now(timezone.utc)
                 else:
                     db.add(
                         CostSnapshot(
@@ -460,7 +411,6 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
                     "end": end_date.isoformat(),
                 },
                 "project_id": self.gcp_project_id,
-                "label_key": self.label_key_for_team or None,
             }
 
         except GoogleAPIError as e:

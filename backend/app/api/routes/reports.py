@@ -2,7 +2,7 @@
 
 import hashlib
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
@@ -194,7 +194,7 @@ def create_share_link(
         team_id=team_id,
         report_id=report.id,
         token_hash=_hash_token(token),
-        expires_at=datetime.utcnow() + timedelta(days=expires_in_days),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=expires_in_days),
     )
     db.add(share)
     db.commit()

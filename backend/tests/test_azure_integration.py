@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.integrations.base import IntegrationProvider
+from app.integrations.base import IntegrationProvider, IntegrationSyncError
 from app.integrations.encryption import get_encryption
 from app.integrations.providers.azure_cost_management import (
     AzureCostManagementIntegration,
@@ -340,7 +340,5 @@ def test_azure_sync_without_a_cost_column_reports_an_error(db_session):
         }
     }
     team_id = team.id
-    result = _sync_with_response(db_session, team_id, response)
-
-    assert result["records_saved"] == 0
-    assert any("no cost column" in e for e in result["errors"])
+    with pytest.raises(IntegrationSyncError, match="no cost column"):
+        _sync_with_response(db_session, team_id, response)

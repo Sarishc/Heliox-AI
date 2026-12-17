@@ -27,6 +27,7 @@ class TimestampMixin:
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
+        default=func.now(),  # some tables were migrated without the server default
         server_default=func.now(),
         nullable=False,
         comment="Timestamp when the record was created",
@@ -34,6 +35,7 @@ class TimestampMixin:
 
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
+        default=func.now(),  # some tables were migrated without the server default
         server_default=func.now(),
         onupdate=func.now(),
         nullable=False,

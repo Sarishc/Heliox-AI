@@ -1,7 +1,7 @@
 """API routes for integrations."""
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Union
 from uuid import UUID
 
@@ -155,7 +155,7 @@ async def connect_aws(
 
     sync_run = IntegrationSyncRun(
         connection_id=connection.id,
-        started_at=datetime.utcnow(),
+        started_at=datetime.now(timezone.utc),
         status=SyncStatus.RUNNING,
         triggered_by="initial",
     )
@@ -416,7 +416,7 @@ async def trigger_sync(
     # Create sync run
     sync_run = IntegrationSyncRun(
         connection_id=connection.id,
-        started_at=datetime.utcnow(),
+        started_at=datetime.now(timezone.utc),
         status=SyncStatus.RUNNING,
         triggered_by="manual",
     )
@@ -759,7 +759,7 @@ async def connect_azure(
 
     sync_run = IntegrationSyncRun(
         connection_id=connection.id,
-        started_at=datetime.utcnow(),
+        started_at=datetime.now(timezone.utc),
         status=SyncStatus.RUNNING,
         triggered_by="initial",
     )
@@ -870,7 +870,7 @@ async def connect_gcp(
 
     sync_run = IntegrationSyncRun(
         connection_id=connection.id,
-        started_at=datetime.utcnow(),
+        started_at=datetime.now(timezone.utc),
         status=SyncStatus.RUNNING,
         triggered_by="initial",
     )

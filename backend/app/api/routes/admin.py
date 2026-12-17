@@ -1,7 +1,7 @@
 """Admin API endpoints for system management and data ingestion."""
 
 import logging
-from datetime import date
+from datetime import date, timezone
 from typing import Any, Optional
 from uuid import UUID
 
@@ -664,7 +664,7 @@ def import_cost_csv(
         logger.error(f"Error during CSV import: {e} (file: {file.filename})", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error importing CSV: {str(e)}",
+            detail="The file could not be imported",
         )
 
 
@@ -683,7 +683,7 @@ def get_usage_analytics(
     """Usage analytics: API calls by team and date."""
     from datetime import datetime, timedelta
 
-    to_d = to_date or datetime.utcnow().date()
+    to_d = to_date or datetime.now(timezone.utc).date()
     from_d = from_date or (to_d - timedelta(days=30))
     rows = (
         db.query(

@@ -193,6 +193,16 @@ def test_metadata_names_the_same_addresses(browser, team) -> None:
     assert 'entityID="https://app.example.com/api/v1/auth/saml/metadata"' in response.text
 
 
+def test_trailing_slash_in_the_api_address_changes_nothing(browser, team) -> None:
+    plain, slash = (
+        browser(host).get("/api/v1/auth/saml/metadata", params={"team_id": str(team.id)}).text
+        for host in ("https://app.example.com", "https://app.example.com/")
+    )
+    assert "example.com//" not in slash
+    for address in ("https://app.example.com/api/v1/auth/saml/metadata", f"https://app.example.com{ACS}"):
+        assert f'"{address}"' in plain and f'"{address}"' in slash
+
+
 def test_unusable_idp_settings_are_explained(browser, team, db_session) -> None:
     db_session.query(TeamSamlConfig).one().idp_sso_url = "not a url"
     db_session.commit()

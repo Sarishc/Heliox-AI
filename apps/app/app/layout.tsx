@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { APPLY_THEME } from "@/lib/theme";
 import "./globals.css";
 import "./brand-surfaces.css";
 import "../styles/design-tokens.css";
@@ -49,7 +50,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" data-scroll-behavior="smooth">
+    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: APPLY_THEME }} />
+      </head>
       <body className={inter.className}>
         <ToastProvider>
           <DemoProvider>

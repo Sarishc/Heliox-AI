@@ -3,6 +3,9 @@ import { useEffect, useRef } from "react";
 const CONTROLS =
   "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary";
 
+/** Open dialogs, the one on top last. Only that one listens to the keyboard. */
+const openDialogs: HTMLElement[] = [];
+
 /**
  * Keyboard use of a dialog: focus moves in when it opens (to [data-autofocus] if there is one), Tab stays inside,
  * Escape closes it if onClose is given, and focus returns to where it was.
@@ -19,10 +22,15 @@ export function useDialog(open: boolean, onClose?: () => void) {
     const dialog = ref.current;
     if (!open || !dialog) return;
     const opener = document.activeElement;
+    openDialogs.push(dialog);
     (dialog.querySelector<HTMLElement>("[data-autofocus]") ?? dialog).focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close.current?.();
+      if (event.defaultPrevented || openDialogs.at(-1) !== dialog) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close.current?.();
+      }
       if (event.key !== "Tab") return;
       const controls = [...dialog.querySelectorAll<HTMLElement>(CONTROLS)].filter((el) => el.getClientRects().length);
       const inside = controls.includes(document.activeElement as HTMLElement);
@@ -34,7 +42,9 @@ export function useDialog(open: boolean, onClose?: () => void) {
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      if (opener instanceof HTMLElement) opener.focus();
+      openDialogs.splice(openDialogs.indexOf(dialog), 1);
+      const back = opener?.isConnected ? opener : document.querySelector("main");
+      if (back instanceof HTMLElement) back.focus();
     };
   }, [open]);
 

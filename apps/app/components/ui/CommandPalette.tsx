@@ -204,11 +204,7 @@ export function CommandPalette() {
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setIsOpen(false);
-        setSearch("");
-        setSelectedIndex(0);
-      } else if (e.key === "ArrowDown") {
+      if (e.key === "ArrowDown") {
         e.preventDefault();
         setSelectedIndex((prev) =>
           prev < filteredCommands.length - 1 ? prev + 1 : prev
@@ -231,7 +227,11 @@ export function CommandPalette() {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, filteredCommands, selectedIndex]);
 
-  const dialogRef = useDialog(isOpen);
+  const dialogRef = useDialog(isOpen, () => {
+    setIsOpen(false);
+    setSearch("");
+    setSelectedIndex(0);
+  });
 
   // Reset selection when search changes
   useEffect(() => {
@@ -319,6 +319,7 @@ export function CommandPalette() {
                         aria-current={index === selectedIndex || undefined}
                         onClick={() => handleSelect(command)}
                         onMouseEnter={() => setSelectedIndex(index)}
+                        onFocus={() => setSelectedIndex(index)}
                         className={`
                           w-full flex items-center gap-3 px-4 py-3 rounded-lg
                           text-left transition-colors

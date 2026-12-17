@@ -74,6 +74,34 @@ test("no serious accessibility problems on any page", async ({ page }) => {
   for (const path of SIGNED_IN) await check(path, `${path} with sample data`);
 });
 
+test("hovered buttons and messages stay readable", async ({ page }) => {
+  await page.goto("/login", { waitUntil: "networkidle" }); // React must be done with the page before it is replaced
+  for (const light of [false, true]) {
+    await page.evaluate((on) => {
+      document.documentElement.classList.toggle("light", on);
+      document.body.innerHTML = `<main class="bg-card">${[
+        "text-blue-600 hover:bg-blue-50",
+        "text-blue-600 hover:text-blue-700",
+        "text-red-700 hover:bg-red-50",
+        "text-red-600 hover:text-red-700",
+        "text-slate-700 hover:bg-slate-50",
+        "text-gray-700 hover:bg-gray-50",
+        "bg-gray-100 text-gray-700 hover:bg-gray-200",
+      ]
+        .map((c) => `<button class="${c}">Hover me</button>`)
+        .join("")}${["success", "danger", "warning", "info"]
+        .map((t) => `<p class="bg-${t}-50 dark:bg-${t}-500/10 text-${t}-900 dark:text-${t}-100">${t}</p>`)
+        .join("")}</main>`;
+    }, light);
+    for (const button of await page.getByRole("button", { name: "Hover me" }).all()) {
+      await button.hover();
+      await page.waitForTimeout(300);
+      const { violations } = await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze();
+      expect.soft(violations.flatMap((v) => v.nodes.map((n) => n.html)), `light: ${light}`).toEqual([]);
+    }
+  }
+});
+
 test("dialogs and menus work from the keyboard", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/signup");
@@ -110,15 +138,33 @@ test("dialogs and menus work from the keyboard", async ({ page }) => {
   await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   expect(await dialog.evaluate((el) => el !== document.activeElement && el.contains(document.activeElement))).toBe(true);
+  await page.waitForTimeout(500); // the dialog fades in
   const { violations } = await new AxeBuilder({ page }).include("[role=dialog]").analyze();
   expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+
+  // Another dialog on top: the keyboard belongs to that one, and Escape closes it alone
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Jump to a page" });
+  await expect(palette.getByRole("textbox")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(palette.getByRole("button").nth(1)).toBeFocused();
+  await expect(palette.getByRole("button").nth(1)).toHaveAttribute("aria-current", "true"); // what Enter opens
+  await page.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
+  await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
 
   // The theme stays as chosen
   await page.getByRole("button", { name: "Use the light theme" }).click();
+  await page.addInitScript(() =>
+    addEventListener("DOMContentLoaded", () => {
+      (window as any).startedLight = document.documentElement.classList.contains("light");
+    }),
+  );
   await page.reload();
-  await expect(page.locator("html")).toHaveClass(/light/);
+  expect(await page.evaluate(() => (window as any).startedLight)).toBe(true); // no dark flash
   await expect(page.getByRole("button", { name: "Use the dark theme" })).toBeVisible();
 });

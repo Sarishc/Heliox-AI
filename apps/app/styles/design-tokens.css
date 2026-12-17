@@ -231,7 +231,11 @@ table tbody tr:hover {
 .text-indigo-600,
 .text-indigo-700,
 .text-indigo-800,
-.text-indigo-900 {
+.text-indigo-900,
+.text-info-600,
+.text-info-700,
+.text-info-800,
+.text-info-900 {
   color: var(--brand-text) !important;
 }
 
@@ -240,7 +244,9 @@ table tbody tr:hover {
 .bg-brand-50,
 .bg-brand-100,
 .bg-indigo-50,
-.bg-indigo-100 {
+.bg-indigo-100,
+.bg-info-50,
+.bg-info-100 {
   background-color: color-mix(in srgb, var(--brand-text) 12%, var(--ops-panel)) !important;
 }
 
@@ -249,7 +255,9 @@ table tbody tr:hover {
 .border-brand-200,
 .border-brand-300,
 .border-indigo-200,
-.border-indigo-300 {
+.border-indigo-300,
+.border-info-200,
+.border-info-300 {
   border-color: color-mix(in srgb, var(--brand-text) 35%, var(--ops-panel)) !important;
 }
 
@@ -350,6 +358,38 @@ table tbody tr:hover {
 .border-warning-200,
 .border-warning-300 {
   border-color: color-mix(in srgb, var(--warning-text) 35%, var(--ops-panel)) !important;
+}
+
+/* Hover states follow the theme too */
+.hover\:bg-blue-50:hover {
+  background-color: color-mix(in srgb, var(--brand-text) 12%, var(--ops-panel)) !important;
+}
+
+.hover\:text-blue-600:hover,
+.hover\:text-blue-700:hover {
+  color: color-mix(in srgb, var(--brand-text) 60%, var(--ops-text)) !important;
+}
+
+.hover\:bg-red-50:hover,
+.hover\:bg-danger-50:hover {
+  background-color: color-mix(in srgb, var(--danger-text) 12%, var(--ops-panel)) !important;
+}
+
+.hover\:text-red-600:hover,
+.hover\:text-red-700:hover,
+.hover\:text-danger-600:hover,
+.hover\:text-danger-700:hover {
+  color: color-mix(in srgb, var(--danger-text) 60%, var(--ops-text)) !important;
+}
+
+.hover\:bg-slate-50:hover,
+.hover\:bg-slate-100:hover,
+.hover\:bg-gray-50:hover {
+  background-color: var(--ops-elevated) !important;
+}
+
+.hover\:bg-gray-200:hover {
+  background-color: color-mix(in srgb, var(--ops-elevated) 85%, var(--ops-text)) !important;
 }
 
 .space-y-8 > :not(:last-child) {

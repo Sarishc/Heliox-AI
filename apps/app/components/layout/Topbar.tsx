@@ -9,13 +9,12 @@ import { useEffect, useState } from "react";
 import { Search, ChevronDown, Moon, Sun, Menu, LogOut, Clock3 } from "lucide-react";
 import { fetchJson } from "@/lib/api";
 import { chooseTeam, forgetTeam, teamFromCookies } from "@/lib/team";
+import { chooseTheme, isLightTheme } from "@/lib/theme";
 import { Button } from "../ui/Button";
 import { openCommandPalette } from "../ui/CommandPalette";
 import { DemoModeToggle } from "../ui/DemoModeToggle";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useDashboardFilters } from "@/components/DashboardFiltersContext";
-
-const THEME_KEY = "heliox_theme";
 
 interface TopbarProps {
   teamName?: string;
@@ -62,11 +61,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
   }, [teamNameProp]);
   const teamName = teamNameProp ?? teams.find((team) => team.id === teamId)?.name ?? "Workspace";
   const [darkMode, setDarkMode] = useState(true);
-  useEffect(() => {
-    const light = localStorage.getItem(THEME_KEY) === "light";
-    setDarkMode(!light);
-    document.documentElement.classList.toggle("light", light);
-  }, []);
+  useEffect(() => setDarkMode(!isLightTheme()), []);
   const [userOpen, setUserOpen] = useState(false);
   useEffect(() => {
     if (!userOpen) return;
@@ -90,8 +85,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
   const toggleDarkMode = () => {
     const nextDarkMode = !darkMode;
     setDarkMode(nextDarkMode);
-    document.documentElement.classList.toggle("light", !nextDarkMode);
-    localStorage.setItem(THEME_KEY, nextDarkMode ? "dark" : "light");
+    chooseTheme(!nextDarkMode);
   };
 
   const setRange = (days: number) => {

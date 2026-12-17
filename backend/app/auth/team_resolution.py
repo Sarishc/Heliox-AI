@@ -21,6 +21,7 @@ class TeamContext:
     """Team context from API key or session - has team_id for get_effective_team_id."""
 
     team_id: UUID
+    user_id: UUID | None = None  # the signed-in person
 
 
 def select_session_team(db: Session, user, requested: str | None) -> UUID | None:
@@ -90,7 +91,7 @@ async def verify_team_api_key_or_session(
                 if user and user.is_active and session_allowed(db, payload, user):
                     team_id = select_session_team(db, user, request.headers.get("X-Team-Id"))
                     if team_id:
-                        ctx = TeamContext(team_id=team_id)
+                        ctx = TeamContext(team_id=team_id, user_id=user.id)
                         request.state.tenant_id = ctx.team_id
                         return ctx
         except HTTPException:
@@ -144,7 +145,7 @@ async def get_team_api_key_or_session_optional(
                 if user and user.is_active and session_allowed(db, payload, user):
                     team_id = select_session_team(db, user, request.headers.get("X-Team-Id"))
                     if team_id:
-                        return TeamContext(team_id=team_id)
+                        return TeamContext(team_id=team_id, user_id=user.id)
         except HTTPException:
             raise  # a team the user is not a member of, or a malformed X-Team-Id
         except Exception:

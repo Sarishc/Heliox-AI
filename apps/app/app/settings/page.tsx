@@ -1,5 +1,6 @@
 "use client";
 
+import ActivityLog from "@/components/ActivityLog";
 import { useEffect, useMemo, useState } from "react";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { GoogleAccountCard } from "@/components/GoogleAccountCard";
@@ -19,16 +20,6 @@ interface TeamApiKey {
   scope?: "full" | "ingest";
   created_at: string;
   last_used_at?: string | null;
-}
-
-interface AuditLog {
-  id: string;
-  team_id: string;
-  actor_type: string;
-  actor_id?: string | null;
-  action: string;
-  metadata: Record<string, unknown>;
-  created_at: string;
 }
 
 interface TeamResponse {
@@ -63,7 +54,6 @@ export default function SettingsPage() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [meError, setMeError] = useState<string | null>(null);
   const [keys, setKeys] = useState<TeamApiKey[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [newKeyName, setNewKeyName] = useState("Founder key");
   // Ingest-only keys work on every plan (agent/SDK); full access needs Growth+
   const [newKeyScope, setNewKeyScope] = useState<"ingest" | "full">("ingest");
@@ -149,24 +139,6 @@ export default function SettingsPage() {
     };
     loadInvites();
   }, [teamId, canManageKeys]);
-
-  useEffect(() => {
-    const loadAudit = async () => {
-      if (!teamId || !canManageKeys) {
-        setAuditLogs([]);
-        return;
-      }
-      try {
-        const result = await fetchJson<AuditLog[]>(
-          `/api/v1/teams/${teamId}/audit-logs?actions=api_key_created,api_key_revoked,api_key_rotated&limit=50`
-        );
-        setAuditLogs(result);
-      } catch (err) {
-        setAuditLogs([]);
-      }
-    };
-    loadAudit();
-  }, [teamId, canManageKeys, rotationKeyValue]);
 
   const createApiKey = async () => {
     if (!teamId) return;
@@ -514,23 +486,7 @@ export default function SettingsPage() {
           )}
         </section>
 
-        <section className="bg-white border border-gray-200 rounded-lg p-6">
-          <h2 className="text-lg font-semibold text-gray-900">API Key Audit Log</h2>
-          {auditLogs.length === 0 ? (
-            <p className="text-sm text-gray-500 mt-2">No audit events yet.</p>
-          ) : (
-            <div className="mt-3 space-y-2 text-sm">
-              {auditLogs.map((log) => (
-                <div key={log.id} className="border border-gray-200 rounded-md p-2">
-                  <div className="font-medium text-gray-900">{log.action}</div>
-                  <div className="text-gray-500">
-                    {new Date(log.created_at).toLocaleString()}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+        {teamId && canManageKeys && <ActivityLog key={teamId} teamId={teamId} refreshKey={rotationKeyValue} />}
 
         <section className="bg-white border border-gray-200 rounded-lg p-6">
           <h2 className="text-lg font-semibold text-gray-900">Ingestion Test</h2>

@@ -18,12 +18,10 @@
   },
   "current_step": "HLX-078",
   "last_run": {
-    "date": "2026-12-15",
+    "date": "2026-12-16",
     "kind": "scheduled",
-    "steps_attempted": [
-      "HLX-081"
-    ],
-    "notes": "HLX-081 #70 (main-based, CI queued at push). #35 CI now green (11/11). No in_review PR newly merged into main (#53,#58 merged into stacked branches only). >8 PRs open so 1 new step. Later on 2026-12-15 a local session opened #72 (HLX-097), #73 (HLX-085), #74 (HLX-077), #75 (HLX-095), #77 (HLX-119), #78 (HLX-093). Next: HLX-078. Evening: #26, #28, #29, #36 merged; #90 (HLX-014/019/020), #85 (HLX-123), #88 (HLX-124) opened."
+    "steps_attempted": [],
+    "notes": "No new step started: 10 automation PRs open (>8). Registry: #30,#42,#45,#51,#71,#73,#74,#77,#78,#85,#87,#88 merged -> 14 steps done; HLX-005 back to todo (#27 closed redundant, verify on main). Merged main into #72 (1516 pass), #75 (build+39 unit), #67 (1533), #90 (1529; resolved 8 auth conflicts, tests merged from main now use open_session), #80 (fixed test for API_BASE_URL guard), #81 (1536), #82 (1517), #40/#70 (1520). Stray backend/dump.rdb pushed by mistake to #75/#90/#40 and removed. Next: HLX-078 or HLX-005 re-verify, after PR load drops."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -47,17 +45,13 @@
   },
   "open_automation_prs": [
     24,
-    30,
     40,
-    42,
-    45,
-    51,
     67,
+    72,
+    75,
     80,
     81,
     82,
-    85,
-    88,
     90,
     91
   ],
@@ -66,18 +60,14 @@
     "27": "feature/HLX-011-postgres-api-utc-and-500s",
     "28": "feature/HLX-011-postgres-api-utc-and-500s",
     "29": "main",
-    "30": "feature/HLX-010-onboarding-existing-team",
     "31": "main",
     "35": "main",
     "36": "feature/HLX-001-frontend-url-production-guard",
     "38": "main",
     "40": "feature/HLX-002-api-base-url-guard",
-    "42": "feature/HLX-021-inactive-user-team-paths",
     "44": "feature/HLX-010-onboarding-existing-team",
-    "45": "feature/HLX-025-wrong-tenant-sweep",
     "48": "main",
     "49": "main",
-    "51": "feature/HLX-024-viewer-rbac-matrix",
     "59": "main",
     "63": "main",
     "67": "main",
@@ -105,8 +95,8 @@
     "result": "clone, fetch, state-branch docs, PyPI/npm, git push (dry-run) OK; no PostgreSQL server (apt + root available); Python 3.13 not 3.11; gh pr/issue blocked (GraphQL), REST gh api works"
   },
   "run_claim": {
-    "date": "2026-12-15",
-    "started_utc": "2026-12-15T17:09:00Z"
+    "date": "2026-12-16",
+    "started_utc": "2026-12-16T17:09:00Z"
   },
   "ci_only_prs": {
     "32": 27,

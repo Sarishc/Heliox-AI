@@ -92,6 +92,8 @@ app = FastAPI(
     version="1.0.0",
     description="GPU cost visibility and optimization for ML infrastructure teams.",
     lifespan=lifespan,
+    docs_url=None,  # app/api/reference.py serves /docs
+    redoc_url=None,
 )
 
 
@@ -469,13 +471,14 @@ async def root() -> Dict[str, str]:
 
 
 # Include API router
-from app.api import api_router
+from app.api import api_router, reference
 from app.api.routes import share
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 # The web app proxies /api/* only, and serves its own page at /share/{token}
 app.include_router(share.router, prefix=settings.API_V1_PREFIX)
 app.include_router(share.router)
+app.include_router(reference.router)
 
 
 @app.get("/metrics", tags=["Observability"])

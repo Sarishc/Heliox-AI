@@ -22,6 +22,11 @@ output "alb_dns_name" {
   value       = module.alb.alb_dns_name
 }
 
+output "alb_zone_id" {
+  description = "Hosted zone ID of the Application Load Balancer, for a Route 53 alias record"
+  value       = module.alb.alb_zone_id
+}
+
 output "application_url" {
   description = "URL to access the Heliox application"
   value       = "https://${var.domain_name}"
@@ -31,6 +36,11 @@ output "database_endpoint" {
   description = "RDS Postgres endpoint"
   value       = module.rds.db_endpoint
   sensitive   = true
+}
+
+output "rds_security_group_id" {
+  description = "ID of the database's security group"
+  value       = module.rds.security_group_id
 }
 
 output "database_name" {

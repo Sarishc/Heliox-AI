@@ -34,6 +34,33 @@ jobs:
           cd backend
           ruff check app tests
 
+  # ── Terraform (simulated AWS: no account, no credentials, nothing is created) ──
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: "1.14.8"
+
+      - name: Format
+        run: terraform fmt -check -recursive terraform
+
+      - name: Validate and plan
+        run: |
+          cd terraform
+          terraform init -backend=false -input=false
+          terraform validate
+          terraform test
+
+      - name: Validate the demo environment
+        run: |
+          cd terraform/environments/demo
+          terraform init -backend=false -input=false
+          terraform validate
+
   # ── Type check (advisory only) ────────────────────────────────────────────────
   typecheck:
     name: Type Check

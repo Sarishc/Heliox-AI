@@ -40,24 +40,45 @@ provider "aws" {
 
 # ── Variables ─────────────────────────────────────────────────────────────────
 
-variable "aws_region"          { default = "us-east-1" }
-variable "vpc_id"              { description = "Shared VPC ID" }
-variable "private_subnet_ids"  { type = list(string); description = "Private subnets for ECS tasks" }
-variable "public_subnet_ids"   { type = list(string); description = "Public subnets for ALB" }
-variable "alb_arn"             { description = "Shared ALB ARN" }
-variable "alb_listener_arn"    { description = "HTTPS listener ARN on the shared ALB" }
-variable "ecs_cluster_arn"     { description = "Shared ECS cluster ARN" }
-variable "ecr_image_uri"       { description = "Full ECR image URI (e.g. 123456789.dkr.ecr.us-east-1.amazonaws.com/heliox:latest)" }
+variable "aws_region" { default = "us-east-1" }
+variable "vpc_id" { description = "Shared VPC ID" }
+variable "private_subnet_ids" {
+  type        = list(string)
+  description = "Private subnets for ECS tasks"
+}
+variable "public_subnet_ids" {
+  type        = list(string)
+  description = "Public subnets for ALB"
+}
+variable "alb_arn" { description = "Shared ALB ARN" }
+variable "alb_listener_arn" { description = "HTTPS listener ARN on the shared ALB" }
+variable "ecs_cluster_arn" { description = "Shared ECS cluster ARN" }
+variable "ecr_image_uri" { description = "Full ECR image URI (e.g. 123456789.dkr.ecr.us-east-1.amazonaws.com/heliox:latest)" }
 variable "ecs_execution_role_arn" { description = "ECS task execution role ARN" }
-variable "redis_url"           { description = "ElastiCache Redis URL (shared)" }
-variable "rds_endpoint"        { description = "RDS cluster endpoint (shared)" }
-variable "rds_password"        { sensitive = true; description = "RDS password for demo DB user" }
-variable "secret_key"          { sensitive = true; description = "JWT secret for demo environment" }
-variable "admin_api_key"       { sensitive = true; description = "Admin API key for seeding" }
-variable "encryption_key"      { sensitive = true; description = "Fernet key for integration token encryption" }
-variable "demo_tenant_id"      { default = ""; description = "UUID of the seeded demo tenant (set after first seed)" }
+variable "redis_url" { description = "ElastiCache Redis URL (shared)" }
+variable "rds_endpoint" { description = "RDS cluster endpoint (shared)" }
+variable "rds_password" {
+  sensitive   = true
+  description = "RDS password for demo DB user"
+}
+variable "secret_key" {
+  sensitive   = true
+  description = "JWT secret for demo environment"
+}
+variable "admin_api_key" {
+  sensitive   = true
+  description = "Admin API key for seeding"
+}
+variable "encryption_key" {
+  sensitive   = true
+  description = "Fernet key for integration token encryption"
+}
+variable "demo_tenant_id" {
+  default     = ""
+  description = "UUID of the seeded demo tenant (set after first seed)"
+}
 variable "acm_certificate_arn" { description = "ACM certificate ARN for *.heliox.ai" }
-variable "route53_zone_id"     { description = "Route 53 hosted zone ID for heliox.ai" }
+variable "route53_zone_id" { description = "Route 53 hosted zone ID for heliox.ai" }
 
 locals {
   name_prefix  = "heliox-demo"
@@ -68,18 +89,18 @@ locals {
 # ── Demo database (separate from production) ──────────────────────────────────
 
 resource "aws_db_instance" "demo" {
-  identifier             = "${local.name_prefix}-postgres"
-  engine                 = "postgres"
-  engine_version         = "15.4"
-  instance_class         = "db.t3.micro"
-  allocated_storage      = 20
-  db_name                = local.demo_db_name
-  username               = "heliox_demo"
-  password               = var.rds_password
-  vpc_security_group_ids = [aws_security_group.demo_ecs.id]
-  db_subnet_group_name   = aws_db_subnet_group.demo.name
-  skip_final_snapshot    = true
-  deletion_protection    = false  # demo DB can be recreated
+  identifier              = "${local.name_prefix}-postgres"
+  engine                  = "postgres"
+  engine_version          = "15.4"
+  instance_class          = "db.t3.micro"
+  allocated_storage       = 20
+  db_name                 = local.demo_db_name
+  username                = "heliox_demo"
+  password                = var.rds_password
+  vpc_security_group_ids  = [aws_security_group.demo_ecs.id]
+  db_subnet_group_name    = aws_db_subnet_group.demo.name
+  skip_final_snapshot     = true
+  deletion_protection     = false # demo DB can be recreated
   backup_retention_period = 1
 
   tags = { Name = "${local.name_prefix}-postgres", Environment = "demo" }
@@ -95,14 +116,14 @@ resource "aws_db_subnet_group" "demo" {
 
 resource "aws_security_group" "demo_ecs" {
   name        = "${local.name_prefix}-ecs-sg"
-  description = "Demo ECS tasks — allow ALB inbound, all outbound"
+  description = "Demo ECS tasks - allow ALB inbound, all outbound"
   vpc_id      = var.vpc_id
 
   ingress {
     from_port   = 8000
     to_port     = 8000
     protocol    = "tcp"
-    description = "ALB → ECS"
+    description = "ALB to ECS"
     cidr_blocks = ["0.0.0.0/0"]
   }
 
@@ -128,8 +149,8 @@ resource "aws_ecs_task_definition" "demo" {
   family                   = local.name_prefix
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
-  cpu                      = "512"   # 0.5 vCPU
-  memory                   = "1024"  # 1 GB RAM
+  cpu                      = "512"  # 0.5 vCPU
+  memory                   = "1024" # 1 GB RAM
   execution_role_arn       = var.ecs_execution_role_arn
   task_role_arn            = var.ecs_execution_role_arn
 
@@ -142,21 +163,21 @@ resource "aws_ecs_task_definition" "demo" {
       portMappings = [{ containerPort = 8000, protocol = "tcp" }]
 
       environment = [
-        { name = "ENV",                value = "production" },
-        { name = "DEMO_MODE",          value = "true" },
-        { name = "DEMO_TENANT_ID",     value = var.demo_tenant_id },
-        { name = "DEMO_SIGNUP_URL",    value = "https://app.heliox.ai/signup" },
-        { name = "DATABASE_URL",       value = "postgresql+psycopg2://heliox_demo:${var.rds_password}@${aws_db_instance.demo.endpoint}/${local.demo_db_name}" },
-        { name = "REDIS_URL",          value = var.redis_url },
-        { name = "SECRET_KEY",         value = var.secret_key },
-        { name = "ADMIN_API_KEY",      value = var.admin_api_key },
+        { name = "ENV", value = "production" },
+        { name = "DEMO_MODE", value = "true" },
+        { name = "DEMO_TENANT_ID", value = var.demo_tenant_id },
+        { name = "DEMO_SIGNUP_URL", value = "https://app.heliox.ai/signup" },
+        { name = "DATABASE_URL", value = "postgresql+psycopg2://heliox_demo:${var.rds_password}@${aws_db_instance.demo.endpoint}/${local.demo_db_name}" },
+        { name = "REDIS_URL", value = var.redis_url },
+        { name = "SECRET_KEY", value = var.secret_key },
+        { name = "ADMIN_API_KEY", value = var.admin_api_key },
         { name = "INTEGRATIONS_ENCRYPTION_KEY", value = var.encryption_key },
-        { name = "MULTI_TENANT",       value = "true" },
-        { name = "CORS_ORIGINS",       value = "[\"https://demo.heliox.ai\",\"https://app.heliox.ai\"]" },
-        { name = "API_BASE_URL",       value = "https://demo.heliox.ai" },
-        { name = "FRONTEND_URL",       value = "https://app.heliox.ai" },
-        { name = "LOG_JSON_FORMAT",    value = "true" },
-        { name = "LOG_LEVEL",          value = "INFO" },
+        { name = "MULTI_TENANT", value = "true" },
+        { name = "CORS_ORIGINS", value = "[\"https://demo.heliox.ai\",\"https://app.heliox.ai\"]" },
+        { name = "API_BASE_URL", value = "https://demo.heliox.ai" },
+        { name = "FRONTEND_URL", value = "https://app.heliox.ai" },
+        { name = "LOG_JSON_FORMAT", value = "true" },
+        { name = "LOG_LEVEL", value = "INFO" },
         { name = "AUTH_COOKIE_SECURE", value = "true" },
       ]
 

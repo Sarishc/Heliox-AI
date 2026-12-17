@@ -143,7 +143,6 @@ variable "s3_bucket_name" {
 variable "alb_arn_suffix" {
   description = "ALB ARN suffix for 5xx alarm (app/name/id)"
   type        = string
-  default     = ""
 }
 
 variable "alarm_sns_topic_arn" {

@@ -2,32 +2,29 @@
 
 from __future__ import annotations
 
+from enum import Enum
+
 import typer
 from rich.console import Console
 
-from heliox_cli.client import APIError, HelioxClient
-from heliox_cli.config import get_api_key, get_api_url
-from heliox_cli.output import as_json, print_error, print_success, print_table
+from heliox_cli.commands._common import connect, print_csv, usd
+from heliox_cli.output import as_json, print_success, print_table
 
 app = typer.Typer(help="Manage GPU spend budgets.")
 console = Console()
 
 
-def _require_auth() -> tuple[str, str]:
-    api_url = get_api_url()
-    api_key = get_api_key()
-    if not api_key:
-        print_error("Not logged in. Run `heliox auth login` first.")
-    return api_url, api_key  # type: ignore[return-value]
+class Environment(str, Enum):
+    prod = "prod"
+    staging = "staging"
+    dev = "dev"
 
 
 def _health_badge(pct: float) -> str:
     if pct >= 100:
-        return "[bold red]● OVER BUDGET[/bold red]"
-    if pct >= 90:
-        return "[bold red]● 90%+ critical[/bold red]"
+        return "[bold red]● over budget[/bold red]"
     if pct >= 80:
-        return "[yellow]● 80%+ warning[/yellow]"
+        return "[yellow]● 80%+ used[/yellow]"
     return "[green]● healthy[/green]"
 
 
@@ -36,73 +33,54 @@ def list_budgets(
     output: str = typer.Option("table", "--output", "-o", help="Output format: table, json, csv."),
 ) -> None:
     """List all budget policies."""
-    api_url, api_key = _require_auth()
-
-    with HelioxClient(api_url=api_url, api_key=api_key) as client:
+    with connect() as client:
         budgets = client.list_budgets()
 
     if output == "json":
         as_json(budgets)
         return
-
-    if not budgets:
+    if not budgets and output != "csv":
         console.print("[dim]No budget policies configured.[/dim]")
         console.print("  Run [bold]heliox budgets set <project> <amount>[/bold] to create one.")
         return
 
-    rows = []
-    for b in budgets:
-        project = b.get("project") or b.get("environment") or "org"
-        limit = float(b.get("monthly_budget_usd") or 0)
-        thresholds = b.get("alert_thresholds") or []
-        active = "yes" if b.get("is_active", True) else "no"
-        rows.append([
-            project,
-            f"${limit:,.2f}/mo",
-            ", ".join(f"{t:.0f}%" for t in thresholds) if thresholds else "80%, 100%",
-            active,
-        ])
-
+    headers = ["Project", "Environment", "Monthly Limit", "Alert Thresholds", "Active"]
+    rows = [
+        [
+            b["project"] or "all",
+            b["environment"],
+            usd(b["monthly_budget_usd"]),
+            ", ".join(f"{t * 100:.0f}%" for t in b["alert_thresholds"]),
+            "yes" if b["is_enabled"] else "no",
+        ]
+        for b in budgets
+    ]
     if output == "csv":
-        print(",".join(["Project", "Monthly Limit", "Alert Thresholds", "Active"]))
-        for r in rows:
-            print(",".join(r))
+        print_csv(headers, rows)
         return
-
-    print_table(
-        ["Project", "Monthly Limit", "Alert Thresholds", "Active"],
-        rows,
-        title="Budget Policies",
-    )
+    print_table(headers, rows, title="Budget Policies")
 
 
 @app.command(name="set")
 def set_budget(
-    project: str = typer.Argument(..., help="Project or team name to budget."),
-    amount: float = typer.Argument(..., help="Monthly budget limit in USD."),
+    project: str = typer.Argument(..., help="Project to budget."),
+    amount: float = typer.Argument(..., min=0.01, help="Monthly budget limit in USD."),
+    environment: Environment = typer.Option(Environment.prod, "--environment", "-e", help="Environment."),
     threshold: float = typer.Option(
-        80.0, "--threshold", "-t",
-        help="Alert threshold percentage (default: 80)."
+        80.0, "--threshold", "-t", min=1, max=150, help="Alert at this percentage, and at 100."
     ),
     output: str = typer.Option("table", "--output", "-o", help="Output format: table, json."),
 ) -> None:
-    """Set a monthly budget limit for a project or team."""
-    api_url, api_key = _require_auth()
-
-    with HelioxClient(api_url=api_url, api_key=api_key) as client:
-        try:
-            result = client.create_budget(project=project, amount=amount, alert_threshold=threshold)
-        except APIError as exc:
-            print_error(str(exc))
+    """Set a project's monthly budget. Replaces the limit and alerts if it already has one."""
+    with connect() as client:
+        result = client.set_budget(project, environment.value, amount, threshold)
 
     if output == "json":
         as_json(result)
         return
-
     print_success(
-        f"Budget set: [bold]{project}[/bold] → "
-        f"[bold]${amount:,.2f}/month[/bold] "
-        f"(alert at {threshold:.0f}%)"
+        f"Budget set: [bold]{project}[/bold] ({environment.value}) → "
+        f"[bold]{usd(amount)}/month[/bold] (alert at {threshold:.0f}%)"
     )
 
 
@@ -110,37 +88,31 @@ def set_budget(
 def status(
     output: str = typer.Option("table", "--output", "-o", help="Output format: table, json."),
 ) -> None:
-    """Traffic-light view of all budget health."""
-    api_url, api_key = _require_auth()
-
-    with HelioxClient(api_url=api_url, api_key=api_key) as client:
+    """Show how much of each budget this month has used."""
+    with connect() as client:
         statuses = client.get_budget_status()
 
     if output == "json":
         as_json(statuses)
         return
-
     if not statuses:
-        console.print("[dim]No budget data yet.[/dim]")
+        console.print("[dim]No budget policies configured.[/dim]")
         return
 
-    rows = []
-    for s in statuses:
-        project = s.get("project") or s.get("environment") or "org"
-        limit = float(s.get("monthly_budget_usd") or s.get("budget_limit") or 0)
-        spent = float(s.get("current_spend") or s.get("spent") or 0)
-        pct = spent / limit * 100 if limit else 0
-        badge = _health_badge(pct)
-        rows.append([
-            project,
-            f"${spent:,.2f}",
-            f"${limit:,.2f}",
-            f"{pct:.1f}%",
-            badge,
-        ])
-
+    rows = [
+        [
+            s["policy"]["project"] or "all",
+            s["policy"]["environment"],
+            usd(s["mtd_spend_usd"]),
+            usd(s["budget_usd"]),
+            f"{s['percent_used']:.1f}%",
+            usd(s["forecasted_eom_spend_usd"]),
+            _health_badge(s["percent_used"]),
+        ]
+        for s in statuses
+    ]
     print_table(
-        ["Project", "Spent", "Limit", "Used %", "Health"],
+        ["Project", "Environment", "Spent", "Limit", "Used", "Month-end Forecast", "Health"],
         rows,
         title="Budget Status",
     )

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import socket
+
 import typer
 from rich.console import Console
 from rich.prompt import Prompt
 
-from heliox_cli import __version__
 from heliox_cli.client import APIError, HelioxClient
 from heliox_cli.config import (
     delete_api_key,
@@ -16,7 +17,7 @@ from heliox_cli.config import (
     save_api_key,
     save_config,
 )
-from heliox_cli.output import print_error, print_info, print_success, print_warning
+from heliox_cli.output import print_error, print_success
 
 app = typer.Typer(help="Authenticate with the Heliox API.")
 console = Console()
@@ -34,71 +35,28 @@ def login(
         email = Prompt.ask("[cyan]Email[/cyan]")
     password = Prompt.ask("[cyan]Password[/cyan]", password=True)
 
-    client = HelioxClient(api_url=url)
-    try:
-        body, cookies = client.login(email, password)
-    except APIError as exc:
-        print_error(str(exc))
-
-    user = body.get("user", {})
-    user_id = user.get("id", "")
-
-    # Use the session cookie to fetch team context
-    me_client = HelioxClient(api_url=url, cookies=cookies)
-    try:
-        me = me_client.whoami()
-    except SystemExit:
-        print_error("Login succeeded but could not fetch team info. Try again.")
-
-    team_id = me.get("team_id", "")
-
-    # Fetch team name
-    team_name = ""
-    if team_id:
+    with HelioxClient(api_url=url) as client:
         try:
-            team = me_client.get_team(team_id)
-            team_name = team.get("name", "")
-        except Exception:
-            pass
+            client.login(email, password)
+            me = client.whoami()
+            if not me["team_id"]:
+                print_error("You're signed in, but you don't belong to a team yet. Create one in the web app.")
+            team = client.get_team(me["team_id"])
+            # Commands use a key of their own, so signing out of the web app doesn't stop them
+            key = client.create_api_key(team["id"], f"Heliox CLI on {socket.gethostname()}"[:100])
+        except APIError as exc:
+            print_error(str(exc))
 
-    # Create a persistent CLI API key via the session cookie
-    try:
-        raw_key = me_client.create_api_key(team_id, cookies)
-    except APIError as exc:
-        # If a CLI key already exists, look it up
-        raw_key = ""
-        print_warning(f"Could not create API key ({exc}). Existing key will be used if present.")
-
-    # Persist
-    if raw_key:
-        save_api_key(raw_key)
-
+    save_api_key(key)
     cfg = load_config()
-    cfg.api_url = url
-    cfg.team_id = team_id
-    cfg.email = email
-    cfg.team_name = team_name
+    cfg.api_url, cfg.team_id, cfg.team_name, cfg.email = url, team["id"], team["name"], email
     save_config(cfg)
-
-    plan_str = ""
-    try:
-        plan_info = me_client.get_plan()
-        plan_name = plan_info.get("plan", {}).get("name") or plan_info.get("plan_name", "")
-        if plan_name:
-            plan_str = f" — {plan_name} plan"
-    except Exception:
-        pass
-
-    console.print()
-    print_success(
-        f"Logged in as [bold]{email}[/bold] "
-        f"([cyan]{team_name or team_id}[/cyan]{plan_str})"
-    )
+    print_success(f"Logged in as [bold]{email}[/bold] ([cyan]{team['name']}[/cyan])")
 
 
 @app.command()
 def logout() -> None:
-    """Clear stored credentials from this machine."""
+    """Clear stored credentials from this machine. The key stays valid until revoked in Settings."""
     cfg = load_config()
     email = cfg.email or "unknown"
 
@@ -124,10 +82,7 @@ def whoami() -> None:
     cfg = load_config()
 
     with HelioxClient(api_url=api_url, api_key=api_key) as client:
-        try:
-            me = client.whoami()
-        except SystemExit:
-            raise
+        me = client.whoami()
 
     console.print()
     console.print(f"  [bold]Email[/bold]     {cfg.email or '—'}")

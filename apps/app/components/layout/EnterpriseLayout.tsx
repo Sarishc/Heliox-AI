@@ -5,7 +5,7 @@
  * Premium layout with sidebar, topbar, and content area
  */
 
-import { ReactNode } from "react";
+import { ReactNode, useCallback, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
@@ -20,6 +20,8 @@ interface EnterpriseLayoutProps {
 
 export function EnterpriseLayout({ children, teamName }: EnterpriseLayoutProps) {
   const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
   const pageName =
     pathname === "/"
       ? "Overview"
@@ -35,12 +37,12 @@ export function EnterpriseLayout({ children, teamName }: EnterpriseLayoutProps) 
       <DashboardFiltersProvider>
         <div className="min-h-screen bg-background">
         {/* Sidebar */}
-        <Sidebar />
+        <Sidebar open={menuOpen} onClose={closeMenu} />
 
         {/* Main Content */}
         <div className="lg:pl-64">
           {/* Topbar */}
-          <Topbar teamName={teamName} />
+          <Topbar teamName={teamName} menuOpen={menuOpen} onMenuClick={() => setMenuOpen(true)} />
 
           {/* Content Area with Page Transition */}
           <main className="px-4 py-4 lg:px-5 lg:py-4">

@@ -9,16 +9,18 @@ import { useEffect, useState } from "react";
 import { Search, ChevronDown, Moon, Sun, Menu, LogOut, Clock3 } from "lucide-react";
 import { fetchJson } from "@/lib/api";
 import { Button } from "../ui/Button";
+import { openCommandPalette } from "../ui/CommandPalette";
 import { DemoModeToggle } from "../ui/DemoModeToggle";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useDashboardFilters } from "@/components/DashboardFiltersContext";
 
 interface TopbarProps {
   teamName?: string;
+  menuOpen?: boolean;
   onMenuClick?: () => void;
 }
 
-export function Topbar({ teamName: teamNameProp, onMenuClick }: TopbarProps) {
+export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: TopbarProps) {
   // The signed-in user's real team; a prop overrides it (e.g. the hosted demo tenant)
   const [loadedTeamName, setLoadedTeamName] = useState<string | null>(null);
   useEffect(() => {
@@ -83,6 +85,9 @@ export function Topbar({ teamName: teamNameProp, onMenuClick }: TopbarProps) {
         <div className="flex flex-1 items-center gap-3">
           <button
             onClick={onMenuClick}
+            aria-label="Open menu"
+            aria-expanded={menuOpen}
+            aria-controls="main-menu"
             className="lg:hidden rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted"
           >
             <Menu className="h-5 w-5" />
@@ -94,22 +99,14 @@ export function Topbar({ teamName: teamNameProp, onMenuClick }: TopbarProps) {
               className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
               style={{ color: "var(--heliox-text-muted)" }}
             />
-            <input
-              type="text"
-              placeholder="Search or jump to…"
-              className="w-full rounded-sm py-1.5 pl-9 pr-10 text-[12px] outline-none transition-colors duration-150"
-              style={{
-                background: "var(--card)",
-                border: "1px solid var(--border)",
-                color: "var(--foreground)",
-              }}
-              onFocus={(e) => {
-                (e.target as HTMLInputElement).style.borderColor = "#6366f1";
-              }}
-              onBlur={(e) => {
-                (e.target as HTMLInputElement).style.borderColor = "var(--border)";
-              }}
-            />
+            <button
+              type="button"
+              onClick={openCommandPalette}
+              aria-keyshortcuts="Meta+K Control+K"
+              className="w-full truncate rounded-sm border border-border bg-card py-1.5 pl-9 pr-10 text-left text-[12px] text-muted-foreground transition-colors duration-150 hover:border-[#6366f1]"
+            >
+              Jump to a page…
+            </button>
             <kbd
               className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-1.5 py-0.5 text-[10px] font-medium"
               style={{

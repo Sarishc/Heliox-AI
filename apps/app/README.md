@@ -111,18 +111,12 @@ Create `.env.local` file for local development:
 
 ```env
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
-NEXT_PUBLIC_BETA_ACCESS_CODE=your-access-code-here
 ```
 
 **Variables:**
 - `NEXT_PUBLIC_API_BASE_URL` - Backend API URL (root URL, e.g., `http://localhost:8000` or `https://api.example.com`)
   - API endpoints are automatically prefixed with `/api/v1/`
   - Health endpoint is at `/health` (root level)
-- `NEXT_PUBLIC_BETA_ACCESS_CODE` - Optional access code for private beta
-  - If not set, dashboard is open (useful for development)
-  - If set, users must enter this code to access dashboard
-  - Access is persisted in localStorage
-  - `/login` and `/signup` are public placeholders for now
 
 ## ✅ TODOs (Product UI Gaps)
 
@@ -130,7 +124,6 @@ NEXT_PUBLIC_BETA_ACCESS_CODE=your-access-code-here
 - TODO: Add teams management page for `/api/v1/teams`.
 - TODO: Add job explorer page for `/api/v1/jobs` (requires auth).
 - TODO: Add settings page for alert configuration (`/api/v1/alert-settings`).
-- TODO: Replace beta access gate with full auth when backend auth is enabled.
 
 #### For Vercel Deployment
 
@@ -140,9 +133,6 @@ NEXT_PUBLIC_BETA_ACCESS_CODE=your-access-code-here
    
    **Required:**
    - `NEXT_PUBLIC_API_BASE_URL` = Your backend API URL (e.g., `https://api.heliox.ai`)
-   
-   **Optional (for private beta):**
-   - `NEXT_PUBLIC_BETA_ACCESS_CODE` = Your beta access code (e.g., `heliox-beta-2024`)
    
    - Apply to: Production, Preview, and Development (as needed)
 
@@ -156,10 +146,7 @@ NEXT_PUBLIC_BETA_ACCESS_CODE=your-access-code-here
 **Example:**
 ```
 NEXT_PUBLIC_API_BASE_URL=https://api.heliox.ai
-NEXT_PUBLIC_BETA_ACCESS_CODE=heliox-beta-2024
 ```
-
-**Note:** If `NEXT_PUBLIC_BETA_ACCESS_CODE` is not set, the dashboard will be open (no access gate).
 
 #### Custom Domain Setup
 

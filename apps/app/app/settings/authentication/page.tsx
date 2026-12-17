@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { fetchJson } from "@/lib/api";
 
 interface SSOSettings {
@@ -20,7 +21,7 @@ interface SamlConfig {
   default_role: string;
 }
 
-export default function AuthenticationSettingsPage() {
+function AuthenticationSettingsContent() {
   const [settings, setSettings] = useState<SSOSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -163,7 +164,7 @@ export default function AuthenticationSettingsPage() {
 
   if (loading) {
     return (
-      <div className="p-8">
+      <div>
         <div className="max-w-4xl mx-auto">
           <h1 className="text-3xl font-bold mb-6">Authentication Settings</h1>
           <div className="text-gray-600">Loading...</div>
@@ -173,7 +174,7 @@ export default function AuthenticationSettingsPage() {
   }
 
   return (
-    <div className="p-8">
+    <div>
       <div className="max-w-4xl mx-auto">
         {/* Header */}
         <div className="mb-8">
@@ -422,5 +423,13 @@ export default function AuthenticationSettingsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function AuthenticationSettingsPage() {
+  return (
+    <EnterpriseLayout>
+      <AuthenticationSettingsContent />
+    </EnterpriseLayout>
   );
 }

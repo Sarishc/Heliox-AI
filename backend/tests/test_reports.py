@@ -15,11 +15,11 @@ from app.core.db import get_db
 from app.main import app
 from app.models.cost import CostSnapshot, UsageSnapshot
 from app.models.job import Job
-from app.models.reporting import ReportShareLink
+from app.models.reporting import ReportShareLink, SavedReport
 from app.models.team import Team
+from app.models.team_api_key import TeamAPIKey
 from app.schemas.reporting import (
     ReportConfig,
-    ReportFilters,
     ReportSection,
     ReportShareCreate,
     SavedReportCreate,
@@ -36,7 +36,6 @@ def _seed_report(db_session, team_id):
     config = ReportConfig(
         start_date=date(2026, 1, 1),
         end_date=date(2026, 1, 3),
-        filters=ReportFilters(environment="prod"),
         sections=[
             ReportSection.overview_kpis,
             ReportSection.daily_spend,
@@ -207,3 +206,77 @@ def test_report_pdf_generation(db_session, tmp_path, monkeypatch):
     assert run.storage_path
     assert Path(run.storage_path).exists()
     assert Path(run.storage_path).stat().st_size > 0
+
+
+@pytest.fixture
+def report_api(db_session):
+    """(client for a new team, client for another team), each with its own API key."""
+    clients = []
+    for number in (1, 2):
+        team = Team(name=f"Report API {number}")
+        db_session.add(team)
+        db_session.flush()
+        key = f"sk_test_reports_{number}"
+        db_session.add(TeamAPIKey(team_id=team.id, key_name="k", key_hash=TeamAPIKey.hash_key(key), is_active=True))
+        clients.append(TestClient(app, headers={"X-API-Key": key}))
+    db_session.commit()
+    app.dependency_overrides[get_db] = lambda: db_session
+    try:
+        yield clients
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+def _report_body(**filters):
+    config = {"start_date": "2026-01-01", "end_date": "2026-01-03", "sections": ["daily_spend"], "filters": filters}
+    return {"name": "Monthly", "config": config}
+
+
+def test_a_revoked_share_link_stops_working(report_api):
+    ours, theirs = report_api
+    report_id = ours.post("/api/v1/reports", json=_report_body()).json()["id"]
+    links = f"/api/v1/reports/{report_id}/share"
+    kept, revoked = ours.post(links, json={}).json(), ours.post(links, json={}).json()
+    public = {link["id"]: f"/api/v1/share/{link['share_url'].rpartition('/')[2]}" for link in (kept, revoked)}
+    assert {link["id"] for link in ours.get(links).json()} == {kept["id"], revoked["id"]}
+    assert "share_url" not in ours.get(links).json()[0]
+
+    # Another team can neither see nor revoke it
+    assert theirs.get(links).json() == []
+    assert theirs.delete(f"{links}/{revoked['id']}").status_code == 404
+    assert ours.get(public[revoked["id"]]).status_code == 200
+
+    assert ours.delete(f"{links}/{revoked['id']}").status_code == 204
+    assert ours.get(public[revoked["id"]]).status_code == 404
+    assert ours.get(public[kept["id"]]).status_code == 200
+    assert [link["id"] for link in ours.get(links).json()] == [kept["id"]]
+    assert ours.delete(f"{links}/{revoked['id']}").status_code == 404
+
+
+def test_expired_links_are_not_listed(report_api, db_session):
+    ours, _ = report_api
+    report_id = ours.post("/api/v1/reports", json=_report_body()).json()["id"]
+    ours.post(f"/api/v1/reports/{report_id}/share", json={})
+    db_session.query(ReportShareLink).update({"expires_at": datetime(2026, 1, 1)})
+    db_session.commit()
+    assert ours.get(f"/api/v1/reports/{report_id}/share").json() == []
+
+
+@pytest.mark.parametrize("name", ["environment", "model", "team"])
+def test_a_report_cannot_be_saved_with_a_filter_that_would_not_apply(report_api, name):
+    """Spend is stored per day, provider and GPU type, so these can't narrow it."""
+    ours, _ = report_api
+    assert ours.post("/api/v1/reports", json=_report_body(**{name: "prod"})).status_code == 422
+
+    report_id = ours.post("/api/v1/reports", json=_report_body(**{name: None})).json()["id"]
+    change = {"config": _report_body(**{name: "prod"})["config"]}
+    assert ours.put(f"/api/v1/reports/{report_id}", json=change).status_code == 422
+
+
+def test_reports_saved_with_filters_still_open(report_api, db_session):
+    ours, _ = report_api
+    report_id = ours.post("/api/v1/reports", json=_report_body()).json()["id"]
+    saved = db_session.query(SavedReport).one()
+    saved.config_json = _report_body(environment="prod")["config"]
+    db_session.commit()
+    assert ours.get(f"/api/v1/reports/{report_id}").json()["config"]["filters"]["environment"] == "prod"

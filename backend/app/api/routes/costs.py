@@ -196,6 +196,32 @@ def get_resource_breakdown(
     return _resource_breakdown(db, get_effective_team_id(api_key), start_date, end_date)
 
 
+class DailyCost(BaseModel):
+    date: date_type
+    cost_usd: float
+
+
+@router.get("/daily", response_model=List[DailyCost], summary="Total spend per day")
+def get_daily_costs(
+    db: Session = Depends(get_db),
+    start_date: date_type = Query(..., description="Start date (inclusive)"),
+    end_date: date_type = Query(..., description="End date (inclusive)"),
+    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
+) -> Any:
+    """Total spend for each day that has any, oldest first."""
+    rows = (
+        db.query(CostSnapshotModel.date, func.sum(CostSnapshotModel.cost_usd))
+        .filter(
+            CostSnapshotModel.team_id == get_effective_team_id(api_key),
+            CostSnapshotModel.date >= start_date,
+            CostSnapshotModel.date <= end_date,
+        )
+        .group_by(CostSnapshotModel.date)
+        .order_by(CostSnapshotModel.date)
+    )
+    return [DailyCost(date=day, cost_usd=round(float(cost), 2)) for day, cost in rows]
+
+
 @router.get("/top-models", summary="Get top GPU types by cost")
 def get_top_models(
     db: Session = Depends(get_db),

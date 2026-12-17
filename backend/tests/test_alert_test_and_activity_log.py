@@ -15,6 +15,7 @@ from app.core.config import get_settings
 from app.models.alert_settings import AlertSettings
 from app.models.audit_log import AuditLog
 from app.models.team_api_key import TeamAPIKey
+from app.schemas.alert_settings import AlertSettingsBase, AlertSettingsUpdate
 from app.services.webhook_secrets import set_webhook_url
 from test_alert_delivery_sink import _emails, outbox, slack_sink  # noqa: F401 (fixtures)
 from test_team_members import client, team  # noqa: F401 (fixtures)
@@ -142,6 +143,14 @@ def test_alert_recipients_are_limited(client, team):  # noqa: F811
     many = ",".join(f"p{n}@example.com" for n in range(21))
     body = {"team_id": team_id, "enable_email": True, "email_recipients": many}
     assert client.post("/api/v1/alerts/email", json=body, headers=people["admin"]["auth"]).status_code == 422
+
+
+def test_the_general_alert_settings_have_the_same_limit():
+    many = ",".join(f"p{n}@example.com" for n in range(21))
+    for schema in (AlertSettingsBase, AlertSettingsUpdate):
+        with pytest.raises(ValueError, match="At most 20"):
+            schema(email_recipients=many)
+        assert schema(email_recipients="a@x.com," * 50).email_recipients == "a@x.com"
 
 
 def test_test_alerts_are_limited_per_person(db_session, client, team, monkeypatch):  # noqa: F811

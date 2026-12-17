@@ -6,6 +6,8 @@ from enum import Enum
 
 import typer
 from rich.console import Console
+from rich.markup import escape
+from rich.text import Text
 
 from heliox_cli.commands._common import connect, print_csv, usd
 from heliox_cli.output import as_json, print_success, print_table
@@ -20,12 +22,12 @@ class Environment(str, Enum):
     dev = "dev"
 
 
-def _health_badge(pct: float) -> str:
+def _health_badge(pct: float) -> Text:
     if pct >= 100:
-        return "[bold red]● over budget[/bold red]"
+        return Text("● over budget", style="bold red")
     if pct >= 80:
-        return "[yellow]● 80%+ used[/yellow]"
-    return "[green]● healthy[/green]"
+        return Text("● 80%+ used", style="yellow")
+    return Text("● healthy", style="green")
 
 
 @app.command(name="list")
@@ -79,7 +81,7 @@ def set_budget(
         as_json(result)
         return
     print_success(
-        f"Budget set: [bold]{project}[/bold] ({environment.value}) → "
+        f"Budget set: [bold]{escape(project)}[/bold] ({environment.value}) → "
         f"[bold]{usd(amount)}/month[/bold] (alert at {threshold:.0f}%)"
     )
 

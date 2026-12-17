@@ -6,6 +6,7 @@ import socket
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.prompt import Prompt
 
 from heliox_cli.client import APIError, HelioxClient
@@ -43,15 +44,17 @@ def login(
                 print_error("You're signed in, but you don't belong to a team yet. Create one in the web app.")
             team = client.get_team(me["team_id"])
             # Commands use a key of their own, so signing out of the web app doesn't stop them
-            key = client.create_api_key(team["id"], f"Heliox CLI on {socket.gethostname()}"[:100])
+            name = f"Heliox CLI on {socket.gethostname()}"[:100]
+            key = client.create_api_key(team["id"], name, earlier_id=load_config().key_id)
         except APIError as exc:
             print_error(str(exc))
 
-    save_api_key(key)
+    save_api_key(key["api_key"])
     cfg = load_config()
+    cfg.key_id = key["id"]
     cfg.api_url, cfg.team_id, cfg.team_name, cfg.email = url, team["id"], team["name"], email
     save_config(cfg)
-    print_success(f"Logged in as [bold]{email}[/bold] ([cyan]{team['name']}[/cyan])")
+    print_success(f"Logged in as [bold]{escape(email)}[/bold] ([cyan]{escape(team['name'])}[/cyan])")
 
 
 @app.command()
@@ -86,7 +89,7 @@ def whoami() -> None:
 
     console.print()
     console.print(f"  [bold]Email[/bold]     {cfg.email or '—'}")
-    console.print(f"  [bold]Team[/bold]      {cfg.team_name or me.get('team_id', '—')}")
+    console.print(f"  [bold]Team[/bold]      {escape(cfg.team_name) or me.get('team_id', '—')}")
     console.print(f"  [bold]Team ID[/bold]   {me.get('team_id', '—')}")
     console.print(f"  [bold]Role[/bold]      {me.get('role', '—')}")
     console.print(f"  [bold]API URL[/bold]   {api_url}")

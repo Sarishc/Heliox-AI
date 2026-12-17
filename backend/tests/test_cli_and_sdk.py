@@ -35,10 +35,10 @@ def cli(pg_api, monkeypatch, tmp_path):
     store = {}
     monkeypatch.setattr(cli_config, "_CONFIG_DIR", tmp_path)
     monkeypatch.setattr(cli_config, "_CONFIG_FILE", tmp_path / "config.json")
-    for module in ("auth", "_common"):
-        monkeypatch.setattr(f"heliox_cli.commands.{module}.get_api_key", lambda: store.get("key"))
-    monkeypatch.setattr("heliox_cli.commands.auth.save_api_key", lambda key: store.update(key=key))
-    monkeypatch.setattr("heliox_cli.commands.auth.delete_api_key", store.clear)
+    monkeypatch.setattr("keyring.get_password", lambda *_: store.get("key"))
+    monkeypatch.setattr("keyring.set_password", lambda *args: store.update(key=args[-1]))
+    monkeypatch.setattr("keyring.delete_password", lambda *_: store.clear())
+    monkeypatch.delenv("HELIOX_API_KEY", raising=False)
 
     def http_client(headers, timeout, **_):
         http = pg_api.anonymous()
@@ -94,8 +94,15 @@ def test_login_stores_a_working_key_and_replaces_this_computers_earlier_one(cli,
 
     cli("auth", "login", "--email", owner.email, input=f"{pg_api.password}\n")
     assert cli.store["key"] != first
-    keys = owner.get(f"/api/v1/teams/{owner.team_id}/api-keys").json()
-    assert len([k for k in keys if k["is_active"]]) == 1
+    keys = f"/api/v1/teams/{owner.team_id}/api-keys"
+    assert len([k for k in owner.get(keys).json() if k["is_active"]]) == 1
+
+    # A colleague on the same computer has the same key name, and keeps their key
+    mine = cli.store["key"]
+    cli_config._CONFIG_FILE.unlink()
+    cli("auth", "login", "--email", owner.email, input=f"{pg_api.password}\n")
+    assert len([k for k in owner.get(keys).json() if k["is_active"]]) == 2
+    assert pg_api.anonymous().get("/api/v1/jobs/", headers={"X-API-Key": mine}).status_code == 200
 
     cli("auth", "logout")
     assert "Not logged in" in cli("costs", "summary", ok=False).output
@@ -108,6 +115,20 @@ def test_login_says_why_it_failed(cli, pg_api):
     refused = cli("auth", "login", "--email", free.email, input=f"{pg_api.password}\n", ok=False)
     assert "Growth plan" in refused.output
     assert not cli.store
+
+
+def test_login_works_without_a_keyring(cli, owner, pg_api, monkeypatch):
+    def none(*_):
+        raise RuntimeError("no keyring")
+
+    for name in ("get_password", "set_password", "delete_password"):
+        monkeypatch.setattr(f"keyring.{name}", none)
+    cli("auth", "login", "--email", owner.email, input=f"{pg_api.password}\n")
+    stored = cli_config._CONFIG_DIR / ".credentials"
+    assert stored.stat().st_mode & 0o777 == 0o600
+    cli("costs", "summary")
+    cli("auth", "logout")
+    assert not stored.exists()
 
 
 def test_costs(signed_in, pg_api):
@@ -142,7 +163,7 @@ def test_jobs_show_only_the_keys_own_team(signed_in, pg_api):
     other = pg_api.signed_in("other")
     ids = {}
     with pg_api.session() as db:
-        for team, model in [(signed_in.team_id, "llama-70b"), (UUID(other.team_id), "secret-model")]:
+        for team, model in [(signed_in.team_id, "llama-70b[/red]"), (UUID(other.team_id), "secret-model")]:
             job = Job(team_id=team, job_id=f"run-{uuid4().hex[:8]}", model_name=model, gpu_type="h100", provider="aws")
             job.status = "completed"
             db.add(job)
@@ -150,19 +171,39 @@ def test_jobs_show_only_the_keys_own_team(signed_in, pg_api):
             ids[model] = str(job.id)
         db.commit()
 
-    assert [j["model_name"] for j in _json(signed_in("jobs", "list", "-o", "json"))] == ["llama-70b"]
-    assert "llama-70b" in signed_in("jobs", "list", "--status", "completed").output
+    assert [j["model_name"] for j in _json(signed_in("jobs", "list", "-o", "json"))] == ["llama-70b[/red]"]
+    assert "llama-70b[/red]" in signed_in("jobs", "list", "--status", "completed").output
     assert "No jobs" in signed_in("jobs", "list", "--status", "failed").output
-    assert "llama-70b" in signed_in("jobs", "show", ids["llama-70b"]).output
+    assert "llama-70b" in signed_in("jobs", "show", ids["llama-70b[/red]"]).output
     assert "Job not found" in signed_in("jobs", "show", ids["secret-model"], ok=False).output
 
     # The key reads jobs, for its own team only, and changes nothing
     http = pg_api.anonymous()
     http.headers["X-API-Key"] = signed_in.store["key"]
     assert http.get("/api/v1/jobs/", params={"team_id": other.team_id}).status_code == 403
-    assert http.delete(f"/api/v1/jobs/{ids['llama-70b']}").status_code == 401
+    assert http.delete(f"/api/v1/jobs/{ids['llama-70b[/red]']}").status_code == 401
     http.headers["X-API-Key"] = "hx_wrong"
     assert http.get("/api/v1/jobs/").status_code == 401
+
+
+def test_which_keys_read_jobs(signed_in, owner, pg_api):
+    jobs = "/api/v1/jobs/"
+    ingest = owner.post(
+        f"/api/v1/teams/{owner.team_id}/api-keys",
+        json={"key_name": "agent", "team_id": owner.team_id, "scope": "ingest"},
+    ).json()["api_key"]
+    assert pg_api.anonymous().get(jobs, headers={"X-API-Key": ingest}).status_code == 403
+
+    # A key that isn't valid gives way to the session; a valid one counts before it
+    other = pg_api.signed_in("other")
+    assert other.get(jobs, headers={"X-API-Key": "hx_wrong"}).status_code == 200
+    key = {"X-API-Key": signed_in.store["key"]}
+    assert other.get(jobs, params={"team_id": other.team_id}, headers=key).status_code == 403
+    assert other.get(jobs, params={"team_id": owner.team_id}, headers=key).status_code == 200
+
+    for row in owner.get(f"/api/v1/teams/{owner.team_id}/api-keys").json():
+        owner.delete(f"/api/v1/teams/{owner.team_id}/api-keys/{row['id']}")
+    assert pg_api.anonymous().get(jobs, headers=key).status_code == 401
 
 
 def test_budgets_are_created_then_changed(signed_in, pg_api):

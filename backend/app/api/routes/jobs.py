@@ -8,7 +8,7 @@ the same as a job that doesn't exist.
 from typing import Any, List, Literal, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_active_user, get_current_user_optional
@@ -17,7 +17,6 @@ from app.core.security import get_team_api_key_if_present
 from app.core.tenant import get_effective_team_id, require_team_access
 from app.crud import job as crud_job
 from app.crud.job import DuplicateJobIdError
-from app.models.team_api_key import TeamAPIKey
 from app.models.team_member import TeamMember, TeamRole
 from app.models.user import User
 from app.schemas.job import Job, JobCreate, JobUpdate, check_chronology
@@ -34,12 +33,17 @@ def _member_team_ids(db: Session, user: User) -> List[UUID]:
 
 def readable_team_ids(
     db: Session = Depends(get_db),
-    api_key: Optional[TeamAPIKey] = Depends(get_team_api_key_if_present),
+    x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
     user: Optional[User] = Depends(get_current_user_optional),
 ) -> List[UUID]:
     """The teams whose jobs the caller may read: an API key's own team, or all of a signed-in user's."""
-    if api_key:
-        return [get_effective_team_id(api_key)]
+    if x_api_key:
+        try:
+            return [get_effective_team_id(get_team_api_key_if_present(x_api_key, db))]
+        except HTTPException as exc:
+            # As elsewhere, a key that isn't valid gives way to the session
+            if exc.status_code != status.HTTP_401_UNAUTHORIZED or not user:
+                raise
     if user:
         return _member_team_ids(db, user)
     raise HTTPException(

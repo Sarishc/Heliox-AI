@@ -6,6 +6,7 @@ from collections import defaultdict
 
 import typer
 from rich.console import Console
+from rich.text import Text
 
 from heliox_cli.commands._common import connect, print_csv, usd
 from heliox_cli.output import as_json, format_delta, print_sparkline, print_table
@@ -33,7 +34,7 @@ def summary(
         return
 
     total, previous = data["summary"]["total_cost_usd"], data["summary"]["previous_total_cost_usd"]
-    rows = [["Total spend", f"{usd(total)}  {format_delta(total, previous)}".strip()]]
+    rows = [["Total spend", Text.from_markup(f"{usd(total)}  {format_delta(total, previous)}".strip())]]
     if data["resources"]:
         top = max(data["resources"], key=lambda r: r["cost_usd"])
         rows.append(["Top GPU type", f"{top['provider']} {top['gpu_type']} ({usd(top['cost_usd'])})"])

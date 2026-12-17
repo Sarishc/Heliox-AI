@@ -84,26 +84,23 @@ class HelioxClient:
         if resp.status_code >= 400:
             raise APIError(_message(resp), resp.status_code)
 
-    def create_api_key(self, team_id: str, name: str) -> str:
-        """A full-access key for this computer. Signing in again replaces its earlier key."""
+    def create_api_key(self, team_id: str, name: str, earlier_id: str) -> dict:
+        """A full-access key for this computer, in place of the one it made before, if still active."""
         path = f"{self._base}/teams/{team_id}/api-keys"
         # Set by the server, and required for changes made with a session cookie
         headers = {"X-CSRF-Token": self._client.cookies.get("heliox_csrf", "")}
         listed = self._client.get(path)
         if listed.status_code >= 400:
             raise APIError(_message(listed), listed.status_code)
-        earlier = [
-            k for k in listed.json()
-            if k["key_name"] == name and k["is_active"] and k["scope"] == "full"
-        ]
-        if earlier:
-            path += f"/{earlier[0]['id']}/rotate"
+        # By id, never by name: a colleague on the same computer has a key with the same name
+        if any(k["id"] == earlier_id and k["is_active"] for k in listed.json()):
+            path += f"/{earlier_id}/rotate"
         resp = self._client.post(
             path, json={"key_name": name, "team_id": team_id, "scope": "full"}, headers=headers
         )
         if resp.status_code >= 400:
             raise APIError(_message(resp), resp.status_code)
-        return resp.json()["api_key"]
+        return resp.json()
 
     def whoami(self) -> dict:
         return self._request("GET", "/me")
@@ -209,7 +206,8 @@ def _message(resp: httpx.Response) -> str:
 
 def _error(msg: str) -> None:
     from rich.console import Console
-    Console(stderr=True).print(f"[bold red]✗[/bold red] {msg}")
+    from rich.text import Text
+    Console(stderr=True).print("[bold red]✗[/bold red]", Text(msg))
     sys.exit(1)
 
 

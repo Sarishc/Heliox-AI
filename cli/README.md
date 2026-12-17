@@ -19,10 +19,11 @@ heliox costs summary --days 30
 ```
 
 `heliox auth login` creates an API key for this computer. That takes an owner or admin of a team on
-the Growth plan or higher. Signing in again replaces the key. `heliox auth logout` removes it from
+the Growth plan or higher. Signing in again on the same computer replaces it. `heliox auth logout` removes it from
 this computer; revoke it under Settings to disable it.
 
-If someone else manages your team's keys, skip the login and set `HELIOX_API_KEY`.
+If someone else manages your team's keys, skip the login and set `HELIOX_API_KEY` to a
+full-access key. An ingest-only key can send data but not read it.
 
 ## Commands
 
@@ -50,7 +51,7 @@ If someone else manages your team's keys, skip the login and set `HELIOX_API_KEY
 
 ## Configuration
 
-Config is stored at `~/.heliox/config.json`. API keys are stored securely in the OS keyring (Keychain on macOS, Secret Service on Linux, Credential Manager on Windows).
+Config is stored at `~/.heliox/config.json`. The API key is stored in the OS keyring (Keychain on macOS, Secret Service on Linux, Credential Manager on Windows). Where there is no keyring, such as a server without a desktop, it goes to `~/.heliox/.credentials`, readable by your user only.
 
 Override at runtime with environment variables:
 

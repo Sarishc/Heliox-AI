@@ -6,6 +6,7 @@ from typing import Optional
 
 import typer
 from rich.console import Console
+from rich.text import Text
 
 from heliox_cli.commands._common import connect, print_csv
 from heliox_cli.output import as_json, print_table
@@ -16,14 +17,14 @@ console = Console()
 _FIELDS = ["id", "job_id", "model_name", "status", "provider", "gpu_type", "start_time"]
 
 
-def _status_badge(status: str) -> str:
+def _status_badge(status: str) -> Text:
     colours = {
         "running": "[bold green]●[/bold green]",
         "completed": "[green]✓[/green]",
         "failed": "[bold red]✗[/bold red]",
         "pending": "[yellow]○[/yellow]",
     }
-    return f"{colours.get(status, '')} {status}".strip()
+    return Text.from_markup(f"{colours.get(status, '')} {status}".strip())
 
 
 @app.command(name="list")

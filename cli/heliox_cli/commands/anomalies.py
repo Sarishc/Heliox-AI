@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import typer
 from rich.console import Console
+from rich.text import Text
 
 from heliox_cli.commands._common import connect, print_csv
 from heliox_cli.output import as_json, print_table
@@ -42,10 +43,9 @@ def list_anomalies(
 
     rows = []
     for a in anomalies:
-        colour = _COLOURS.get(a["severity"], "green")
         rows.append([
             a.get("date") or "—",
-            f"[{colour}]{a['severity']}[/{colour}]",
+            Text(a["severity"], style=_COLOURS.get(a["severity"], "green")),
             a.get("provider") or "—",
             a.get("gpu_type") or "—",
             a["message"],

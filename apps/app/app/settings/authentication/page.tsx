@@ -133,6 +133,8 @@ function AuthenticationSettingsContent() {
       setSamlEntityId("");
       setSamlSsoUrl("");
       setSamlCert("");
+      setSamlEnabled(true);
+      setSamlDefaultRole("viewer");
     });
   }
 
@@ -149,12 +151,22 @@ function AuthenticationSettingsContent() {
       );
     });
 
-  const said = (box: Box) =>
-    result?.box === box && (
-      <p role={result.ok ? "status" : "alert"} className={`text-sm ${result.ok ? "text-green-600" : "text-red-600"}`}>
-        {result.text}
-      </p>
+  // The status element is always there: screen readers announce a change in it, not its arrival
+  const said = (box: Box) => {
+    const shown = result?.box === box ? result : null;
+    return (
+      <div className="text-sm">
+        <p role="status" className="text-green-600">
+          {shown?.ok && shown.text}
+        </p>
+        {shown && !shown.ok && (
+          <p role="alert" className="text-red-600">
+            {shown.text}
+          </p>
+        )}
+      </div>
     );
+  };
 
   if (loading) {
     return (
@@ -178,6 +190,8 @@ function AuthenticationSettingsContent() {
 
   const domainList = domainsIn(domains);
   // What the API allows: admins change Google sign-in and domains, only an owner changes SAML
+  // A team that had it on can still switch it off
+  const canChangeGoogle = settings.google_oauth_configured || settings.sso_enabled;
   const canManage = role === "owner" || role === "admin";
 
   return (
@@ -200,7 +214,7 @@ function AuthenticationSettingsContent() {
               type="checkbox"
               checked={ssoEnabled}
               onChange={(e) => setSsoEnabled(e.target.checked)}
-              disabled={!settings.google_oauth_configured}
+              disabled={!canChangeGoogle}
               className="mt-1 rounded"
             />
             <span>
@@ -216,7 +230,7 @@ function AuthenticationSettingsContent() {
             <div>{said("google")}</div>
             <button
               onClick={() => saveSettings("google", "Google sign-in is saved.", { sso_enabled: ssoEnabled })}
-              disabled={saving || !settings.google_oauth_configured}
+              disabled={saving || !canChangeGoogle}
               className="px-6 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               Save Google sign-in
@@ -283,11 +297,18 @@ function AuthenticationSettingsContent() {
             the login page and authenticate via your IdP.
           </p>
           {role !== "owner" && <p className="text-sm text-gray-600 mb-4">Only the team&apos;s owner can change SAML sign-in.</p>}
+          {!canManage && (
+            <p className="text-sm text-gray-900">
+              {settings.saml_configured ? "SAML is set up for this team." : "SAML isn't set up for this team."}
+            </p>
+          )}
           {samlConfig && (
             <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-800">
               SAML is configured{samlConfig.enabled ? "" : ", but switched off"}. New people join as: {samlConfig.default_role}
             </div>
           )}
+          {canManage && (
+            <>
           <div className="space-y-4">
             <div>
               <label htmlFor="idp-entity" className="block font-medium text-gray-700 mb-1">IdP Entity ID</label>
@@ -333,8 +354,9 @@ function AuthenticationSettingsContent() {
                 <span className="text-sm">Enable SAML login</span>
               </label>
               <div className="flex items-center gap-2">
-                <span className="text-sm text-gray-600">Default role for new users:</span>
+                <label htmlFor="saml-role" className="text-sm text-gray-600">Default role for new users:</label>
                 <select
+                  id="saml-role"
                   value={samlDefaultRole}
                   onChange={(e) => setSamlDefaultRole(e.target.value)}
                   className="border border-gray-300 rounded px-2 py-1 text-sm"
@@ -365,6 +387,8 @@ function AuthenticationSettingsContent() {
               </button>
             )}
           </div>
+            </>
+          )}
           <div className="mt-4 p-3 bg-gray-50 rounded-lg text-xs text-gray-600">
             <strong>SP Metadata URL:</strong>{" "}
             <span className="break-all">

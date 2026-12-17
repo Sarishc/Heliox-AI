@@ -1,7 +1,7 @@
 "use client";
 
 import ActivityLog from "@/components/ActivityLog";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { GoogleAccountCard } from "@/components/GoogleAccountCard";
 import { LoadError, reasonOf } from "@/components/ui/LoadError";
@@ -110,7 +110,10 @@ export default function SettingsPage() {
   }, [teamId, canManage, version]);
 
   /** Runs a change, says how it went, and reads the settings again. */
+  const changing = useRef(false);
   const change = async (failure: string, action: () => Promise<string>) => {
+    if (changing.current) return; // a double click would make two keys
+    changing.current = true;
     setErrorMessage(null);
     setInfoMessage(null);
     try {
@@ -118,6 +121,8 @@ export default function SettingsPage() {
       setVersion((n) => n + 1);
     } catch (err) {
       setErrorMessage(`${failure} ${reasonOf(err) ?? ""}`.trim());
+    } finally {
+      changing.current = false;
     }
   };
 
@@ -145,6 +150,7 @@ export default function SettingsPage() {
     if (!window.confirm(`Revoke ${key.key_name}? Anything that uses it stops sending data.`)) return;
     void change("The key wasn't revoked.", async () => {
       await fetchJson(`/api/v1/teams/${teamId}/api-keys/${key.id}`, { method: "DELETE" });
+      setNewKeyValue(null); // it may be the one just shown
       return `${key.key_name} is revoked.`;
     });
   };
@@ -167,8 +173,14 @@ export default function SettingsPage() {
     });
 
   const copyInviteLink = async (link: string) => {
-    await navigator.clipboard.writeText(link);
-    setInfoMessage("Invite link copied.");
+    setErrorMessage(null);
+    setInfoMessage(null);
+    try {
+      await navigator.clipboard.writeText(link);
+      setInfoMessage("Invite link copied.");
+    } catch {
+      setErrorMessage("The link couldn't be copied. Select it and copy it yourself.");
+    }
   };
 
   const updateBudget = () => {
@@ -296,10 +308,18 @@ export default function SettingsPage() {
                     </div>
                     {key.is_active && (
                       <div className="flex gap-2">
-                        <button onClick={() => rotateApiKey(key)} className="text-blue-600 hover:text-blue-700">
+                        <button
+                          onClick={() => rotateApiKey(key)}
+                          aria-label={`Rotate ${key.key_name}`}
+                          className="text-blue-600 hover:text-blue-700"
+                        >
                           Rotate
                         </button>
-                        <button onClick={() => revokeApiKey(key)} className="text-red-600 hover:text-red-700">
+                        <button
+                          onClick={() => revokeApiKey(key)}
+                          aria-label={`Revoke ${key.key_name}`}
+                          className="text-red-600 hover:text-red-700"
+                        >
                           Revoke
                         </button>
                       </div>
@@ -366,7 +386,11 @@ export default function SettingsPage() {
                       <span className="font-medium text-gray-900">{invite.email}</span>
                       <span className="text-gray-500 ml-2">({invite.role})</span>
                     </div>
-                    <button onClick={() => revokeInvite(invite)} className="text-red-600 hover:text-red-700">
+                    <button
+                      onClick={() => revokeInvite(invite)}
+                      aria-label={`Revoke the invite for ${invite.email}`}
+                      className="text-red-600 hover:text-red-700"
+                    >
                       Revoke
                     </button>
                   </div>
@@ -379,20 +403,23 @@ export default function SettingsPage() {
         {teamId && canManage && <ActivityLog key={teamId} teamId={teamId} refreshKey={version} />}
 
         {/* Stays in view: the button that was pressed can be far from here */}
-        {(infoMessage || errorMessage) && (
-          <div className="sticky bottom-4 rounded-lg border border-gray-200 bg-white p-4 text-sm shadow-lg">
-            {infoMessage && (
-              <p role="status" className="text-green-600">
-                {infoMessage}
-              </p>
-            )}
-            {errorMessage && (
-              <p role="alert" className="text-red-600">
-                {errorMessage}
-              </p>
-            )}
-          </div>
-        )}
+        <div
+          className={
+            infoMessage || errorMessage
+              ? "sticky bottom-4 rounded-lg border border-gray-200 bg-white p-4 text-sm shadow-lg"
+              : ""
+          }
+        >
+          {/* Always there: screen readers announce a change in it, not its arrival */}
+          <p role="status" className="text-green-600">
+            {infoMessage}
+          </p>
+          {errorMessage && (
+            <p role="alert" className="text-red-600">
+              {errorMessage}
+            </p>
+          )}
+        </div>
       </div>
     </EnterpriseLayout>
   );

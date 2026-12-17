@@ -25,6 +25,8 @@ async function openAs(page: Page, role: string) {
   await page.route("**/api/v1/me", (route) => route.fulfill({ json: { team_id: saved.team_id, role, feature_flags: {} } }));
   await page.route("**/api/v1/teams/sso/saml", (route) => {
     samlAsked += 1;
+    if (route.request().method() === "DELETE") return route.fulfill({ status: 204 });
+    if (route.request().method() === "PUT") sent.push(route.request().postDataJSON());
     return route.fulfill({ json: saml });
   });
   await page.route("**/api/v1/teams/sso/settings", (route) => {
@@ -62,9 +64,35 @@ test("a switched-off SAML setup is shown, and only an owner can change it", asyn
   await expect(page.getByRole("button", { name: "Save domains" })).toBeEnabled();
 });
 
+test("an owner changes SAML, and a new setup after removing it starts from safe choices", async ({ page }) => {
+  const { sent } = await openAs(page, "owner");
+  await expect(page.getByRole("button", { name: "Save SAML Config" })).toBeDisabled(); // no certificate yet
+  await page.getByLabel(/IdP X.509 Certificate/).fill("-----BEGIN CERTIFICATE-----");
+  await page.getByLabel("Default role for new users:").selectOption("owner");
+  await page.getByRole("button", { name: "Save SAML Config" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "SAML sign-in is saved." })).toBeVisible();
+  expect(sent).toEqual([
+    {
+      idp_entity_id: saml.idp_entity_id,
+      idp_sso_url: saml.idp_sso_url,
+      enabled: false,
+      default_role: "owner",
+      idp_x509_cert: "-----BEGIN CERTIFICATE-----",
+    },
+  ]);
+
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Remove SAML" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "SAML sign-in is removed." })).toBeVisible();
+  await expect(page.getByLabel("Default role for new users:")).toHaveValue("viewer");
+  await expect(page.getByRole("checkbox", { name: "Enable SAML login" })).toBeChecked();
+});
+
 test("a viewer reads the settings but can't change them", async ({ page }) => {
   const { samlAsked } = await openAs(page, "viewer");
   await expect(page.getByText("Only owners and admins can change these settings.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save domains" })).toBeDisabled();
+  await expect(page.getByText("SAML is set up for this team.")).toBeVisible();
+  await expect(page.getByLabel("IdP Entity ID")).toHaveCount(0); // not an empty form
   expect(samlAsked()).toBe(0); // the API refuses it
 });

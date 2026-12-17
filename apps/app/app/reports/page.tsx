@@ -174,7 +174,7 @@ function ReportsContent() {
     link.href = url;
     link.download = `report-${run.id}.${fileType}`;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000); // some browsers still read it after the click
   };
 
   const showSharing = async (report: SavedReport) => {

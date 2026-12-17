@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import { Search, ChevronDown, Moon, Sun, Menu, LogOut, Clock3 } from "lucide-react";
 import { fetchJson } from "@/lib/api";
-import { chooseTeam, forgetTeam } from "@/lib/team";
+import { chooseTeam, forgetTeam, teamFromCookies } from "@/lib/team";
 import { Button } from "../ui/Button";
 import { openCommandPalette } from "../ui/CommandPalette";
 import { DemoModeToggle } from "../ui/DemoModeToggle";
@@ -25,6 +25,20 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
   // The signed-in user's real team; a prop overrides it (e.g. the hosted demo tenant)
   const [teams, setTeams] = useState<{ id: string; name: string }[]>([]);
   const [teamId, setTeamId] = useState<string | null>(null);
+
+  // Every tab sends the same team cookie. A tab left open on the old team must not act on the new one.
+  useEffect(() => {
+    const shown = teamFromCookies(document.cookie);
+    const reloadIfSwitched = () => {
+      if (teamFromCookies(document.cookie) !== shown) window.location.reload();
+    };
+    window.addEventListener("focus", reloadIfSwitched);
+    document.addEventListener("visibilitychange", reloadIfSwitched);
+    return () => {
+      window.removeEventListener("focus", reloadIfSwitched);
+      document.removeEventListener("visibilitychange", reloadIfSwitched);
+    };
+  }, []);
   useEffect(() => {
     if (teamNameProp) return;
     let cancelled = false;

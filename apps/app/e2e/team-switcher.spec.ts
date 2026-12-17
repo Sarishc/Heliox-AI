@@ -68,9 +68,17 @@ test("an invited person joins with their account and switches between teams", as
   await expect(visitor.getByText("Host's report")).toBeVisible({ timeout: 45_000 });
   await expect(visitor.getByText("Guest's own report")).toHaveCount(0);
 
+  const otherTab = await visitor.context().newPage();
+  await otherTab.goto("/reports");
+  await expect(otherTab.getByText("Host's report")).toBeVisible({ timeout: 45_000 });
+
   await team.selectOption(own.team_id);
   await expect(visitor.getByText("Guest's own report")).toBeVisible({ timeout: 45_000 });
   await expect(visitor.getByText("Host's report")).toHaveCount(0);
+
+  // The other tab follows when the person returns to it
+  await otherTab.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(otherTab.getByText("Guest's own report")).toBeVisible({ timeout: 45_000 });
 
   // A team they are no longer in doesn't lock them out
   await visitor.context().addCookies([
@@ -78,4 +86,14 @@ test("an invited person joins with their account and switches between teams", as
   ]);
   await visitor.goto("/reports");
   await expect(visitor.getByText("Guest's own report")).toBeVisible({ timeout: 45_000 });
+});
+
+test("a team choice left on the browser doesn't block the next person's sign-up", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/signup");
+  await page.context().addCookies([
+    { name: "heliox_team", value: "0f8fad5b-d9cb-469f-a165-70867728950e", url: page.url() },
+  ]);
+  await signUp(page, "Next");
+  expect((await page.request.get("/api/v1/onboarding/status")).status()).toBe(200);
 });

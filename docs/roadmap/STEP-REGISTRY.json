@@ -1250,14 +1250,17 @@
       "area": "security",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_progress",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "two tenants can use the same name; test",
-      "branch": "feature/HLX-094-weekly-report-schedule",
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-078-094-054",
+      "pr": 108,
+      "evidence": [
+        "team names unique per owner, not globally; platform demo and load-test teams found by a role column, never by name; migration 044 tags them and refuses a downgrade when names are shared; tests in test_team_names_per_owner.py; CI green on #108"
+      ],
+      "merge_commit": "97ac82551481"
     },
     {
       "id": "HLX-055",
@@ -1754,16 +1757,19 @@
       "depends_on": [
         "HLX-075"
       ],
-      "status": "in_progress",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "The owner can measure time to first insight and see where users drop off",
       "acceptance": "Timestamps set once each (test); admin endpoint returns median time per step",
-      "branch": "feature/HLX-078-activation-timestamps",
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-078-094-054",
+      "pr": 108,
+      "evidence": [
+        "activation timestamps recorded on first data, first alert and first report; full backend suites passed (SQLite 1791, PostgreSQL 1790 before the last test fix, then targeted reruns); two independent reviews, findings fixed; CI green on #108"
+      ],
+      "merge_commit": "97ac82551481"
     },
     {
       "id": "HLX-079",
@@ -2028,7 +2034,7 @@
       "source": "market-readiness-roadmap",
       "effort": "L",
       "impact": "**Proves Heliox's ROI** in the customer's own numbers: the renewal argument",
-      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual \u00d7 days (test); no saving when cost did not drop; per-team isolation (test)",
+      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual × days (test); no saving when cost did not drop; per-team isolation (test)",
       "branch": "feature/HLX-089-realized-savings",
       "pr": 61,
       "evidence": [
@@ -2138,16 +2144,19 @@
       "depends_on": [
         "HLX-031"
       ],
-      "status": "in_progress",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Stakeholders who live in email are covered",
       "acceptance": "Weekly email appears in the outbox on schedule (test)",
-      "branch": "feature/HLX-094-weekly-report-schedule",
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-078-094-054",
+      "pr": 108,
+      "evidence": [
+        "weekly report day and hour per team; a slot missed late on Sunday is still sent after midnight; a report that was not sent is not marked sent; tests in test_weekly_report_schedule.py; CI green on #108"
+      ],
+      "merge_commit": "97ac82551481"
     },
     {
       "id": "HLX-095",

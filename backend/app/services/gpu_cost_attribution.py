@@ -23,10 +23,10 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import Float, Row, and_, case, cast, func, literal_column, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.cost import CostSnapshot, UsageSnapshot
@@ -35,6 +35,10 @@ from app.models.job import Job
 METHOD = "gpu-cost-attribution/2026-10-27"
 
 Key = Tuple[date, str, str]  # (day, provider, gpu_type)
+
+
+# In SQL, trim() alone removes only spaces. Written into the query, so that GROUP BY sees equal expressions
+WHITESPACE = literal_column("' \t\n\r'")
 
 
 def _norm(value: Optional[str]) -> str:
@@ -47,24 +51,15 @@ def _naive_utc(dt: datetime) -> datetime:
     return dt
 
 
-def _daily_costs(db: Session, team_id: Optional[UUID], start: date, end: date) -> Dict[Key, float]:
-    stmt = (
-        select(CostSnapshot.date, CostSnapshot.provider, CostSnapshot.gpu_type, func.sum(CostSnapshot.cost_usd))
-        .where(CostSnapshot.date >= start, CostSnapshot.date <= end)
-        .group_by(CostSnapshot.date, CostSnapshot.provider, CostSnapshot.gpu_type)
-    )
-    if team_id is not None:
-        stmt = stmt.where(CostSnapshot.team_id == team_id)
-    costs: Dict[Key, float] = defaultdict(float)
-    for day, provider, gpu_type, cost in db.execute(stmt).all():
-        costs[(day, _norm(provider), _norm(gpu_type))] += float(cost or 0)
-    return costs
+def _daily_costs(db: Session, team_id: UUID, start: date, end: date) -> Dict[Key, float]:
+    daily = _by_day_and_gpu(CostSnapshot, {"cost": CostSnapshot.cost_usd}, team_id, start, end)
+    return {(day, provider, gpu_type): cost for day, provider, gpu_type, cost in db.execute(select(daily))}
 
 
-def jobs_between(db: Session, team_id: UUID, start: date, end: date) -> List[Job]:
-    """The team's jobs that ran at any time in [start, end]."""
+def jobs_between(db: Session, team_id: UUID, start: date, end: date) -> List[Row]:
+    """The team's jobs that ran at any time in [start, end]: only the columns used here, as there can be many."""
     return (
-        db.query(Job)
+        db.query(Job.job_id, Job.model_name, Job.provider, Job.gpu_type, Job.start_time, Job.end_time)
         .filter(
             Job.team_id == team_id,
             Job.start_time.isnot(None),
@@ -88,7 +83,7 @@ def seconds_by_day(start: datetime, end: datetime) -> Iterator[Tuple[date, float
 
 def job_hours_by_day(
     db: Session, team_id: UUID, start: date, end: date, now: Optional[datetime] = None
-) -> Iterator[Tuple[Key, Job, float]]:
+) -> Iterator[Tuple[Key, Row, float]]:
     """GPU-hours of each job on each day in [start, end], counted as cost attribution counts them."""
     now = _naive_utc(now or datetime.now(timezone.utc))
     window_start = datetime.combine(start, time.min)
@@ -224,42 +219,56 @@ class IdleWaste:
         return self.measured_cost_usd / total if total > 0 else 0.0
 
 
+def _by_day_and_gpu(model, metrics: Dict[str, Any], team_id: Optional[UUID], start: date, end: date):
+    """Daily totals per provider and GPU type, with the names in lower case and trimmed."""
+    raw = select(model.date, model.provider, model.gpu_type, *(func.sum(m).label(n) for n, m in metrics.items()))
+    raw = raw.where(model.date >= start, model.date <= end)
+    if team_id is not None:
+        raw = raw.where(model.team_id == team_id)
+    # Summed by the stored names first: the index answers that, and leaves few rows to rename
+    daily = raw.group_by(model.date, model.provider, model.gpu_type).subquery()
+    provider, gpu_type = (func.lower(func.trim(name, WHITESPACE)) for name in (daily.c.provider, daily.c.gpu_type))
+    return (
+        select(
+            daily.c.date,
+            provider.label("provider"),
+            gpu_type.label("gpu_type"),
+            *(cast(func.sum(daily.c[name]), Float).label(name) for name in metrics),
+        )
+        .group_by(daily.c.date, provider, gpu_type)
+        .subquery()
+    )
+
+
 def measure_idle_waste(db: Session, team_id: Optional[UUID], start: date, end: date) -> IdleWaste:
     """Idle waste per (provider, gpu_type) over [start, end]; see the module docstring."""
-    costs = _daily_costs(db, team_id, start, end)
+    hours = {"busy": UsageSnapshot.gpu_hours, "allocated": UsageSnapshot.allocated_gpu_hours}
+    spend = _by_day_and_gpu(CostSnapshot, {"cost": CostSnapshot.cost_usd}, team_id, start, end)
+    usage = _by_day_and_gpu(UsageSnapshot, hours, team_id, start, end)
 
-    usage_stmt = (
+    measured = usage.c.allocated > 0
+    busy = case((usage.c.busy > usage.c.allocated, usage.c.allocated), else_=usage.c.busy)
+
+    def if_measured(value):
+        return func.sum(case((measured, value), else_=0.0))
+
+    stmt = (
         select(
-            UsageSnapshot.date,
-            UsageSnapshot.provider,
-            UsageSnapshot.gpu_type,
-            func.sum(UsageSnapshot.gpu_hours),
-            func.sum(UsageSnapshot.allocated_gpu_hours),
+            spend.c.provider,
+            spend.c.gpu_type,
+            func.sum(spend.c.cost).label("cost_usd"),
+            if_measured(spend.c.cost).label("measured_cost_usd"),
+            if_measured(busy).label("busy_hours"),
+            if_measured(usage.c.allocated).label("allocated_hours"),
+            if_measured(spend.c.cost * (1 - busy / usage.c.allocated)).label("idle_waste_usd"),
+            func.count().label("days"),
+            func.count(case((measured, 1))).label("measured_days"),
         )
-        .where(UsageSnapshot.date >= start, UsageSnapshot.date <= end)
-        .group_by(UsageSnapshot.date, UsageSnapshot.provider, UsageSnapshot.gpu_type)
+        .outerjoin(
+            usage,
+            and_(*(spend.c[name] == usage.c[name] for name in ("date", "provider", "gpu_type"))),
+        )
+        .group_by(spend.c.provider, spend.c.gpu_type)
     )
-    if team_id is not None:
-        usage_stmt = usage_stmt.where(UsageSnapshot.team_id == team_id)
-    usage: Dict[Key, Tuple[float, float]] = defaultdict(lambda: (0.0, 0.0))
-    for day, provider, gpu_type, busy, allocated in db.execute(usage_stmt).all():
-        key = (day, _norm(provider), _norm(gpu_type))
-        prev_busy, prev_allocated = usage[key]
-        usage[key] = (prev_busy + float(busy or 0), prev_allocated + float(allocated or 0))
-
-    groups: Dict[Tuple[str, str], GpuGroupUsage] = {}
-    for (day, provider, gpu_type), cost in sorted(costs.items()):
-        group = groups.setdefault((provider, gpu_type), GpuGroupUsage(provider, gpu_type))
-        group.cost_usd += cost
-        group.days += 1
-        busy, allocated = usage.get((day, provider, gpu_type), (0.0, 0.0))
-        if allocated <= 0:
-            continue
-        busy = min(busy, allocated)
-        group.measured_cost_usd += cost
-        group.busy_hours += busy
-        group.allocated_hours += allocated
-        group.idle_waste_usd += cost * (1 - busy / allocated)
-        group.measured_days += 1
-
-    return IdleWaste(groups=sorted(groups.values(), key=lambda g: (-g.cost_usd, g.provider, g.gpu_type)))
+    groups = [GpuGroupUsage(**row) for row in db.execute(stmt).mappings()]
+    return IdleWaste(groups=sorted(groups, key=lambda g: (-g.cost_usd, g.provider, g.gpu_type)))

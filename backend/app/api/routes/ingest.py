@@ -12,6 +12,7 @@ from app.core.tenant import get_effective_team_id
 from app.core.usage_tracking import record_api_usage
 from app.models.team_api_key import TeamAPIKey
 from app.schemas.ingest import UsageIngestRequest, CostIngestRequest
+from app.services import ingest_rejections
 from app.services.usage_ingestion import UsageIngestionService
 from app.services.cost_ingestion import CostIngestionService, CostDataRecord
 
@@ -62,5 +63,13 @@ def ingest_cost(
         for record in payload.records
     ]
     result = service.ingest_cost_records(records=records, team_id=str(team_id))
+    if result.failed:
+        ingest_rejections.record(
+            db,
+            api_key,
+            endpoint="POST /api/v1/ingest/cost",
+            rejected_count=result.failed,
+            reasons=ingest_rejections.reasons_from_service(result.errors),
+        )
     record_api_usage(db, team_id=team_id, endpoint="ingest_cost")
     return {"status": "success", "result": result}

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
 from typing import Optional
 from urllib.parse import urlencode, urlparse
 from uuid import UUID
@@ -15,10 +14,10 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import get_db
-from app.core.security import create_access_token
+from app.auth.sessions import open_session, set_session_cookie
 from app.auth.deps import get_current_active_user, get_current_user_optional
 from app.auth.brute_force import check_login_rate_limit, is_locked_out, record_login_attempt
-from app.auth.security import ACCESS_TOKEN_EXPIRE_MINUTES, verify_password
+from app.auth.security import verify_password
 from app.core.audit import record_audit_event
 from app.core.client_ip import get_client_address
 from app.models.team import Team
@@ -404,26 +403,13 @@ async def google_oauth_callback(
         )
         db.commit()
 
-        # Create session JWT (sub=email for consistency with cookie auth)
-        session_token = create_access_token(
-            data={"sub": user.email},
-            expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
-        )
+        session_token = open_session(user)
 
         logger.info(f"Google OAuth successful for user {user.id}, team {team.id}")
 
         # Set httpOnly cookie and redirect to dashboard (no token in URL)
         response = RedirectResponse(url=f"{frontend}/", status_code=302)
-        secure = settings.ENV in ("production", "staging")
-        response.set_cookie(
-            key=settings.AUTH_COOKIE_NAME,
-            value=session_token,
-            max_age=settings.AUTH_COOKIE_MAX_AGE,
-            httponly=True,
-            secure=secure,
-            samesite="lax",  # as at password login; Google's redirect back must carry the session to link
-            path="/",
-        )
+        set_session_cookie(response, session_token)
         _clear_tx_cookie(response)
         return response
 

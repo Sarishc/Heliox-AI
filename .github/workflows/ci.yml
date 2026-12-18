@@ -34,6 +34,33 @@ jobs:
           cd backend
           ruff check app tests
 
+  # ── Terraform (simulated AWS: no account, no credentials, nothing is created) ──
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: "1.14.8"
+
+      - name: Format
+        run: terraform fmt -check -recursive terraform
+
+      - name: Validate and plan
+        run: |
+          cd terraform
+          terraform init -backend=false -input=false
+          terraform validate
+          terraform test
+
+      - name: Validate the demo environment
+        run: |
+          cd terraform/environments/demo
+          terraform init -backend=false -input=false
+          terraform validate
+
   # ── Type check (advisory only) ────────────────────────────────────────────────
   typecheck:
     name: Type Check
@@ -129,6 +156,11 @@ jobs:
             --cov-report=xml \
             --cov-report=term-missing:skip-covered \
             -q
+
+      - name: Run the command-line tool's own tests
+        run: |
+          cd cli
+          python -m pytest tests/ -q
 
       # Same suite with the app tests on a throwaway PostgreSQL database (production's engine),
       # so SQLite-only behaviour cannot hide a bug. conftest creates and drops the database.
@@ -448,6 +480,10 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Today's date
+        id: today
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - name: Build backend image
         uses: docker/build-push-action@v5
         with:
@@ -456,6 +492,8 @@ jobs:
           push: false
           load: true
           tags: heliox-api:${{ github.sha }}
+          # Installs the day's Debian security updates instead of reusing an older cached layer
+          build-args: SECURITY_UPDATES_DATE=${{ steps.today.outputs.date }}
           cache-from: type=gha
           # A failed cache upload (e.g. "error writing layer blob") shouldn't fail a good build
           cache-to: type=gha,mode=max,ignore-error=true

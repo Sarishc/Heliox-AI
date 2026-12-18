@@ -148,7 +148,7 @@ def forecast_usage(
         logger.error(f"Error generating usage forecast: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to generate usage forecast: {str(e)}",
+            detail="Failed to generate usage forecast",
         )
 
 
@@ -281,7 +281,7 @@ def forecast_spend(
         logger.error(f"Error generating spend forecast: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to generate spend forecast: {str(e)}",
+            detail="Failed to generate spend forecast",
         )
 
 

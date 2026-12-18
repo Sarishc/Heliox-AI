@@ -162,7 +162,7 @@ Expected output:
 On a real GPU host, drop `--mock`, use the default interval (60 s), and run it as a service. See
 `agent/README.md` for the DaemonSet and systemd setups.
 
-Uploading a CSV of costs from the dashboard is not self-serve yet; use `/api/v1/ingest/cost` as above.
+Team admins can also upload a CSV of costs in **Settings → Integrations**.
 
 ## 5. Check it arrived
 

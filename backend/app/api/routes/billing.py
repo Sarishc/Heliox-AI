@@ -185,7 +185,7 @@ async def create_checkout_session_endpoint(
         logger.error(f"Failed to create checkout session: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to create checkout session: {str(e)}",
+            detail="Failed to create checkout session",
         )
 
 
@@ -229,7 +229,7 @@ async def create_portal_session_endpoint(
         logger.error(f"Failed to create portal session: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to create portal session: {str(e)}",
+            detail="Failed to create portal session",
         )
 
 
@@ -442,7 +442,7 @@ async def upgrade_to_growth(
         logger.error("Failed to create upgrade checkout session: %s", e, exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to start upgrade: {str(e)}",
+            detail="Failed to start upgrade",
         )
 
 

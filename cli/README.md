@@ -2,63 +2,56 @@
 
 GPU cost visibility for ML infrastructure teams — in your terminal.
 
-```
-pip install heliox-cli
-heliox auth login
-heliox costs summary
-```
-
 ## Install
 
+The CLI isn't on PyPI yet. Install it from this repository (Python 3.9 or newer):
+
 ```bash
-pip install heliox-cli
+pip install ./cli
 ```
 
-Requires Python ≥ 3.9.
-
-## Quick Start (60 seconds)
+## Quick start
 
 ```bash
-# Authenticate
+heliox config set api-url https://heliox.your-company.com
 heliox auth login
-
-# See where your GPU budget is going
 heliox costs summary --days 30
-
-# Drill into model-level spend
-heliox costs by-model --limit 10
-
-# Deploy the agent to your K8s cluster
-heliox agent deploy --namespace heliox
 ```
+
+`heliox auth login` creates an API key for this computer. That takes an owner or admin of a team on
+the Growth plan or higher. Signing in again on the same computer replaces it. `heliox auth logout` removes it from
+this computer; revoke it under Settings to disable it.
+
+If someone else manages your team's keys, skip the login and set `HELIOX_API_KEY` to a
+full-access key. An ingest-only key can send data but not read it.
 
 ## Commands
 
 | Command | Description |
 |---------|-------------|
-| `heliox auth login` | Authenticate and store credentials |
-| `heliox auth logout` | Clear stored credentials |
-| `heliox auth whoami` | Show current user and team |
-| `heliox costs summary` | Total spend, budget status, top model |
-| `heliox costs by-model` | Spend broken down by model/provider |
-| `heliox costs by-team` | Spend broken down by sub-team |
-| `heliox costs history` | Daily cost trend with sparkline |
-| `heliox jobs list` | List recent GPU jobs |
-| `heliox jobs show <id>` | Detailed job information |
-| `heliox jobs top` | Most expensive jobs |
-| `heliox budgets list` | All budget policies |
-| `heliox budgets set <project> <amount>` | Set monthly budget |
-| `heliox budgets status` | Traffic-light budget health |
-| `heliox anomalies list` | Active cost anomalies |
-| `heliox agent deploy` | Deploy GPU agent DaemonSet |
+| `heliox auth login` | Sign in and store an API key |
+| `heliox auth logout` | Remove the stored key |
+| `heliox auth whoami` | Show the current team |
+| `heliox costs summary` | Total spend, top GPU type, budgets, anomalies |
+| `heliox costs by-gpu` | Spend, hours and utilization per provider and GPU type |
+| `heliox costs history` | Daily cost trend |
+| `heliox jobs list` | GPU jobs, newest first |
+| `heliox jobs show <id>` | One job in detail |
+| `heliox budgets list` | All budgets |
+| `heliox budgets set <project> <amount>` | Set a project's monthly budget |
+| `heliox budgets status` | How much of each budget is used |
+| `heliox anomalies list` | Recent cost and utilization spikes |
+| `heliox inference models` | Tracked inference models |
+| `heliox inference summary` | Daily inference cost per model |
+| `heliox inference top` | Most expensive inference models |
+| `heliox agent deploy` | Deploy the GPU agent DaemonSet |
 | `heliox agent status` | Check agent pod health |
-| `heliox agent logs` | Stream agent logs |
-| `heliox config set` | Set CLI configuration |
-| `heliox config list` | Show all configuration |
+| `heliox agent logs` | Show agent logs |
+| `heliox config set` / `list` | Change or show the configuration |
 
 ## Configuration
 
-Config is stored at `~/.heliox/config.json`. API keys are stored securely in the OS keyring (Keychain on macOS, Secret Service on Linux, Credential Manager on Windows).
+Config is stored at `~/.heliox/config.json`. The API key is stored in the OS keyring (Keychain on macOS, Secret Service on Linux, Credential Manager on Windows). Where there is no keyring, such as a server without a desktop, it goes to `~/.heliox/.credentials`, readable by your user only.
 
 Override at runtime with environment variables:
 
@@ -67,23 +60,16 @@ HELIOX_API_URL=https://my-heliox.internal heliox costs summary
 HELIOX_API_KEY=hx_... heliox costs summary
 ```
 
-### Self-hosted API
-
-```bash
-heliox config set api-url https://heliox.your-company.com
-heliox auth login
-```
-
 ## Output Formats
 
-All commands support `--output json` for scripting:
+Commands that show data take `--output json`, and most lists also take `--output csv`:
 
 ```bash
 # Pipe to jq
-heliox costs by-model --output json | jq '.[].total_cost'
+heliox costs by-gpu --output json | jq '.[].cost_usd'
 
 # Export to CSV
-heliox costs by-team --output csv > team-costs.csv
+heliox costs by-gpu --output csv > costs.csv
 ```
 
 ## Shell Completion

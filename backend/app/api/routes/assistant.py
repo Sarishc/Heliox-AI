@@ -1,5 +1,6 @@
 """Assistant query endpoint."""
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -12,6 +13,8 @@ from app.core.usage_tracking import record_api_usage
 from app.models.team_api_key import TeamAPIKey
 from app.schemas.assistant import AssistantQueryRequest, AssistantQueryResponse
 from app.services.assistant import AssistantQueryService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -31,6 +34,7 @@ def query_assistant(
     try:
         response = service.handle(team_id=team_id, question=payload.question)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        logger.error(f"Assistant query failed: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail="The assistant could not answer this question") from exc
     record_api_usage(db, team_id=team_id, endpoint="assistant_query")
     return response

@@ -142,6 +142,8 @@ changing one.
 - [ ] Sign up with a new email address. The verification email arrives, and its
       link opens `https://app.example.com`.
 - [ ] Reload the page: you are still signed in.
+- [ ] Updating from a version without session limits: everyone has to sign in
+      once after this deployment. Tell your users before you start.
 - [ ] Reset the password from the emailed link.
 - [ ] Enter 3 wrong passwords: the CAPTCHA appears and can be solved.
 - [ ] Sign in with Google, if enabled.

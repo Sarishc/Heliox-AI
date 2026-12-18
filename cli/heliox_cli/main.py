@@ -22,7 +22,7 @@ app.add_typer(auth.app,        name="auth",       help="Authenticate with the He
 app.add_typer(costs.app,       name="costs",      help="Query GPU cost data.")
 app.add_typer(jobs.app,        name="jobs",       help="Inspect GPU jobs.")
 app.add_typer(budgets.app,     name="budgets",    help="Manage GPU spend budgets.")
-app.add_typer(anomalies.app,   name="anomalies",  help="View and manage cost anomalies.")
+app.add_typer(anomalies.app,   name="anomalies",  help="View cost anomalies.")
 app.add_typer(agent.app,       name="agent",      help="Deploy and manage the GPU agent DaemonSet.")
 app.add_typer(config_cmd.app,  name="config",     help="Manage CLI configuration.")
 app.add_typer(inference.app,   name="inference",  help="Inspect per-model inference costs.")
@@ -53,6 +53,4 @@ def main(
       [dim]$ heliox auth login[/dim]
       [dim]$ heliox costs summary[/dim]
       [dim]$ heliox agent deploy[/dim]
-
-    Documentation: [link=https://docs.heliox.ai/cli]https://docs.heliox.ai/cli[/link]
     """

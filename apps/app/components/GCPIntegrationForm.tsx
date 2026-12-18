@@ -1,5 +1,6 @@
 "use client";
 
+import { AccessNeeded } from "@/components/AccessNeeded";
 import { useState } from "react";
 import { fetchJson } from "@/lib/api";
 
@@ -9,7 +10,6 @@ interface GCPFormData {
   bigquery_dataset: string;
   billing_export_table: string;
   service_account_json: string;
-  label_key_for_team: string;
   description: string;
 }
 
@@ -36,7 +36,6 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
     bigquery_dataset: "billing_export",
     billing_export_table: "gcp_billing_export_v1",
     service_account_json: "",
-    label_key_for_team: "",
     description: "GCP BigQuery billing export",
   });
 
@@ -71,7 +70,6 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
           bigquery_dataset: formData.bigquery_dataset,
           billing_export_table: formData.billing_export_table,
           service_account_json: saJson,
-          label_key_for_team: formData.label_key_for_team || undefined,
         }),
       });
 
@@ -107,7 +105,6 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
             bigquery_dataset: formData.bigquery_dataset,
             billing_export_table: formData.billing_export_table,
             service_account_json: saJson,
-            label_key_for_team: formData.label_key_for_team || undefined,
           },
           auto_sync_enabled: true,
           sync_interval_minutes: 60,
@@ -141,6 +138,8 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
           ✕
         </button>
       </div>
+
+      <AccessNeeded cloud="gcp" />
 
       <div className="space-y-4">
         {/* Connection Name */}
@@ -236,22 +235,6 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
           <div className="mt-3 space-y-3">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Label Key for Team Mapping
-              </label>
-              <input
-                type="text"
-                value={formData.label_key_for_team}
-                onChange={(e) => handleChange("label_key_for_team", e.target.value)}
-                placeholder="team"
-                className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
-              />
-              <p className="text-xs text-gray-500 mt-1">
-                GCP label key to map costs to Heliox teams (e.g., "team", "department")
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
                 Description
               </label>
               <textarea
@@ -276,8 +259,8 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
           >
             <div className="flex items-start gap-2">
               <span className="text-2xl">{testResult.valid ? "✓" : "✗"}</span>
-              <div className="flex-1">
-                <p className={`font-medium ${testResult.valid ? "text-green-800" : "text-red-800"}`}>
+              <div className="min-w-0 flex-1">
+                <p className={`break-words font-medium ${testResult.valid ? "text-green-800" : "text-red-800"}`}>
                   {testResult.message}
                 </p>
                 {testResult.valid && (

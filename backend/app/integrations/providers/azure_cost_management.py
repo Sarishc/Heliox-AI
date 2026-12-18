@@ -2,15 +2,18 @@
 
 import asyncio
 import logging
-from datetime import datetime, timedelta
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 import httpx
+from azure.core.exceptions import ClientAuthenticationError
 from azure.identity import ClientSecretCredential
 
 from app.core.db import get_db
+from app.integrations.access import explain_azure, explain_azure_token, unhealthy
 from app.integrations.base import (
     IntegrationBase,
     IntegrationConfigError,
@@ -18,8 +21,8 @@ from app.integrations.base import (
     IntegrationSyncError,
     IntegrationHealthStatus,
 )
+from app.integrations.daily_costs import DailyCosts, SyncProgress, save_daily_costs
 from app.integrations.registry import integration_registry
-from app.models.cost import CostSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +55,17 @@ def _map_azure_service_to_gpu_type(service_name: str) -> str:
     if "batch" in name_lower:
         return "azure_batch"
     return "azure_other"
+
+
+def _azure_error(resp: httpx.Response) -> str:
+    """Why Azure refused a cost query, short enough to show in the app."""
+    if resp.status_code == 404:
+        return "not found or Cost Management not available (404)"
+    try:
+        message = resp.json()["error"]["message"]
+    except Exception:
+        message = resp.text or str(resp.status_code)
+    return str(message)[:100]
 
 
 class AzureCostManagementIntegration(IntegrationBase):
@@ -205,96 +219,56 @@ class AzureCostManagementIntegration(IntegrationBase):
         """
         Check Azure Cost Management integration health.
 
-        Tests credential validity and Cost Management API access on the first
-        subscription. Never raises — all exceptions are caught.
+        Tests the credentials, then a cost query on each subscription. Never raises — all exceptions are caught.
         """
         logger.debug("Checking Azure Cost Management integration health")
         try:
-            token = self._get_token()
-            if not token:
-                return {
-                    "status": IntegrationHealthStatus.UNHEALTHY.value,
-                    "message": "Failed to obtain Azure access token",
-                    "details": {"credentials_valid": False},
-                }
-
-            sub_id = self.subscription_ids[0]
-            scope = f"/subscriptions/{sub_id}"
-            url = f"{AZURE_MANAGEMENT_BASE}{scope}/providers/Microsoft.CostManagement/query"
-            params = {"api-version": COST_API_VERSION}
-
-            today = datetime.utcnow().date()
-            yesterday = today - timedelta(days=1)
-            body = {
-                "type": "Usage",
-                "timeframe": "Custom",
-                "timePeriod": {"from": yesterday.isoformat(), "to": today.isoformat()},
-                "dataset": {
-                    "granularity": "Daily",
-                    "aggregation": {"totalCost": {"name": "Cost", "function": "Sum"}},
-                    "grouping": [{"type": "Dimension", "name": "ServiceName"}],
-                },
-            }
-
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await client.post(
-                    url,
-                    params=params,
-                    json=body,
-                    headers={
-                        "Authorization": f"Bearer {token}",
-                        "Content-Type": "application/json",
-                    },
-                )
-
-            if resp.status_code == 200:
-                return {
-                    "status": IntegrationHealthStatus.HEALTHY.value,
-                    "message": "Azure Cost Management connection successful",
-                    "details": {
-                        "credentials_valid": True,
-                        "api_reachable": True,
-                        "subscription_id": sub_id,
-                        "subscriptions_count": len(self.subscription_ids),
-                    },
-                }
-
-            if resp.status_code == 401:
-                return {
-                    "status": IntegrationHealthStatus.UNHEALTHY.value,
-                    "message": "Invalid Azure credentials or insufficient permissions",
-                    "details": {
-                        "credentials_valid": False,
-                        "api_reachable": True,
-                        "error": "Unauthorized",
-                    },
-                }
-
-            if resp.status_code == 403:
-                return {
-                    "status": IntegrationHealthStatus.UNHEALTHY.value,
-                    "message": "Access denied — ensure the app has Cost Management Reader role on the subscription",
-                    "details": {
-                        "credentials_valid": True,
-                        "api_reachable": True,
-                        "error": "Forbidden",
-                    },
-                }
-
             try:
-                err_body = resp.json()
-                err_msg = err_body.get("error", {}).get("message", resp.text)
-            except Exception:
-                err_msg = resp.text or str(resp.status_code)
+                token = self._get_token()
+            except ClientAuthenticationError as e:
+                logger.warning("Azure refused the credentials")
+                return explain_azure_token(str(e))
+
+            today = datetime.now(timezone.utc).date()
+            # Every subscription, as a sync saves nothing when one of them fails
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                for sub_id in self.subscription_ids:
+                    resp = await self._query_subscription(client, sub_id, token, today - timedelta(days=1), today)
+                    if resp.status_code == 401:
+                        return unhealthy(
+                            f"Azure didn't accept the credentials for subscription {sub_id}. Check that it belongs to "
+                            "this tenant.",
+                            credentials_valid=False,
+                            api_reachable=True,
+                            subscription_id=sub_id,
+                        )
+                    # Azure also answers 403 for a subscription that is turned off, for example
+                    if resp.status_code == 403 and (not resp.text or "authoriz" in resp.text.lower()):
+                        return explain_azure(sub_id, resp.text)
+                    if resp.status_code == 429:
+                        return unhealthy(
+                            "Azure is limiting requests at the moment. Try again in a minute.",
+                            credentials_valid=True,
+                            api_reachable=True,
+                            subscription_id=sub_id,
+                        )
+                    if resp.status_code != 200:
+                        return unhealthy(
+                            f"Azure refused subscription {sub_id}: {_azure_error(resp)}",
+                            credentials_valid=True,
+                            api_reachable=True,
+                            subscription_id=sub_id,
+                            status_code=resp.status_code,
+                        )
 
             return {
-                "status": IntegrationHealthStatus.UNHEALTHY.value,
-                "message": f"Azure API error: {err_msg}",
+                "status": IntegrationHealthStatus.HEALTHY.value,
+                "message": "Azure Cost Management connection successful",
                 "details": {
                     "credentials_valid": True,
                     "api_reachable": True,
-                    "status_code": resp.status_code,
-                    "error": err_msg[:200],
+                    "subscription_id": self.subscription_ids[0],
+                    "subscriptions_count": len(self.subscription_ids),
                 },
             }
 
@@ -317,9 +291,12 @@ class AzureCostManagementIntegration(IntegrationBase):
         token: str,
         start_date,
         end_date,
+        page_url: Optional[str] = None,
     ) -> httpx.Response:
         """
-        POST a Cost Management query for one subscription.
+        POST a Cost Management query for one subscription (or `page_url`, its next page).
+
+        `end_date` is not included, while Azure's own "to" day is.
 
         Handles:
         - 429: sleep for Retry-After seconds (capped at _MAX_RETRY_AFTER_SECONDS) then retry once
@@ -328,12 +305,16 @@ class AzureCostManagementIntegration(IntegrationBase):
         scope = f"/subscriptions/{sub_id}"
         url = f"{AZURE_MANAGEMENT_BASE}{scope}/providers/Microsoft.CostManagement/query"
         params = {"api-version": COST_API_VERSION}
+        if page_url:
+            if not page_url.startswith(f"{AZURE_MANAGEMENT_BASE}/"):  # the token goes with the request
+                raise ValueError("Azure returned a next page on another host")
+            url, params = page_url, None
         body = {
             "type": "Usage",
             "timeframe": "Custom",
             "timePeriod": {
                 "from": start_date.isoformat(),
-                "to": end_date.isoformat(),
+                "to": (end_date - timedelta(days=1)).isoformat(),
             },
             "dataset": {
                 "granularity": "Daily",
@@ -372,28 +353,25 @@ class AzureCostManagementIntegration(IntegrationBase):
 
         return resp
 
-    async def sync(self, team_id: str, last_sync_at: Optional[datetime] = None) -> Dict[str, Any]:
+    async def sync(self, team_id: str, progress: Optional[SyncProgress] = None) -> Dict[str, Any]:
         """
         Sync cost data from Azure Cost Management API.
 
-        Per-subscription errors are recorded in the returned "errors" list rather
-        than aborting the entire sync. Raises IntegrationSyncError only when all
-        subscriptions fail or on an unrecoverable exception.
+        All subscriptions or none: if one fails, nothing is saved and the next sync fetches the same
+        days again. Saving the rest would move the window on and lose that subscription's days.
 
         Raises:
             IntegrationSyncError: On unrecoverable failure.
         """
         logger.info("Starting Azure Cost Management sync for team %s", team_id)
+        progress = progress or SyncProgress()
+        window = progress.window()
+        if window is None:
+            logger.info("Nothing to sync for team %s: no day has finished since the last sync", team_id)
+            return progress.up_to_date()
+        start_date, end_date = window  # end_date itself is not included
         db = next(get_db())
         try:
-            end_date = datetime.utcnow().date()
-            if last_sync_at:
-                start_date = last_sync_at.date()
-                logger.info("Incremental sync from %s to %s", start_date, end_date)
-            else:
-                start_date = end_date - timedelta(days=30)
-                logger.info("Initial sync: last 30 days (%s to %s)", start_date, end_date)
-
             token = self._get_token()
             target_team_id = UUID(team_id)
 
@@ -401,36 +379,34 @@ class AzureCostManagementIntegration(IntegrationBase):
             records_saved = 0
             records_skipped = 0
             errors: List[str] = []
+            costs: DailyCosts = defaultdict(Decimal)
 
             async with httpx.AsyncClient(timeout=60.0) as http_client:
                 for sub_id in self.subscription_ids:
-                    try:
-                        resp = await self._query_subscription(http_client, sub_id, token, start_date, end_date)
-                    except Exception as e:
-                        errors.append(f"Subscription {sub_id}: {e}")
-                        logger.warning("Failed to query subscription %s: %s", sub_id, e)
-                        continue
-
-                    if resp.status_code != 200:
-                        try:
-                            err_body = resp.json()
-                            err_msg = err_body.get("error", {}).get("message", resp.text)
-                        except Exception:
-                            err_msg = resp.text or str(resp.status_code)
-
-                        # 404 = subscription not found / no access — record and skip
-                        if resp.status_code == 404:
-                            errors.append(f"Subscription {sub_id}: not found or Cost Management not available (404)")
-                        else:
-                            errors.append(f"Subscription {sub_id}: {err_msg[:100]}")
-                        continue
-
-                    data = resp.json()
-                    rows = data.get("properties", {}).get("rows", [])
+                    rows: List[Any] = []
+                    response_columns: List[Dict[str, Any]] = []
+                    page_url: Optional[str] = None
+                    while True:
+                        resp = await self._query_subscription(
+                            http_client, sub_id, token, start_date, end_date, page_url
+                        )
+                        if resp.status_code != 200:
+                            raise IntegrationSyncError(
+                                f"Subscription {sub_id}: {_azure_error(resp)}",
+                                provider="azure",
+                                operation="sync",
+                                transient=resp.status_code == 429 or resp.status_code >= 500,
+                            )
+                        properties = resp.json().get("properties", {})
+                        rows.extend(properties.get("rows", []))
+                        response_columns = response_columns or properties.get("columns", [])
+                        page_url = properties.get("nextLink")
+                        if not page_url:
+                            break
 
                     # Azure lists the aggregation first and adds UsageDate and Currency itself, so
                     # the column order is not ours to assume: find every value by its column name.
-                    columns = [str(c.get("name", "")).lower() for c in data.get("properties", {}).get("columns", [])]
+                    columns = [str(c.get("name", "")).lower() for c in response_columns]
                     cost_idx = None
                     cost_is_usd = False
                     for name, is_usd in (("costusd", True), ("cost", False), ("pretaxcost", False)):
@@ -438,8 +414,9 @@ class AzureCostManagementIntegration(IntegrationBase):
                             cost_idx, cost_is_usd = columns.index(name), is_usd
                             break
                     if cost_idx is None:
-                        errors.append(f"Subscription {sub_id}: response has no cost column")
-                        continue
+                        raise IntegrationSyncError(
+                            f"Subscription {sub_id}: response has no cost column", provider="azure", operation="sync"
+                        )
                     date_idx = next((columns.index(n) for n in ("usagedate", "date") if n in columns), None)
                     service_idx = columns.index("servicename") if "servicename" in columns else None
                     currency_idx = columns.index("currency") if "currency" in columns else None
@@ -487,52 +464,33 @@ class AzureCostManagementIntegration(IntegrationBase):
                             snap_date = start_date
 
                         gpu_type = _map_azure_service_to_gpu_type(service_name)
-                        provider = "azure"
 
-                        existing = (
-                            db.query(CostSnapshot)
-                            .filter(
-                                CostSnapshot.team_id == target_team_id,
-                                CostSnapshot.date == snap_date,
-                                CostSnapshot.provider == provider,
-                                CostSnapshot.gpu_type == gpu_type,
-                            )
-                            .first()
-                        )
+                        costs[(snap_date, gpu_type)] += cost
+                        if not progress.is_correction(snap_date):  # these rows are metered, so each counts once
+                            records_saved += 1
 
-                        if existing:
-                            existing.cost_usd = existing.cost_usd + cost
-                            existing.updated_at = datetime.utcnow()
-                        else:
-                            db.add(
-                                CostSnapshot(
-                                    team_id=target_team_id,
-                                    date=snap_date,
-                                    provider=provider,
-                                    gpu_type=gpu_type,
-                                    cost_usd=cost,
-                                )
-                            )
-                        records_saved += 1
-
-            db.commit()
+            metrics = save_daily_costs(
+                db,
+                progress,
+                team_id=target_team_id,
+                provider="azure",
+                window=window,
+                costs=costs,
+                metrics={
+                    "records_fetched": records_fetched,
+                    "records_saved": records_saved,
+                    "records_skipped": records_skipped,
+                    "errors": errors,
+                    "subscriptions": self.subscription_ids,
+                },
+            )
             logger.info(
                 "Azure sync completed: %d fetched, %d saved, %d skipped",
                 records_fetched,
                 records_saved,
                 records_skipped,
             )
-            return {
-                "records_fetched": records_fetched,
-                "records_saved": records_saved,
-                "records_skipped": records_skipped,
-                "errors": errors,
-                "date_range": {
-                    "start": start_date.isoformat(),
-                    "end": end_date.isoformat(),
-                },
-                "subscriptions": self.subscription_ids,
-            }
+            return metrics
 
         except IntegrationSyncError:
             raise

@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { LoadError, reasonOf } from "@/components/ui/LoadError";
-import { fetchJson, getApiBaseUrl } from "@/lib/api";
+import { fetchJson } from "@/lib/api";
+import { samlMetadataUrl } from "@/lib/saml";
 
 interface SSOSettings {
   team_id: string;
@@ -82,7 +83,8 @@ function AuthenticationSettingsContent() {
         setSamlEntityId(saml.idp_entity_id);
         setSamlSsoUrl(saml.idp_sso_url);
         setSamlEnabled(saml.enabled);
-        setSamlDefaultRole(saml.default_role);
+        // Owner is no longer an allowed default; sign-in already treats it as admin
+        setSamlDefaultRole(saml.default_role === "owner" ? "admin" : saml.default_role);
       }
     } catch (err) {
       // No form: blank fields could be saved over the team's real settings
@@ -363,7 +365,6 @@ function AuthenticationSettingsContent() {
                 >
                   <option value="viewer">Viewer</option>
                   <option value="admin">Admin</option>
-                  <option value="owner">Owner</option>
                 </select>
               </div>
             </div>
@@ -392,7 +393,7 @@ function AuthenticationSettingsContent() {
           <div className="mt-4 p-3 bg-gray-50 rounded-lg text-xs text-gray-600">
             <strong>SP Metadata URL:</strong>{" "}
             <span className="break-all">
-              {`${getApiBaseUrl() || window.location.origin}/api/v1/auth/saml/metadata?team_id=${settings.team_id}`}
+              {samlMetadataUrl(settings.team_id, window.location.origin, process.env.NEXT_PUBLIC_API_BASE_URL)}
             </span>
           </div>
         </div>

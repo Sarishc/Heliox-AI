@@ -34,6 +34,33 @@ jobs:
           cd backend
           ruff check app tests
 
+  # ── Terraform (simulated AWS: no account, no credentials, nothing is created) ──
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: "1.14.8"
+
+      - name: Format
+        run: terraform fmt -check -recursive terraform
+
+      - name: Validate and plan
+        run: |
+          cd terraform
+          terraform init -backend=false -input=false
+          terraform validate
+          terraform test
+
+      - name: Validate the demo environment
+        run: |
+          cd terraform/environments/demo
+          terraform init -backend=false -input=false
+          terraform validate
+
   # ── Type check (advisory only) ────────────────────────────────────────────────
   typecheck:
     name: Type Check
@@ -129,6 +156,11 @@ jobs:
             --cov-report=xml \
             --cov-report=term-missing:skip-covered \
             -q
+
+      - name: Run the command-line tool's own tests
+        run: |
+          cd cli
+          python -m pytest tests/ -q
 
       # Same suite with the app tests on a throwaway PostgreSQL database (production's engine),
       # so SQLite-only behaviour cannot hide a bug. conftest creates and drops the database.
@@ -332,7 +364,7 @@ jobs:
         env:
           PLAYWRIGHT_BASE_URL: http://localhost:3000
           PLAYWRIGHT_API_URL: http://localhost:8000
-        run: pnpm exec playwright test e2e/golden-path.spec.ts e2e/empty-states.spec.ts --reporter=line,html
+        run: pnpm exec playwright test e2e/golden-path.spec.ts e2e/empty-states.spec.ts e2e/members.spec.ts --reporter=line,html
 
       - name: Server logs on failure
         if: failure()

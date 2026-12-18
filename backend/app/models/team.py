@@ -64,9 +64,8 @@ class Team(Base, UUIDMixin, TimestampMixin):
     )
 
     # Relationships
-    jobs: Mapped[List["Job"]] = relationship(
-        "Job", back_populates="team", cascade="all, delete-orphan", lazy="selectin"
-    )
+    # These load only when used: every page loads the team, which must not bring along all its jobs
+    jobs: Mapped[List["Job"]] = relationship("Job", back_populates="team", cascade="all, delete-orphan", lazy="select")
     alert_settings: Mapped[Optional["AlertSettings"]] = relationship(
         "AlertSettings",
         back_populates="team",
@@ -77,19 +76,19 @@ class Team(Base, UUIDMixin, TimestampMixin):
         "TeamAPIKey",
         back_populates="team",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        lazy="select",
     )
     members: Mapped[List["TeamMember"]] = relationship(
         "TeamMember",
         back_populates="team",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        lazy="select",
     )
     integration_connections: Mapped[List["IntegrationConnection"]] = relationship(
         "IntegrationConnection",
         back_populates="team",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        lazy="select",
     )
     usage_events: Mapped[List["UsageEvent"]] = relationship(
         "UsageEvent",
@@ -108,14 +107,14 @@ class Team(Base, UUIDMixin, TimestampMixin):
         back_populates="team",
         uselist=False,
         cascade="all, delete-orphan",
-        lazy="selectin",
+        lazy="select",
     )
     entitlement: Mapped[Optional["TeamEntitlement"]] = relationship(
         "TeamEntitlement",
         back_populates="team",
         uselist=False,
         cascade="all, delete-orphan",
-        lazy="selectin",
+        lazy="select",
     )
     oauth_identities: Mapped[List["OAuthIdentity"]] = relationship(
         "OAuthIdentity",

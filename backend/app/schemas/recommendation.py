@@ -1,6 +1,6 @@
 """Recommendation schemas for Heliox-AI."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID, uuid4
@@ -95,7 +95,7 @@ class Recommendation(BaseModel):
     action_steps: List[str] = Field(default_factory=list, description="What to do, in order")
 
     created_at: datetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=lambda: datetime.now(timezone.utc),
         description="When the recommendation was generated",
     )
 

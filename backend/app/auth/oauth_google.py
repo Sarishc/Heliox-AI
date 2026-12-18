@@ -4,7 +4,7 @@ import hashlib
 import json
 import logging
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional, Tuple
 from urllib.parse import urlencode
 from uuid import UUID
@@ -320,7 +320,7 @@ def upsert_oauth_identity(
         identity.email_verified = email_verified
         identity.name = name
         identity.picture = picture
-        identity.last_login_at = datetime.utcnow()
+        identity.last_login_at = datetime.now(timezone.utc)
 
         # Update tokens — always encrypt before storing
         if access_token:
@@ -328,7 +328,7 @@ def upsert_oauth_identity(
         if refresh_token:
             identity.refresh_token_encrypted = enc.encrypt_string(refresh_token)
         if expires_in:
-            identity.token_expires_at = datetime.utcnow() + timedelta(seconds=expires_in)
+            identity.token_expires_at = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
 
         logger.info(f"Updated OAuth identity for user {user.id}")
     else:
@@ -344,8 +344,8 @@ def upsert_oauth_identity(
             picture=picture,
             access_token_encrypted=(enc.encrypt_string(access_token) if access_token else None),
             refresh_token_encrypted=(enc.encrypt_string(refresh_token) if refresh_token else None),
-            token_expires_at=(datetime.utcnow() + timedelta(seconds=expires_in) if expires_in else None),
-            last_login_at=datetime.utcnow(),
+            token_expires_at=(datetime.now(timezone.utc) + timedelta(seconds=expires_in) if expires_in else None),
+            last_login_at=datetime.now(timezone.utc),
         )
         db.add(identity)
         logger.info(f"Created OAuth identity for user {user.id}")
@@ -492,13 +492,13 @@ def record_google_sign_in(
     identity.email_verified = True
     identity.name = name
     identity.picture = picture
-    identity.last_login_at = datetime.utcnow()
+    identity.last_login_at = datetime.now(timezone.utc)
     if access_token:
         identity.access_token_encrypted = enc.encrypt_string(access_token)
     if refresh_token:
         identity.refresh_token_encrypted = enc.encrypt_string(refresh_token)
     if expires_in:
-        identity.token_expires_at = datetime.utcnow() + timedelta(seconds=expires_in)
+        identity.token_expires_at = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
 
 
 def google_link(db: Session, user_id: UUID) -> Optional[OAuthIdentity]:

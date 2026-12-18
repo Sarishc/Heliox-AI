@@ -211,12 +211,8 @@ class ForecastingService:
 
     def _lightgbm_forecast(
         self, historical_values: np.ndarray, horizon: int
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """
-        LightGBM-based forecast for larger datasets.
-
-        Falls back to moving average if LightGBM is not available or fails.
-        """
+    ) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]]:
+        """LightGBM-based forecast for larger datasets, or None if it is not available or fails."""
         try:
             import lightgbm as lgb
 
@@ -239,7 +235,7 @@ class ForecastingService:
 
             if len(X) < 10:  # Not enough data for ML
                 logger.info("Not enough data for LightGBM, using moving average")
-                return self._moving_average_forecast(historical_values, horizon)
+                return None
 
             X = np.array(X)
             y = np.array(y)
@@ -299,10 +295,18 @@ class ForecastingService:
 
         except ImportError:
             logger.info("LightGBM not available, using moving average")
-            return self._moving_average_forecast(historical_values, horizon)
+            return None
         except Exception as e:
             logger.warning(f"LightGBM forecast failed: {e}, falling back to moving average")
-            return self._moving_average_forecast(historical_values, horizon)
+            return None
+
+    def _forecast(self, values: np.ndarray, horizon: int) -> Tuple[str, np.ndarray, np.ndarray, np.ndarray]:
+        """The forecast with its bounds, after the name of the model that produced it."""
+        if len(values) >= MIN_DATA_POINTS_FOR_ML:
+            result = self._lightgbm_forecast(values, horizon)
+            if result is not None:
+                return ("lightgbm", *result)
+        return ("moving_average", *self._moving_average_forecast(values, horizon))
 
     def forecast_usage(
         self,
@@ -364,12 +368,8 @@ class ForecastingService:
         values = np.array([v for _, v in history_filled])
 
         # Generate forecast
-        if len(values) >= MIN_DATA_POINTS_FOR_ML:
-            logger.info("Using LightGBM forecast")
-            forecast_values, lower, upper = self._lightgbm_forecast(values, horizon_days)
-        else:
-            logger.info("Using moving average forecast")
-            forecast_values, lower, upper = self._moving_average_forecast(values, horizon_days)
+        method, forecast_values, lower, upper = self._forecast(values, horizon_days)
+        logger.info(f"Forecast made with {method}")
 
         # Generate forecast dates
         forecast_start = end_date + timedelta(days=1)
@@ -380,7 +380,7 @@ class ForecastingService:
             "provider": provider,
             "gpu_type": gpu_type,
             "horizon_days": horizon_days,
-            "forecast_method": ("lightgbm" if len(values) >= MIN_DATA_POINTS_FOR_ML else "moving_average"),
+            "forecast_method": method,
             "historical": [{"date": str(d), "value": float(v)} for d, v in zip(dates, values)],
             "forecast": [
                 {
@@ -462,12 +462,8 @@ class ForecastingService:
         values = np.array([v for _, v in history_filled])
 
         # Generate forecast
-        if len(values) >= MIN_DATA_POINTS_FOR_ML:
-            logger.info("Using LightGBM forecast")
-            forecast_values, lower, upper = self._lightgbm_forecast(values, horizon_days)
-        else:
-            logger.info("Using moving average forecast")
-            forecast_values, lower, upper = self._moving_average_forecast(values, horizon_days)
+        method, forecast_values, lower, upper = self._forecast(values, horizon_days)
+        logger.info(f"Forecast made with {method}")
 
         # Generate forecast dates
         forecast_start = end_date + timedelta(days=1)
@@ -478,7 +474,7 @@ class ForecastingService:
             "provider": provider,
             "gpu_type": gpu_type,
             "horizon_days": horizon_days,
-            "forecast_method": ("lightgbm" if len(values) >= MIN_DATA_POINTS_FOR_ML else "moving_average"),
+            "forecast_method": method,
             "historical": [{"date": str(d), "value": float(v)} for d, v in zip(dates, values)],
             "forecast": [
                 {

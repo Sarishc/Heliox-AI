@@ -61,6 +61,10 @@ flower>=2.0.0
 pytest==9.0.3
 pytest-asyncio==0.23.3
 pytest-cov==4.1.0
+# tests/test_cli_and_sdk.py runs the command-line tool (cli/) and the SDK (sdk/) against the API
+typer>=0.9.0
+keyring>=24.0.0
+requests>=2.31.0
 
 # Development tools
 black==26.10.1

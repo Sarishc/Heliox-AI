@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar
 import asyncio
+import logging
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -19,6 +20,8 @@ from app.models.job import Job
 from app.models.cost import UsageSnapshot
 from app.services.forecasting import ForecastingService
 from app.services.slack_notifications import SlackNotificationService
+
+logger = logging.getLogger(__name__)
 
 
 def _norm(value: object) -> str:

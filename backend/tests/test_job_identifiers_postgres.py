@@ -253,7 +253,7 @@ async def test_ingest_jobs_reports_inserts_then_updates_and_leaves_other_tenants
 def api(engine, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from app.auth.deps import get_current_active_user
+    from app.auth.deps import get_current_active_user, get_current_user_optional
     from app.core.db import get_db
     from app.main import app
 
@@ -280,6 +280,7 @@ def api(engine, monkeypatch):
 
     app.dependency_overrides[get_db] = _db
     app.dependency_overrides[get_current_active_user] = lambda: current["user"]
+    app.dependency_overrides[get_current_user_optional] = lambda: current["user"]
 
     def as_user(tag):
         current["user"] = users[tag]

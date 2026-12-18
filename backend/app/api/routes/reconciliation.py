@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.auth.deps import get_current_user_optional
 from app.auth.rbac import get_team_id_from_context, require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
-from app.core.audit import record_audit_event
+from app.core.audit import record_change
 from app.core.db import get_db
 from app.models.team_api_key import TeamAPIKey
 from app.services.bill_reconciliation import (
@@ -27,22 +27,6 @@ from app.services.bill_reconciliation import (
 )
 
 router = APIRouter()
-
-
-def _audit(db: Session, auth_ctx: Any, current_user: Any, action: str, metadata: dict) -> None:
-    """Invoice totals decide whether a month is flagged, so every change is recorded."""
-    if isinstance(auth_ctx, TeamAPIKey):
-        actor_type, actor_id = "api_key", str(auth_ctx.id)
-    else:
-        actor_type, actor_id = "user", str(current_user.id) if current_user else None
-    record_audit_event(
-        db,
-        team_id=get_team_id_from_context(auth_ctx),
-        actor_type=actor_type,
-        actor_id=actor_id,
-        action=action,
-        metadata=metadata,
-    )
 
 
 _MONTH = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
@@ -137,10 +121,9 @@ def put_invoice(
         note=body.note,
         user_id=current_user.id if current_user else None,
     )
-    _audit(
+    record_change(
         db,
         auth_ctx,
-        current_user,
         "invoice_total_set",
         {
             "provider": row.provider,
@@ -163,7 +146,6 @@ def remove_invoice(
     month: str = Query(..., description="YYYY-MM"),
     db: Session = Depends(get_db),
     auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
-    current_user: Any = Depends(get_current_user_optional),
 ) -> Response:
     try:
         parsed = _parse_month(month)
@@ -175,10 +157,9 @@ def remove_invoice(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No invoice total for that month")
     old_amount, provider = str(previous.amount_usd), previous.provider
     delete_invoice(db, team_id, provider, parsed)
-    _audit(
+    record_change(
         db,
         auth_ctx,
-        current_user,
         "invoice_total_removed",
         {"provider": provider, "month": month, "old_amount_usd": old_amount, "new_amount_usd": None},
     )

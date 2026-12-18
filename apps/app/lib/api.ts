@@ -5,6 +5,7 @@
  * Uses httpOnly cookies for auth - no token storage in localStorage.
  */
 
+import { goToLogin } from "@/lib/session";
 import { isDemoMode } from "./demo-mode";
 
 // ── Demo block modal integration ─────────────────────────────────────────────
@@ -87,22 +88,12 @@ function getCsrfToken(): string | null {
 }
 
 /**
- * Redirect to login on 401 (expired/missing session).
- */
-function redirectToLogin(): void {
-  if (typeof window === "undefined") return;
-  const current = window.location.pathname;
-  if (current !== "/login" && current !== "/signup") {
-    window.location.href = `/login?redirect=${encodeURIComponent(current)}`;
-  }
-}
-
-/**
  * Fetch from API with credentials (cookies), retry logic, and error handling.
  *
  * - credentials: 'include' sends httpOnly auth cookie (no tokens in localStorage)
  * - 401 triggers redirect to login
- * - Retries up to MAX_RETRIES on network/5xx errors
+ * - Reads are retried up to MAX_RETRIES on network/5xx errors. Writes are sent once:
+ *   the server may have acted on one before it failed
  *
  * @param endpoint - API endpoint path
  * @param options - Fetch options
@@ -136,7 +127,7 @@ export async function fetchApi(
     if (response.status === 401 && !skipAuthRedirect) {
       // Don't redirect in demo mode — let components handle 401 gracefully
       if (!isDemoMode()) {
-        redirectToLogin();
+        goToLogin();
         throw new Error("Session expired. Redirecting to login.");
       }
       throw new Error("Demo mode: API not available.");
@@ -159,12 +150,13 @@ export async function fetchApi(
     return response;
   };
 
+  const method = (fetchOptions.method ?? "GET").toUpperCase();
+  const retries = method === "GET" || method === "HEAD" ? MAX_RETRIES : 0;
   let lastError: unknown;
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const response = await doFetch(attempt);
-      // Retry on 5xx or network failure
-      if (response.status >= 500 && attempt < MAX_RETRIES) {
+      if (response.status >= 500 && attempt < retries) {
         await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
         continue;
       }
@@ -172,7 +164,7 @@ export async function fetchApi(
     } catch (error) {
       lastError = error;
       if (error instanceof Error && error.message.includes("Redirecting to login")) throw error;
-      if (attempt < MAX_RETRIES) {
+      if (attempt < retries) {
         await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
       } else {
         break;
@@ -234,6 +226,24 @@ export async function bootstrapDevApiKey(): Promise<void> {
   // No-op: cookie-only auth; no API key storage
 }
 
+/** What a failed response says went wrong. The API answers `message`; `detail` is FastAPI's own form. */
+export async function errorMessage(response: Response, fallback: string): Promise<string> {
+  const body = await response.json().catch(() => null);
+  const message = body?.message ?? body?.detail ?? fallback;
+  return typeof message === "string" ? message : JSON.stringify(message);
+}
+
+/** A failed API call, with the HTTP status the server answered. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 /**
  * Fetch JSON from API with error handling.
  *
@@ -248,15 +258,9 @@ export async function fetchJson<T = unknown>(
   const response = await fetchApi(endpoint, options);
 
   if (!response.ok) {
-    let detail = response.statusText;
-    try {
-      const body = await response.json();
-      detail = body?.detail ?? body?.message ?? detail;
-    } catch {
-      // ignore
-    }
-    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    throw new ApiError(await errorMessage(response, response.statusText), response.status);
   }
 
+  if (response.status === 204) return undefined as T; // deletes answer with no body
   return response.json();
 }

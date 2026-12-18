@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { fetchJson } from "@/lib/api";
 
 interface UsageBreakdown {
@@ -31,7 +32,7 @@ interface UsageSummary {
   };
 }
 
-export default function UsagePage() {
+function UsageContent() {
   const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>("");
@@ -80,7 +81,7 @@ export default function UsagePage() {
 
   if (loading) {
     return (
-      <div className="p-8">
+      <div>
         <div className="max-w-7xl mx-auto">
           <h1 className="text-3xl font-bold mb-6">Usage & Billing</h1>
           <div className="text-gray-600">Loading usage data...</div>
@@ -91,7 +92,7 @@ export default function UsagePage() {
 
   if (error) {
     return (
-      <div className="p-8">
+      <div>
         <div className="max-w-7xl mx-auto">
           <h1 className="text-3xl font-bold mb-6">Usage & Billing</h1>
           <div className="bg-red-50 border border-red-200 rounded p-4">
@@ -107,7 +108,7 @@ export default function UsagePage() {
   }
 
   return (
-    <div className="p-8">
+    <div>
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
@@ -306,5 +307,13 @@ export default function UsagePage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function UsagePage() {
+  return (
+    <EnterpriseLayout>
+      <UsageContent />
+    </EnterpriseLayout>
   );
 }

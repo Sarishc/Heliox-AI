@@ -5,7 +5,7 @@ from enum import Enum
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ReportSection(str, Enum):
@@ -17,6 +17,8 @@ class ReportSection(str, Enum):
 
 
 class ReportFilters(BaseModel):
+    """Only still readable: spend is stored per day, provider and GPU type, so these were never applied."""
+
     environment: Optional[str] = Field(default=None, max_length=100)
     model: Optional[str] = Field(default=None, max_length=255)
     team: Optional[str] = Field(default=None, max_length=255)
@@ -35,14 +37,23 @@ class SavedReportBase(BaseModel):
     config: ReportConfig
 
 
+def _refuse_filters(config: Optional[ReportConfig]) -> Optional[ReportConfig]:
+    """A report that looked filtered but covered all spend would be wrong without saying so."""
+    if config and any(config.filters.model_dump().values()):
+        raise ValueError("Reports can't be filtered by environment, model or team. Remove the filters.")
+    return config
+
+
 class SavedReportCreate(SavedReportBase):
-    pass
+    _filters = field_validator("config")(_refuse_filters)
 
 
 class SavedReportUpdate(BaseModel):
     name: Optional[str] = Field(default=None, max_length=160)
     description: Optional[str] = Field(default=None, max_length=500)
     config: Optional[ReportConfig] = None
+
+    _filters = field_validator("config")(_refuse_filters)
 
 
 class SavedReportResponse(SavedReportBase):
@@ -93,6 +104,15 @@ class ReportShareResponse(BaseModel):
     expires_at: datetime
     created_at: datetime
     share_url: str
+
+    class Config:
+        from_attributes = True
+
+
+class ReportShareLinkResponse(BaseModel):
+    id: UUID
+    expires_at: datetime
+    created_at: datetime
 
     class Config:
         from_attributes = True

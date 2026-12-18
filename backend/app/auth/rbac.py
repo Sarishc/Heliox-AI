@@ -71,7 +71,7 @@ def require_team_admin_or_api_key(
         allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN],
     )
     request.state.tenant_id = team_id
-    return TeamContext(team_id=team_id)
+    return TeamContext(team_id=team_id, user_id=current_user.id)
 
 
 def get_team_id_from_context(

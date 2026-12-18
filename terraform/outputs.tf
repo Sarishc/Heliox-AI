@@ -90,8 +90,9 @@ output "deployment_instructions" {
     Heliox has been deployed successfully!
     
     Next steps:
-    1. Point your DNS (${var.domain_name}) to: ${module.alb.alb_dns_name}
-    2. Access the application at: https://${var.domain_name}
+    1. Point a hostname for the API, covered by your ACM certificate, to: ${module.alb.alb_dns_name}
+    2. Deploy the web app (apps/app, not part of this configuration) at https://${var.domain_name}
+       with API_PROXY_TARGET set to https://<that API hostname>. It passes /api on to the API.
     3. View logs: aws logs tail ${module.cloudwatch.log_group_name} --follow
     4. Run migrations: 
        aws ecs execute-command --cluster ${module.ecs.cluster_name} \

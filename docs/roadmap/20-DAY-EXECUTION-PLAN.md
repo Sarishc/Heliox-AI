@@ -128,7 +128,7 @@ the next unblocked step by priority, then by day.
 |---|---|---|---|---|
 | HLX-049 | P1 | Golden-path Playwright test: signup -> key -> ingest -> dashboard -> forecast | done | #53 |
 | HLX-050 | P2 | Fix the frontend lint script (next lint was removed in Next 16) | todo |  |
-| HLX-051 | P3 | Burn down ESLint errors (82 reported) | todo |  |
+| HLX-051 | P3 | Burn down ESLint errors (82 reported) | in_review | #109 |
 
 ## Day 16
 
@@ -144,7 +144,7 @@ the next unblocked step by priority, then by day.
 |---|---|---|---|---|
 | HLX-055 | P3 | Archive the 68 stale root status markdown files under docs/archive | todo |  |
 | HLX-056 | P3 | Remove the committed virtualenv backend/.venv311 | blocked | Needs owner OK |
-| HLX-057 | P3 | Reduce mypy errors and make Type Check blocking for touched files | todo |  |
+| HLX-057 | P3 | Reduce mypy errors and make Type Check blocking for touched files | in_review | #110 |
 
 ## Day 18
 

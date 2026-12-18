@@ -27,7 +27,6 @@ data:
   ## Security
   CSRF_PROTECTION_ENABLED: {{ .Values.config.csrfProtectionEnabled | quote }}
   AUTH_COOKIE_SECURE: {{ .Values.config.authCookieSecure | quote }}
-  AUTH_COOKIE_MAX_AGE: {{ .Values.config.authCookieMaxAge | quote }}
 
   ## Rate limiting
   RATE_LIMIT_WINDOW_SECONDS: {{ .Values.config.rateLimitWindowSeconds | quote }}

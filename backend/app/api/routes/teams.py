@@ -192,48 +192,6 @@ def delete_team(
     crud_team.delete(db, id=team_id)
 
 
-@router.post(
-    "/{team_id}/members",
-    response_model=TeamMemberResponse,
-    summary="Add a member to a team",
-)
-def add_team_member(
-    team_id: UUID,
-    payload: TeamMemberCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-) -> Any:
-    acting = require_team_access(
-        db,
-        user=current_user,
-        team_id=team_id,
-        allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN],
-    )
-    if payload.team_id != team_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="team_id in path must match payload.team_id",
-        )
-    if payload.role == TeamRole.OWNER and acting.role != TeamRole.OWNER:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can add an owner")
-    existing = crud_team_member.get_by_team_and_user(db, team_id=team_id, user_id=payload.user_id)
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="User is already a member of this team",
-        )
-    membership = crud_team_member.create(db, obj_in=payload)
-    record_audit_event(
-        db,
-        team_id=team_id,
-        actor_type="user",
-        actor_id=str(current_user.id),
-        action="member_added",
-        metadata={"member_user_id": str(payload.user_id), "role": payload.role.value},
-    )
-    return membership
-
-
 @router.put(
     "/{team_id}/members/{member_id}",
     response_model=TeamMemberResponse,
@@ -320,6 +278,7 @@ def list_team_members(
             user_id=member.user_id,
             email=email,
             full_name=full_name,
+            is_you=member.user_id == current_user.id,
             role=member.role,
             created_at=member.created_at,
         )
@@ -546,12 +505,14 @@ def create_team_invite(
     """
     Create a team invite (owner/admin only). Returns invite link for sharing.
     """
-    require_team_access(
+    acting = require_team_access(
         db,
         user=current_user,
         team_id=team_id,
         allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN],
     )
+    if payload.role == TeamRole.OWNER and acting.role != TeamRole.OWNER:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can invite an owner")
     team = crud_team.get(db, id=team_id)
     if not team:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")

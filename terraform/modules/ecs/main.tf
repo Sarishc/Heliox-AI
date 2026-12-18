@@ -6,12 +6,12 @@
 # ECS Cluster
 resource "aws_ecs_cluster" "main" {
   name = "heliox-${var.environment}"
-  
+
   setting {
     name  = "containerInsights"
     value = "enabled"
   }
-  
+
   tags = {
     Name        = "heliox-${var.environment}-cluster"
     Environment = var.environment
@@ -23,7 +23,7 @@ resource "aws_security_group" "ecs_tasks" {
   name        = "heliox-${var.environment}-ecs-tasks-sg"
   description = "Security group for Heliox ECS tasks"
   vpc_id      = var.vpc_id
-  
+
   ingress {
     description     = "HTTP from ALB"
     from_port       = 8000
@@ -31,7 +31,7 @@ resource "aws_security_group" "ecs_tasks" {
     protocol        = "tcp"
     security_groups = [var.alb_security_group_id]
   }
-  
+
   egress {
     description = "Allow all outbound traffic"
     from_port   = 0
@@ -39,7 +39,7 @@ resource "aws_security_group" "ecs_tasks" {
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
   }
-  
+
   tags = {
     Name        = "heliox-${var.environment}-ecs-tasks-sg"
     Environment = var.environment
@@ -49,7 +49,7 @@ resource "aws_security_group" "ecs_tasks" {
 # IAM Role for ECS Task Execution
 resource "aws_iam_role" "ecs_execution" {
   name = "heliox-${var.environment}-ecs-execution-role"
-  
+
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -62,7 +62,7 @@ resource "aws_iam_role" "ecs_execution" {
       }
     ]
   })
-  
+
   tags = {
     Name        = "heliox-${var.environment}-ecs-execution-role"
     Environment = var.environment
@@ -78,7 +78,7 @@ resource "aws_iam_role_policy_attachment" "ecs_execution" {
 resource "aws_iam_role_policy" "ecs_execution_ssm" {
   name = "heliox-${var.environment}-ecs-execution-ssm"
   role = aws_iam_role.ecs_execution.id
-  
+
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -113,7 +113,7 @@ resource "aws_iam_role_policy" "ecs_execution_ssm" {
 # IAM Role for ECS Tasks (application permissions)
 resource "aws_iam_role" "ecs_task" {
   name = "heliox-${var.environment}-ecs-task-role"
-  
+
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -126,7 +126,7 @@ resource "aws_iam_role" "ecs_task" {
       }
     ]
   })
-  
+
   tags = {
     Name        = "heliox-${var.environment}-ecs-task-role"
     Environment = var.environment
@@ -137,7 +137,7 @@ resource "aws_iam_role" "ecs_task" {
 resource "aws_iam_role_policy" "ecs_task_s3" {
   name = "heliox-${var.environment}-ecs-task-s3"
   role = aws_iam_role.ecs_task.id
-  
+
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -162,7 +162,7 @@ resource "aws_iam_role_policy" "ecs_task_s3" {
 resource "aws_iam_role_policy" "ecs_task_logs" {
   name = "heliox-${var.environment}-ecs-task-logs"
   role = aws_iam_role.ecs_task.id
-  
+
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -187,30 +187,31 @@ resource "aws_ecs_task_definition" "api" {
   memory                   = var.api_memory
   execution_role_arn       = aws_iam_role.ecs_execution.arn
   task_role_arn            = aws_iam_role.ecs_task.arn
-  
+
   container_definitions = jsonencode([
     {
       name      = "api"
       image     = var.api_image
       essential = true
-      
+
       portMappings = [
         {
           containerPort = 8000
           protocol      = "tcp"
         }
       ]
-      
+
       environment = [
         { name = "ENV", value = "production" },
         { name = "DATABASE_URL", value = var.database_url },
         { name = "REDIS_URL", value = var.redis_url },
         { name = "FRONTEND_URL", value = var.frontend_url },
         { name = "API_BASE_URL", value = var.api_base_url },
+        { name = "GOOGLE_REDIRECT_URI", value = "${trimsuffix(var.frontend_url, "/")}/api/v1/auth/google/callback" },
         { name = "CORS_ENABLED", value = "true" },
         { name = "CORS_ORIGINS", value = "[\"${var.frontend_url}\"]" }
       ]
-      
+
       secrets = [
         { name = "SECRET_KEY", valueFrom = var.secret_key_arn },
         { name = "ADMIN_API_KEY", valueFrom = var.admin_api_key_arn },
@@ -220,7 +221,7 @@ resource "aws_ecs_task_definition" "api" {
         var.google_client_id_arn != "" ? { name = "GOOGLE_CLIENT_ID", valueFrom = var.google_client_id_arn } : null,
         var.google_client_secret_arn != "" ? { name = "GOOGLE_CLIENT_SECRET", valueFrom = var.google_client_secret_arn } : null
       ]
-      
+
       logConfiguration = {
         logDriver = "awslogs"
         options = {
@@ -229,7 +230,7 @@ resource "aws_ecs_task_definition" "api" {
           "awslogs-stream-prefix" = "api"
         }
       }
-      
+
       healthCheck = {
         command     = ["CMD-SHELL", "curl -f http://localhost:8000/api/v1/health || exit 1"]
         interval    = 30
@@ -239,7 +240,7 @@ resource "aws_ecs_task_definition" "api" {
       }
     }
   ])
-  
+
   tags = {
     Name        = "heliox-${var.environment}-api-task"
     Environment = var.environment
@@ -255,22 +256,23 @@ resource "aws_ecs_task_definition" "worker" {
   memory                   = var.worker_memory
   execution_role_arn       = aws_iam_role.ecs_execution.arn
   task_role_arn            = aws_iam_role.ecs_task.arn
-  
+
   container_definitions = jsonencode([
     {
       name      = "worker"
       image     = var.worker_image
       essential = true
       command   = ["celery", "-A", "app.celery_app", "worker", "--loglevel=info"]
-      
+
       environment = [
         { name = "ENV", value = "production" },
         { name = "DATABASE_URL", value = var.database_url },
         { name = "REDIS_URL", value = var.redis_url },
         { name = "FRONTEND_URL", value = var.frontend_url },
-        { name = "API_BASE_URL", value = var.api_base_url }
+        { name = "API_BASE_URL", value = var.api_base_url },
+        { name = "GOOGLE_REDIRECT_URI", value = "${trimsuffix(var.frontend_url, "/")}/api/v1/auth/google/callback" }
       ]
-      
+
       secrets = [
         { name = "SECRET_KEY", valueFrom = var.secret_key_arn },
         { name = "ADMIN_API_KEY", valueFrom = var.admin_api_key_arn },
@@ -279,7 +281,7 @@ resource "aws_ecs_task_definition" "worker" {
         var.google_client_id_arn != "" ? { name = "GOOGLE_CLIENT_ID", valueFrom = var.google_client_id_arn } : null,
         var.google_client_secret_arn != "" ? { name = "GOOGLE_CLIENT_SECRET", valueFrom = var.google_client_secret_arn } : null
       ]
-      
+
       logConfiguration = {
         logDriver = "awslogs"
         options = {
@@ -290,7 +292,7 @@ resource "aws_ecs_task_definition" "worker" {
       }
     }
   ])
-  
+
   tags = {
     Name        = "heliox-${var.environment}-worker-task"
     Environment = var.environment
@@ -306,14 +308,14 @@ resource "aws_ecs_task_definition" "beat" {
   memory                   = 512
   execution_role_arn       = aws_iam_role.ecs_execution.arn
   task_role_arn            = aws_iam_role.ecs_task.arn
-  
+
   container_definitions = jsonencode([
     {
       name      = "beat"
       image     = var.worker_image
       essential = true
       command   = ["celery", "-A", "app.celery_app", "beat", "--loglevel=info"]
-      
+
       environment = [
         { name = "ENV", value = "production" },
         { name = "DATABASE_URL", value = var.database_url },
@@ -321,13 +323,13 @@ resource "aws_ecs_task_definition" "beat" {
         { name = "FRONTEND_URL", value = var.frontend_url },
         { name = "API_BASE_URL", value = var.api_base_url }
       ]
-      
+
       secrets = [
         { name = "SECRET_KEY", valueFrom = var.secret_key_arn },
         { name = "ADMIN_API_KEY", valueFrom = var.admin_api_key_arn },
         { name = "INTEGRATIONS_ENCRYPTION_KEY", valueFrom = var.integrations_encryption_key_arn }
       ]
-      
+
       logConfiguration = {
         logDriver = "awslogs"
         options = {
@@ -338,7 +340,7 @@ resource "aws_ecs_task_definition" "beat" {
       }
     }
   ])
-  
+
   tags = {
     Name        = "heliox-${var.environment}-beat-task"
     Environment = var.environment
@@ -352,31 +354,29 @@ resource "aws_ecs_service" "api" {
   task_definition = aws_ecs_task_definition.api.arn
   desired_count   = var.api_desired_count
   launch_type     = "FARGATE"
-  
+
   network_configuration {
     subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.ecs_tasks.id]
     assign_public_ip = false
   }
-  
+
   load_balancer {
     target_group_arn = var.alb_target_group_arn
     container_name   = "api"
     container_port   = 8000
   }
-  
-  deployment_configuration {
-    maximum_percent         = 200
-    minimum_healthy_percent = 100
-  }
-  
+
+  deployment_maximum_percent         = 200
+  deployment_minimum_healthy_percent = 100
+
   enable_execute_command = true
-  
+
   tags = {
     Name        = "heliox-${var.environment}-api-service"
     Environment = var.environment
   }
-  
+
   depends_on = [var.alb_target_group_arn]
 }
 
@@ -387,20 +387,18 @@ resource "aws_ecs_service" "worker" {
   task_definition = aws_ecs_task_definition.worker.arn
   desired_count   = var.worker_desired_count
   launch_type     = "FARGATE"
-  
+
   network_configuration {
     subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.ecs_tasks.id]
     assign_public_ip = false
   }
-  
-  deployment_configuration {
-    maximum_percent         = 200
-    minimum_healthy_percent = 100
-  }
-  
+
+  deployment_maximum_percent         = 200
+  deployment_minimum_healthy_percent = 100
+
   enable_execute_command = true
-  
+
   tags = {
     Name        = "heliox-${var.environment}-worker-service"
     Environment = var.environment
@@ -412,22 +410,20 @@ resource "aws_ecs_service" "beat" {
   name            = "heliox-${var.environment}-beat"
   cluster         = aws_ecs_cluster.main.id
   task_definition = aws_ecs_task_definition.beat.arn
-  desired_count   = 1  # Always 1 for scheduler
+  desired_count   = 1 # Always 1 for scheduler
   launch_type     = "FARGATE"
-  
+
   network_configuration {
     subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.ecs_tasks.id]
     assign_public_ip = false
   }
-  
-  deployment_configuration {
-    maximum_percent         = 100
-    minimum_healthy_percent = 0
-  }
-  
+
+  deployment_maximum_percent         = 100
+  deployment_minimum_healthy_percent = 0
+
   enable_execute_command = true
-  
+
   tags = {
     Name        = "heliox-${var.environment}-beat-service"
     Environment = var.environment
@@ -451,8 +447,8 @@ resource "aws_cloudwatch_metric_alarm" "api_cpu_high" {
   }
 
   alarm_description = "API service CPU utilization > 80%"
-  alarm_actions      = var.alarm_sns_topic_arn != "" ? [var.alarm_sns_topic_arn] : []
-  ok_actions         = var.alarm_sns_topic_arn != "" ? [var.alarm_sns_topic_arn] : []
+  alarm_actions     = var.alarm_sns_topic_arn != "" ? [var.alarm_sns_topic_arn] : []
+  ok_actions        = var.alarm_sns_topic_arn != "" ? [var.alarm_sns_topic_arn] : []
 }
 
 resource "aws_cloudwatch_metric_alarm" "api_memory_high" {
@@ -471,12 +467,11 @@ resource "aws_cloudwatch_metric_alarm" "api_memory_high" {
   }
 
   alarm_description = "API service memory utilization > 80%"
-  alarm_actions      = var.alarm_sns_topic_arn != "" ? [var.alarm_sns_topic_arn] : []
-  ok_actions         = var.alarm_sns_topic_arn != "" ? [var.alarm_sns_topic_arn] : []
+  alarm_actions     = var.alarm_sns_topic_arn != "" ? [var.alarm_sns_topic_arn] : []
+  ok_actions        = var.alarm_sns_topic_arn != "" ? [var.alarm_sns_topic_arn] : []
 }
 
 resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
-  count               = var.alb_arn_suffix != "" ? 1 : 0
   alarm_name          = "heliox-${var.environment}-alb-5xx-errors"
   comparison_operator = "GreaterThanThreshold"
   evaluation_periods  = 2
@@ -491,8 +486,8 @@ resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
   }
 
   alarm_description = "ALB 5xx error rate elevated"
-  alarm_actions      = var.alarm_sns_topic_arn != "" ? [var.alarm_sns_topic_arn] : []
-  ok_actions         = var.alarm_sns_topic_arn != "" ? [var.alarm_sns_topic_arn] : []
+  alarm_actions     = var.alarm_sns_topic_arn != "" ? [var.alarm_sns_topic_arn] : []
+  ok_actions        = var.alarm_sns_topic_arn != "" ? [var.alarm_sns_topic_arn] : []
 }
 
 # Auto Scaling for API Service
@@ -510,7 +505,7 @@ resource "aws_appautoscaling_policy" "api_cpu" {
   resource_id        = aws_appautoscaling_target.api.resource_id
   scalable_dimension = aws_appautoscaling_target.api.scalable_dimension
   service_namespace  = aws_appautoscaling_target.api.service_namespace
-  
+
   target_tracking_scaling_policy_configuration {
     predefined_metric_specification {
       predefined_metric_type = "ECSServiceAverageCPUUtilization"

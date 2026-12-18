@@ -8,12 +8,13 @@ the same as a job that doesn't exist.
 from typing import Any, List, Literal, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.auth.deps import get_current_active_user
+from app.auth.deps import get_current_active_user, get_current_user_optional
 from app.core.db import get_db
-from app.core.tenant import require_team_access
+from app.core.security import get_team_api_key_if_present
+from app.core.tenant import get_effective_team_id, require_team_access
 from app.crud import job as crud_job
 from app.crud.job import DuplicateJobIdError
 from app.models.team_member import TeamMember, TeamRole
@@ -30,8 +31,30 @@ def _member_team_ids(db: Session, user: User) -> List[UUID]:
     return [m.team_id for m in db.query(TeamMember.team_id).filter(TeamMember.user_id == user.id).all()]
 
 
-def _get_job_or_404(db: Session, user: User, job_id: UUID):
-    job = crud_job.get_for_teams(db, id=job_id, team_ids=_member_team_ids(db, user))
+def readable_team_ids(
+    db: Session = Depends(get_db),
+    x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
+    user: Optional[User] = Depends(get_current_user_optional),
+) -> List[UUID]:
+    """The teams whose jobs the caller may read: an API key's own team, or all of a signed-in user's."""
+    if x_api_key:
+        try:
+            return [get_effective_team_id(get_team_api_key_if_present(x_api_key, db))]
+        except HTTPException as exc:
+            # As elsewhere, a key that isn't valid gives way to the session
+            if exc.status_code != status.HTTP_401_UNAUTHORIZED or not user:
+                raise
+    if user:
+        return _member_team_ids(db, user)
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def _get_job_or_404(db: Session, team_ids: List[UUID], job_id: UUID):
+    job = crud_job.get_for_teams(db, id=job_id, team_ids=team_ids)
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
     return job
@@ -45,19 +68,18 @@ def list_jobs(
     team_id: Optional[UUID] = Query(None, description="Filter by team ID"),
     status: Optional[JobStatus] = Query(None, description="Filter by status"),
     provider: Optional[str] = Query(None, max_length=100, description="Filter by provider (case-insensitive)"),
-    current_user: User = Depends(get_current_active_user),
+    team_ids: List[UUID] = Depends(readable_team_ids),
 ) -> Any:
     """
-    List jobs in the caller's teams, newest first.
+    List jobs in the caller's teams, newest first. Takes a session or a team API key.
 
     Filters (team_id, status, provider) only narrow the caller's own teams;
     ``total`` and ``has_more`` are computed under exactly the same predicate.
     """
     if team_id:
-        require_team_access(db, user=current_user, team_id=team_id)
+        if team_id not in team_ids:
+            raise HTTPException(status_code=403, detail="User is not a member of this team")
         team_ids = [team_id]
-    else:
-        team_ids = _member_team_ids(db, current_user)
 
     jobs, total = crud_job.list_for_teams(
         db, team_ids=team_ids, status=status, provider=provider, skip=skip, limit=limit
@@ -92,11 +114,9 @@ def create_job(
 
 
 @router.get("/{job_id}", response_model=Job, summary="Get a job by ID")
-def read_job(
-    *, db: Session = Depends(get_db), job_id: UUID, current_user: User = Depends(get_current_active_user)
-) -> Any:
-    """Get a job in one of the caller's teams."""
-    return _get_job_or_404(db, current_user, job_id)
+def read_job(*, db: Session = Depends(get_db), job_id: UUID, team_ids: List[UUID] = Depends(readable_team_ids)) -> Any:
+    """Get a job in one of the caller's teams. Takes a session or a team API key."""
+    return _get_job_or_404(db, team_ids, job_id)
 
 
 @router.put("/{job_id}", response_model=Job, summary="Update a job")
@@ -111,7 +131,7 @@ def update_job(
     Update a job (owner/admin). Typical use: mark a running job completed or
     failed and set end_time. team_id and job_id can't be changed.
     """
-    job = _get_job_or_404(db, current_user, job_id)
+    job = _get_job_or_404(db, _member_team_ids(db, current_user), job_id)
     require_team_access(db, user=current_user, team_id=job.team_id, allowed_roles=MUTATING_ROLES)
     changes = job_in.model_dump(exclude_unset=True)
     try:
@@ -126,6 +146,6 @@ def delete_job(
     *, db: Session = Depends(get_db), job_id: UUID, current_user: User = Depends(get_current_active_user)
 ) -> None:
     """Delete a job (owner/admin)."""
-    job = _get_job_or_404(db, current_user, job_id)
+    job = _get_job_or_404(db, _member_team_ids(db, current_user), job_id)
     require_team_access(db, user=current_user, team_id=job.team_id, allowed_roles=MUTATING_ROLES)
     crud_job.delete_by_team(db, id=job.id, team_id=job.team_id)

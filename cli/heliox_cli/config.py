@@ -21,6 +21,7 @@ class HelioxConfig(BaseModel):
     team_id: str = Field(default="")
     email: str = Field(default="")
     team_name: str = Field(default="")
+    key_id: str = Field(default="")
     default_output: str = Field(default="table")
 
 
@@ -43,34 +44,36 @@ def save_config(config: HelioxConfig) -> None:
 
 
 def get_api_key() -> Optional[str]:
-    """Read API key from keyring, falling back to HELIOX_API_KEY env var."""
+    """The API key: HELIOX_API_KEY, then the OS keyring, then the file used where there is no keyring."""
     env_key = os.environ.get("HELIOX_API_KEY")
     if env_key:
         return env_key
     try:
         import keyring
-        return keyring.get_password(_KEYRING_SERVICE, _KEYRING_KEY)
+        key = keyring.get_password(_KEYRING_SERVICE, _KEYRING_KEY)
+        if key:
+            return key
     except Exception:
-        return None
+        pass
+    fallback = _CONFIG_DIR / ".credentials"
+    return fallback.read_text().strip() if fallback.exists() else None
 
 
 def save_api_key(key: str) -> None:
-    """Store API key in the OS keyring (never written to disk)."""
+    """Store the API key in the OS keyring, or in a file only this user can read where there is none."""
+    fallback = _CONFIG_DIR / ".credentials"
     try:
         import keyring
         keyring.set_password(_KEYRING_SERVICE, _KEYRING_KEY, key)
-    except Exception as exc:
-        # Keyring unavailable — warn and fall back to file-based storage
-        import warnings
-        warnings.warn(
-            f"keyring unavailable ({exc}); storing API key in config file (less secure).",
-            stacklevel=2,
-        )
-        cfg = load_config()
+        fallback.unlink(missing_ok=True)
+    except Exception:
+        from heliox_cli.output import print_warning
+
+        print_warning(f"This computer has no keyring, so the API key is stored in {fallback}.")
         _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        fallback = _CONFIG_DIR / ".credentials"
-        fallback.write_text(key)
-        fallback.chmod(0o600)
+        fallback.unlink(missing_ok=True)
+        with os.fdopen(os.open(fallback, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+            f.write(key)
 
 
 def delete_api_key() -> None:

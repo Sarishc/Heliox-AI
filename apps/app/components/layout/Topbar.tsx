@@ -8,30 +8,49 @@
 import { useEffect, useState } from "react";
 import { Search, ChevronDown, Moon, Sun, Menu, LogOut, Clock3 } from "lucide-react";
 import { fetchJson } from "@/lib/api";
+import { markSignedOut } from "@/lib/session";
+import { chooseTeam, forgetTeam, teamFromCookies } from "@/lib/team";
 import { Button } from "../ui/Button";
+import { openCommandPalette } from "../ui/CommandPalette";
 import { DemoModeToggle } from "../ui/DemoModeToggle";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useDashboardFilters } from "@/components/DashboardFiltersContext";
 
 interface TopbarProps {
   teamName?: string;
+  menuOpen?: boolean;
   onMenuClick?: () => void;
 }
 
-export function Topbar({ teamName: teamNameProp, onMenuClick }: TopbarProps) {
+export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: TopbarProps) {
   // The signed-in user's real team; a prop overrides it (e.g. the hosted demo tenant)
-  const [loadedTeamName, setLoadedTeamName] = useState<string | null>(null);
+  const [teams, setTeams] = useState<{ id: string; name: string }[]>([]);
+  const [teamId, setTeamId] = useState<string | null>(null);
+
+  // Every tab sends the same team cookie. A tab left open on the old team must not act on the new one.
+  useEffect(() => {
+    const shown = teamFromCookies(document.cookie);
+    const reloadIfSwitched = () => {
+      if (teamFromCookies(document.cookie) !== shown) window.location.reload();
+    };
+    window.addEventListener("focus", reloadIfSwitched);
+    document.addEventListener("visibilitychange", reloadIfSwitched);
+    return () => {
+      window.removeEventListener("focus", reloadIfSwitched);
+      document.removeEventListener("visibilitychange", reloadIfSwitched);
+    };
+  }, []);
   useEffect(() => {
     if (teamNameProp) return;
     let cancelled = false;
-    fetchJson<{ team_id: string }>("/api/v1/me", { skipAuthRedirect: true })
-      .then((me) =>
-        me.team_id
-          ? fetchJson<{ name: string }>(`/api/v1/teams/${me.team_id}`, { skipAuthRedirect: true })
-          : null
-      )
-      .then((team) => {
-        if (!cancelled && team?.name) setLoadedTeamName(team.name);
+    Promise.all([
+      fetchJson<{ team_id: string }>("/api/v1/me", { skipAuthRedirect: true }),
+      fetchJson<{ id: string; name: string }[]>("/api/v1/teams/", { skipAuthRedirect: true }),
+    ])
+      .then(([me, mine]) => {
+        if (cancelled) return;
+        setTeamId(me.team_id);
+        setTeams([...mine].sort((a, b) => a.name.localeCompare(b.name)));
       })
       .catch(() => {
         // Keep the neutral label; the page's own requests report auth or network problems
@@ -40,7 +59,7 @@ export function Topbar({ teamName: teamNameProp, onMenuClick }: TopbarProps) {
       cancelled = true;
     };
   }, [teamNameProp]);
-  const teamName = teamNameProp ?? loadedTeamName ?? "Workspace";
+  const teamName = teamNameProp ?? teams.find((team) => team.id === teamId)?.name ?? "Workspace";
   const [darkMode, setDarkMode] = useState(true);
   const [userOpen, setUserOpen] = useState(false);
   const { setStartDate, setEndDate } = useDashboardFilters();
@@ -52,6 +71,8 @@ export function Topbar({ teamName: teamNameProp, onMenuClick }: TopbarProps) {
     } catch {
       // ignore
     }
+    markSignedOut();
+    forgetTeam();
     window.location.href = "/login";
   };
 
@@ -83,6 +104,9 @@ export function Topbar({ teamName: teamNameProp, onMenuClick }: TopbarProps) {
         <div className="flex flex-1 items-center gap-3">
           <button
             onClick={onMenuClick}
+            aria-label="Open menu"
+            aria-expanded={menuOpen}
+            aria-controls="main-menu"
             className="lg:hidden rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted"
           >
             <Menu className="h-5 w-5" />
@@ -94,22 +118,14 @@ export function Topbar({ teamName: teamNameProp, onMenuClick }: TopbarProps) {
               className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
               style={{ color: "var(--heliox-text-muted)" }}
             />
-            <input
-              type="text"
-              placeholder="Search or jump to…"
-              className="w-full rounded-sm py-1.5 pl-9 pr-10 text-[12px] outline-none transition-colors duration-150"
-              style={{
-                background: "var(--card)",
-                border: "1px solid var(--border)",
-                color: "var(--foreground)",
-              }}
-              onFocus={(e) => {
-                (e.target as HTMLInputElement).style.borderColor = "#6366f1";
-              }}
-              onBlur={(e) => {
-                (e.target as HTMLInputElement).style.borderColor = "var(--border)";
-              }}
-            />
+            <button
+              type="button"
+              onClick={openCommandPalette}
+              aria-keyshortcuts="Meta+K Control+K"
+              className="w-full truncate rounded-sm border border-border bg-card py-1.5 pl-9 pr-10 text-left text-[12px] text-muted-foreground transition-colors duration-150 hover:border-[#6366f1]"
+            >
+              Jump to a page…
+            </button>
             <kbd
               className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-1.5 py-0.5 text-[10px] font-medium"
               style={{
@@ -126,30 +142,35 @@ export function Topbar({ teamName: teamNameProp, onMenuClick }: TopbarProps) {
         {/* ── Right: controls ───────────────────────── */}
         <div className="flex items-center gap-2">
 
-          {/* Team selector */}
-          <button
-            className="hidden sm:flex items-center gap-2 rounded-sm px-2.5 py-1 text-[12px] font-medium transition-colors duration-150"
-            style={{
-              background: "var(--card)",
-              border: "1px solid var(--border)",
-              color: "var(--foreground)",
-            }}
-            onMouseEnter={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.borderColor = "#6366f1";
-            }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.borderColor = "var(--border)";
-            }}
-          >
+          {/* Team: a choice only for people in several teams */}
+          <div className="flex min-w-0 items-center gap-2 rounded-sm border border-border bg-card px-2 py-1 text-[12px] font-medium text-foreground sm:px-2.5">
             <span
-              className="flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-bold text-white"
+              aria-hidden="true"
+              className="hidden h-5 w-5 items-center justify-center rounded-md text-[10px] font-bold text-white sm:flex"
               style={{ background: "linear-gradient(135deg, #6366f1, #8b5cf6)" }}
             >
               {teamName.charAt(0)}
             </span>
-            <span className="max-w-[100px] truncate">{teamName}</span>
-            <ChevronDown className="h-3.5 w-3.5" style={{ color: "var(--muted-foreground)" }} />
-          </button>
+            {teams.length > 1 ? (
+              <select
+                aria-label="Team"
+                value={teamId ?? ""}
+                onChange={(event) => {
+                  chooseTeam(event.target.value);
+                  window.location.reload(); // every figure on the page belongs to the other team
+                }}
+                className="max-w-[130px] truncate bg-card outline-none"
+              >
+                {teams.map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="max-w-[100px] truncate">{teamName}</span>
+            )}
+          </div>
 
           {/* Demo mode toggle */}
           <DemoModeToggle />

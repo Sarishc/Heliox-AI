@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models.cost import CostSnapshot
+from app.services.activation import record as record_activation
 
 logger = logging.getLogger(__name__)
 
@@ -223,6 +224,7 @@ class CostIngestionService:
             else:
                 self.db.add(CostSnapshot(**normalized_data))
 
+        record_activation(self.db, normalized_data["team_id"], "first_data")
         return "updated" if existing else "inserted"
 
     @staticmethod

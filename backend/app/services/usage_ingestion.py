@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.models.cost import UsageSnapshot
 from app.schemas.ingest import UsageMetric
+from app.services.activation import record as record_activation
 
 logger = logging.getLogger(__name__)
 
@@ -80,5 +81,7 @@ class UsageIngestionService:
                 updated += 1
             else:
                 inserted += 1
+        if metrics:
+            record_activation(self.db, team_id, "first_data")
         self.db.commit()
         return {"inserted": inserted, "updated": updated, "total": len(metrics)}

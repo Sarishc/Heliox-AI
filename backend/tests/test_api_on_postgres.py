@@ -142,18 +142,24 @@ def _team_state(client):
     return team["name"], team["monthly_budget_usd"], len(keys)
 
 
-def test_onboarding_refuses_another_teams_name_without_changing_anything(pg_api):
+def test_onboarding_allows_another_customers_team_name(pg_api):
+    """HLX-054: names are per owner, so another customer's name is neither refused nor revealed."""
     import uuid
 
-    first = pg_api.signed_in("taken-name")
-    taken = f"Taken {uuid.uuid4().hex[:8]}"
-    assert _welcome(first, taken).status_code == 201
+    first = pg_api.signed_in("first-name")
+    shared = f"Shared {uuid.uuid4().hex[:8]}"
+    assert _welcome(first, shared).status_code == 201
+    second = pg_api.signed_in("same-name")
+    res = _welcome(second, shared)
+    assert res.status_code == 201, res.text
 
-    second = pg_api.signed_in("wants-name")
-    before = _team_state(second)
-    refused = _welcome(second, taken)
+
+def test_onboarding_refuses_a_reserved_name_without_changing_anything(pg_api):
+    client = pg_api.signed_in("reserved-name")
+    before = _team_state(client)
+    refused = _welcome(client, "Acme ML Platform")
     assert refused.status_code == 400, refused.text
-    assert _team_state(second) == before
+    assert _team_state(client) == before
 
 
 def test_onboarding_conflict_leaves_name_and_budget_alone(pg_api):

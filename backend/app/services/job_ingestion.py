@@ -18,6 +18,7 @@ import logging
 logger = logging.getLogger(__name__)
 from app.models.job import Job
 from app.models.team import Team
+from app.models.team_member import TeamMember
 
 
 class TeamData(BaseModel):
@@ -122,6 +123,20 @@ class JobIngestionService:
             logger.error(f"Mock job data validation failed: {e}")
             raise ValueError(f"Mock job data validation failed: {e}")
 
+    async def _find_mock_team(self, name: str) -> Team | None:
+        """
+        A team an earlier mock import made: same name, no members, not a platform team. Names are
+        only unique per owner (HLX-054), so a customer team with this name is never reused.
+        """
+        has_members = select(TeamMember.id).where(TeamMember.team_id == Team.id).exists()
+        result = await self.db_session.execute(
+            select(Team)
+            .where(Team.name == name, Team.platform_role.is_(None), ~has_members)
+            .order_by(Team.created_at)
+            .limit(1)
+        )
+        return result.scalars().first()
+
     async def get_or_create_team(self, team_data: TeamData) -> Team:
         """
         Get existing team by name or create a new one.
@@ -132,9 +147,7 @@ class JobIngestionService:
         Returns:
             Team: Existing or newly created team
         """
-        # Check if team exists
-        result = await self.db_session.execute(select(Team).where(Team.name == team_data.name))
-        team = result.scalar_one_or_none()
+        team = await self._find_mock_team(team_data.name)
 
         if team:
             logger.debug(f"Team '{team_data.name}' already exists (ID: {team.id})")
@@ -233,9 +246,7 @@ class JobIngestionService:
 
         for team_data in mock_data.teams:
             try:
-                # Check if team exists before creating
-                result = await self.db_session.execute(select(Team).where(Team.name == team_data.name))
-                existing_team = result.scalar_one_or_none()
+                existing_team = await self._find_mock_team(team_data.name)
 
                 if existing_team:
                     team = existing_team

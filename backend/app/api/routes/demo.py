@@ -40,7 +40,14 @@ public_router = APIRouter()  # mounted at /api/v1/demo (no auth)
 
 # ── constants ─────────────────────────────────────────────────────────────────
 
-DEMO_TEAM_NAME = "Acme ML Platform"
+from app.services.team_names import (  # noqa: E402
+    DEMO_ROLE,
+    DEMO_TEAM_NAME,
+    LOAD_TEST_ROLE,
+    LOAD_TEST_TEAM_NAME,
+    platform_team,
+)
+
 DEMO_USER_EMAIL = "demo@heliox.ai"
 DEMO_USER_PASSWORD = "demo"
 
@@ -183,9 +190,9 @@ def _fp(val: str) -> str:
 def _seed_demo_team_and_user(db: Session) -> tuple[Team, User, str]:
     """Create or refresh demo team + user. Returns (team, user, raw_api_key)."""
     # Team
-    team = db.query(Team).filter(Team.name == DEMO_TEAM_NAME).first()
+    team = platform_team(db, DEMO_ROLE)
     if not team:
-        team = Team(id=uuid4(), name=DEMO_TEAM_NAME, monthly_budget_usd=Decimal("50000.00"))
+        team = Team(id=uuid4(), name=DEMO_TEAM_NAME, monthly_budget_usd=Decimal("50000.00"), platform_role=DEMO_ROLE)
         db.add(team)
     else:
         team.monthly_budget_usd = Decimal("50000.00")
@@ -579,9 +586,9 @@ def seed_demo_data(
     load_test_api_key = None
     if create_load_test_key:
         try:
-            lt_team = db.query(Team).filter(Team.name == "LoadTest").first()
+            lt_team = platform_team(db, LOAD_TEST_ROLE)
             if not lt_team:
-                lt_team = Team(id=uuid4(), name="LoadTest")
+                lt_team = Team(id=uuid4(), name=LOAD_TEST_TEAM_NAME, platform_role=LOAD_TEST_ROLE)
                 db.add(lt_team)
                 db.flush()
             db.query(TeamAPIKey).filter(
@@ -681,7 +688,7 @@ def get_demo_teams(
     if settings.ENV != "dev":
         raise HTTPException(status_code=403, detail="Dev only.")
     teams = db.query(Team).filter(Team.sso_enabled.is_(True)).all()
-    demo_team = db.query(Team).filter(Team.name == DEMO_TEAM_NAME).first()
+    demo_team = platform_team(db, DEMO_ROLE)
     return {
         "teams": [{"id": str(t.id), "name": t.name} for t in teams],
         "demo_team_id": str(demo_team.id) if demo_team else None,

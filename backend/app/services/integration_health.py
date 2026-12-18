@@ -28,6 +28,8 @@ from app.models.audit_log import AuditLog
 logger = logging.getLogger(__name__)
 
 STALE_AFTER = timedelta(hours=36)
+# A worker normally starts a queued sync within seconds
+WAITING_AFTER = timedelta(minutes=5)
 ALERT_ACTION = "integration_stale_alerted"
 _DETAIL_MAX = 300
 
@@ -116,6 +118,9 @@ class ConnectionHealth(BaseModel):
     last_sync_at: Optional[datetime] = None
     rows_imported_last_sync: Optional[int] = None
     error: Optional[Dict[str, str]] = None
+    # HLX-030: the sync in progress, if any. "waiting": queued for a while and no worker has started it.
+    sync: Optional[Literal["queued", "waiting", "running", "retrying"]] = None
+    sync_since: Optional[datetime] = None
 
 
 class HealthSummaryResponse(BaseModel):
@@ -149,6 +154,24 @@ def _rows_last_success(db: Session, connection_id: UUID) -> Optional[int]:
     return int(saved) if isinstance(saved, (int, float)) else None
 
 
+def _open_sync(db: Session, connection_id: UUID, now: datetime) -> Dict[str, Any]:
+    """The state of the connection's latest sync, if it hasn't ended."""
+    run = (
+        db.query(IntegrationSyncRun)
+        .filter(IntegrationSyncRun.connection_id == connection_id, IntegrationSyncRun.pipeline == "legacy")
+        .order_by(IntegrationSyncRun.started_at.desc())
+        .first()
+    )
+    if run is None or _status(run.status) != SyncStatus.RUNNING.value:
+        return {}
+    since = _aware(run.started_at)
+    if run.fetch_started_at is None:
+        state = "waiting" if now - since > WAITING_AFTER else "queued"
+    else:
+        state = "retrying" if run.error else "running"
+    return {"sync": state, "sync_since": since}
+
+
 def _assess(db: Session, c: IntegrationConnection, now: datetime) -> ConnectionHealth:
     last_ok = _aware(c.last_successful_sync_at)
     reference = last_ok or _aware(c.created_at)
@@ -176,6 +199,7 @@ def _assess(db: Session, c: IntegrationConnection, now: datetime) -> ConnectionH
         last_sync_at=_aware(c.last_sync_at),
         rows_imported_last_sync=_rows_last_success(db, c.id) if last_ok else None,
         error=plain_error(c.last_error) if health in ("failing", "stale") else None,
+        **_open_sync(db, c.id, now),
     )
 
 

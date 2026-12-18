@@ -14,7 +14,6 @@ import {
   XCircle,
   AlertCircle,
   ExternalLink,
-  Settings as SettingsIcon,
   Cloud,
 } from "lucide-react";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
@@ -70,7 +69,17 @@ interface ConnectionHealth {
   last_successful_sync_at: string | null;
   rows_imported_last_sync: number | null;
   error: { message: string; detail: string } | null;
+  // HLX-030: the sync in progress, if any
+  sync?: "queued" | "waiting" | "running" | "retrying" | null;
+  sync_since?: string | null;
 }
+
+const SYNC_TEXT = {
+  queued: "A sync is about to start.",
+  waiting: "A sync is waiting to start and nothing has picked it up yet. Your data is safe, but it isn't being updated.",
+  running: "A sync is running.",
+  retrying: "The provider didn't answer as expected. Heliox tries this sync again by itself.",
+} as const;
 
 function IntegrationsContent() {
   const [available, setAvailable] = useState<AvailableIntegration[]>([]);
@@ -90,6 +99,28 @@ function IntegrationsContent() {
     loadData();
   }, []);
 
+  // Health is extra detail: if it can't load, the page keeps what it shows
+  async function loadHealth() {
+    const request = ++healthRequest.current;
+    try {
+      const res = await fetchJson<{ connections: ConnectionHealth[] }>("/api/v1/integrations/health-summary");
+      if (request === healthRequest.current) {
+        setHealth(Object.fromEntries(res.connections.map((h) => [h.connection_id, h])));
+      }
+    } catch {}
+  }
+
+  // While a sync is in progress, follow it; when it ends, read the connections again
+  const followed = Object.values(health).some((h) => h.sync);
+  const wasFollowed = useRef(false);
+  useEffect(() => {
+    if (wasFollowed.current && !followed) void loadData();
+    wasFollowed.current = followed;
+    if (!followed) return;
+    const timer = setInterval(() => void loadHealth(), 15_000);
+    return () => clearInterval(timer);
+  }, [followed]);
+
   async function loadData() {
     setLoading(true);
     try {
@@ -99,17 +130,7 @@ function IntegrationsContent() {
       ]);
       setAvailable(availableData);
       setConnections(connectionsResponse?.connections ?? []);
-      // Health is extra detail: if it can't load, the cards still show the basic status
-      const request = ++healthRequest.current;
-      fetchJson<{ connections: ConnectionHealth[] }>("/api/v1/integrations/health-summary")
-        .then((res) => {
-          if (request === healthRequest.current) {
-            setHealth(Object.fromEntries(res.connections.map((h) => [h.connection_id, h])));
-          }
-        })
-        .catch(() => {
-          if (request === healthRequest.current) setHealth({});
-        });
+      await loadHealth();
     } catch (err: any) {
       console.error("Failed to load integrations:", err);
       if (!isDemoMode()) showError("Failed to load", err.message || "Could not load integrations");
@@ -138,16 +159,14 @@ function IntegrationsContent() {
 
   async function handleSync(connectionId: string) {
     setSyncing((prev) => ({ ...prev, [connectionId]: true }));
-    showInfo("Sync started", "Integration sync is now running...");
-    
     try {
       await fetchJson(`/api/v1/integrations/${connectionId}/sync`, {
         method: "POST",
       });
-      showSuccess("Sync complete", "Integration data has been updated");
+      showInfo("Sync requested", "It runs in the background. This page shows how it goes.");
       await loadData();
     } catch (err: any) {
-      showError("Sync failed", err.message || "Could not sync integration");
+      showError("Sync not started", err.message || "Could not start the sync");
     } finally {
       setSyncing((prev) => ({ ...prev, [connectionId]: false }));
     }
@@ -491,6 +510,17 @@ function ConnectionCard({
           )}
         </div>
 
+        {health?.sync && (
+          <p
+            role="status"
+            data-testid="sync-state"
+            className={`text-xs mb-3 ${health.sync === "waiting" ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}`}
+          >
+            {SYNC_TEXT[health.sync]}
+            {health.sync_since && ` Requested ${new Date(health.sync_since).toLocaleString()}.`}
+          </p>
+        )}
+
         {health?.error ? (
           <div
             role="status"
@@ -524,13 +554,6 @@ function ConnectionCard({
             icon={<RefreshCw className="w-4 h-4" />}
           >
             Sync Now
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<SettingsIcon className="w-4 h-4" />}
-          >
-            Configure
           </Button>
           <Button
             variant="ghost"

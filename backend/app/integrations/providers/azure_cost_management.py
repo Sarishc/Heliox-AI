@@ -430,7 +430,10 @@ class AzureCostManagementIntegration(IntegrationBase):
                         )
                         if resp.status_code != 200:
                             raise IntegrationSyncError(
-                                f"Subscription {sub_id}: {_azure_error(resp)}", provider="azure", operation="sync"
+                                f"Subscription {sub_id}: {_azure_error(resp)}",
+                                provider="azure",
+                                operation="sync",
+                                transient=resp.status_code == 429 or resp.status_code >= 500,
                             )
                         properties = resp.json().get("properties", {})
                         rows.extend(properties.get("rows", []))

@@ -51,7 +51,7 @@ def _normalize_thresholds(values: list[float]) -> list[float]:
     return sorted(set(cleaned))
 
 
-@router.get("", response_model=list[BudgetPolicyResponse])
+@router.get("", summary="List budgets", response_model=list[BudgetPolicyResponse])
 def list_policies(
     db: Session = Depends(get_db),
     team_api_key: Union[TeamAPIKey, TeamContext] = Depends(verify_team_api_key_or_session),
@@ -60,7 +60,7 @@ def list_policies(
     return db.query(BudgetPolicy).filter(BudgetPolicy.team_id == team_id).order_by(BudgetPolicy.created_at.desc()).all()
 
 
-@router.post("", response_model=BudgetPolicyResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", summary="Create a budget", response_model=BudgetPolicyResponse, status_code=status.HTTP_201_CREATED)
 def create_policy(
     payload: BudgetPolicyCreate,
     db: Session = Depends(get_db),
@@ -145,7 +145,7 @@ def disable_policy(
     record_change(db, auth_ctx, "budget_disabled", _described(policy))
 
 
-@router.get("/status", response_model=list[BudgetStatus])
+@router.get("/status", summary="Spend against each budget", response_model=list[BudgetStatus])
 def get_budget_status(
     as_of: Optional[date] = Query(None),
     include_explain: bool = Query(False, description="Include metric explainability payload"),

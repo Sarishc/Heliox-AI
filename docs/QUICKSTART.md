@@ -39,7 +39,7 @@ docker compose up -d --build
 docker compose exec api alembic upgrade head
 ```
 
-The API is now on `http://localhost:8000` (interactive docs at `http://localhost:8000/docs`).
+The API is now on `http://localhost:8000` (API reference at `http://localhost:8000/docs`).
 
 ## 2. Create your account and sign in
 

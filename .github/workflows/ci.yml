@@ -157,6 +157,11 @@ jobs:
             --cov-report=term-missing:skip-covered \
             -q
 
+      - name: Run the command-line tool's own tests
+        run: |
+          cd cli
+          python -m pytest tests/ -q
+
       # Same suite with the app tests on a throwaway PostgreSQL database (production's engine),
       # so SQLite-only behaviour cannot hide a bug. conftest creates and drops the database.
       - name: Run tests on PostgreSQL

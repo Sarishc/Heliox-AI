@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { fetchJson } from "@/lib/api";
+import { samlMetadataUrl } from "@/lib/saml";
 
 interface SSOSettings {
   team_id: string;
@@ -64,7 +65,8 @@ export default function AuthenticationSettingsPage() {
           setSamlEntityId(saml.idp_entity_id);
           setSamlSsoUrl(saml.idp_sso_url);
           setSamlEnabled(saml.enabled);
-          setSamlDefaultRole(saml.default_role);
+          // Owner is no longer an allowed default; sign-in already treats it as admin
+          setSamlDefaultRole(saml.default_role === "owner" ? "admin" : saml.default_role);
         } catch {
           setSamlConfig(null);
         }
@@ -374,7 +376,6 @@ export default function AuthenticationSettingsPage() {
                 >
                   <option value="viewer">Viewer</option>
                   <option value="admin">Admin</option>
-                  <option value="owner">Owner</option>
                 </select>
               </div>
             </div>
@@ -400,7 +401,7 @@ export default function AuthenticationSettingsPage() {
           <div className="mt-4 p-3 bg-gray-50 rounded-lg text-xs text-gray-600">
             <strong>SP Metadata URL:</strong>{" "}
             {typeof window !== "undefined" && settings?.team_id
-              ? `${process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"}/api/v1/auth/saml/metadata?team_id=${settings.team_id}`
+              ? samlMetadataUrl(settings.team_id, window.location.origin, process.env.NEXT_PUBLIC_API_BASE_URL)
               : "—"}
           </div>
         </div>

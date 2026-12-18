@@ -1,12 +1,15 @@
 """Application configuration management using Pydantic Settings."""
 
 import ipaddress
+import logging
 from functools import lru_cache
 from typing import List, Optional
 from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
 
 _LOCAL_HOSTNAMES = {"localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback"}
 
@@ -217,7 +220,7 @@ class Settings(BaseSettings):
     )
     FRONTEND_URL: str = Field(default="http://localhost:3000", description="Frontend URL for OAuth redirects")
 
-    # CSRF (enabled in production; set CSRF_PROTECTION_ENABLED=true for staging)
+    # CSRF: off unless CSRF_PROTECTION_ENABLED=true, in every environment (production warns when it is off)
     CSRF_PROTECTION_ENABLED: bool = Field(
         default=False,
         description="Enable CSRF validation for cookie-authenticated requests.",
@@ -405,9 +408,21 @@ class Settings(BaseSettings):
             api_base_problem = _public_https_url_problem(self.API_BASE_URL)
             if api_base_problem:
                 raise ValueError(
-                    f"API_BASE_URL must be the public HTTPS URL of this API in production "
-                    f"({api_base_problem}). Set API_BASE_URL, e.g. https://api.example.com."
+                    f"API_BASE_URL must be the public HTTPS URL people reach /api on (the web app's) in production "
+                    f"({api_base_problem}). Set API_BASE_URL, e.g. https://app.example.com."
                 )
+
+            # GOOGLE_REDIRECT_URI is the callback Google sends users back to; its default is
+            # localhost. It must be on the web app's host: the sign-in cookies are set there, and the
+            # app passes /api on to the API. Only enforced when Google sign-in is configured (it is optional).
+            if self.GOOGLE_CLIENT_ID and self.GOOGLE_CLIENT_SECRET:
+                google_problem = _public_https_url_problem(self.GOOGLE_REDIRECT_URI)
+                if google_problem:
+                    raise ValueError(
+                        f"GOOGLE_REDIRECT_URI must be a public HTTPS URL in production when Google "
+                        f"sign-in is enabled ({google_problem}). Set GOOGLE_REDIRECT_URI, e.g. "
+                        f"https://app.example.com/api/v1/auth/google/callback."
+                    )
 
         # Encryption key: required in production/staging; warn loudly in dev
         if self.ENV in ("production", "staging"):
@@ -417,9 +432,7 @@ class Settings(BaseSettings):
                     "Generate: python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'"
                 )
         elif not self.INTEGRATIONS_ENCRYPTION_KEY:
-            import logging as _logging
-
-            _logging.getLogger(__name__).warning(
+            logger.warning(
                 "INTEGRATIONS_ENCRYPTION_KEY is not set. A temporary key will be generated "
                 "for this process — encrypted tokens will be unreadable after restart. "
                 "Set INTEGRATIONS_ENCRYPTION_KEY in your .env for persistent encryption."
@@ -431,6 +444,17 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"EMAIL_DEV_OUTBOX_DIR is for local development only (ENV one of {sorted(DEVELOPMENT_ENVS)}); "
                 f"unset it for ENV={self.ENV!r}."
+            )
+
+        if "ENV" not in self.model_fields_set:
+            logger.warning(
+                "ENV is not set, so this process runs in development mode and the production checks are off. "
+                "Set ENV=production for a deployment, or ENV=dev to run locally without this warning."
+            )
+        elif self.ENV == "production" and not self.CSRF_PROTECTION_ENABLED:
+            logger.warning(
+                "CSRF_PROTECTION_ENABLED is off in production. Set CSRF_PROTECTION_ENABLED=true to check the "
+                "CSRF token on requests that use the session cookie."
             )
 
         # Tenant safety: if multi-tenant is disabled, require a single team ID

@@ -17,7 +17,7 @@ import logging
 import time
 from typing import Optional
 
-from fastapi import HTTPException, Request, status
+from fastapi import Request, status
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
 
@@ -45,27 +45,11 @@ def _digest(value: str) -> str:
 
 def _session_subject(request: Request) -> Optional[str]:
     """Subject of a valid, non-revoked session token, or None. Raises 503 if Redis is down."""
-    import jwt
+    from app.auth.cookie_auth import get_token_from_cookie_or_header
+    from app.auth.sessions import live_claims
 
-    from app.auth.cookie_auth import get_token_from_cookie_or_header, is_token_blacklisted
-    from app.auth.security import SECRET_KEY
-
-    token = get_token_from_cookie_or_header(request)
-    if not token:
-        return None
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=["HS256"], options={"require": ["exp", "sub"]})
-    except jwt.PyJWTError:
-        return None
-    try:
-        if is_token_blacklisted(token):
-            return None
-    except HTTPException:
-        raise
-    except Exception:
-        return None
-    subject = payload.get("sub")
-    return str(subject).lower() if subject else None
+    claims = live_claims(get_token_from_cookie_or_header(request))
+    return str(claims["sub"]).lower() if claims else None
 
 
 def get_rate_limit_buckets(request: Request) -> list[tuple[str, int]]:

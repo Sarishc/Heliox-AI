@@ -7,7 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.auth.security import create_access_token, get_password_hash
+from app.auth.security import get_password_hash
+from app.auth.sessions import open_session
 from app.core.db import get_db
 from app.main import app
 from app.models.cost import CostSnapshot
@@ -46,7 +47,7 @@ def test_each_spike_carries_its_own_explanation(client: TestClient, db_session: 
             )
         )
     db_session.commit()
-    token = create_access_token({"sub": user.email})
+    token = open_session(user)
 
     response = client.get(
         "/api/v1/anomalies?include_explain=true&lookback_days=30", headers={"Authorization": f"Bearer {token}"}

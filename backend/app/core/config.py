@@ -1,12 +1,15 @@
 """Application configuration management using Pydantic Settings."""
 
 import ipaddress
+import logging
 from functools import lru_cache
 from typing import List, Optional
 from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
 
 _LOCAL_HOSTNAMES = {"localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback"}
 
@@ -217,7 +220,7 @@ class Settings(BaseSettings):
     )
     FRONTEND_URL: str = Field(default="http://localhost:3000", description="Frontend URL for OAuth redirects")
 
-    # CSRF (enabled in production; set CSRF_PROTECTION_ENABLED=true for staging)
+    # CSRF: off unless CSRF_PROTECTION_ENABLED=true, in every environment (production warns when it is off)
     CSRF_PROTECTION_ENABLED: bool = Field(
         default=False,
         description="Enable CSRF validation for cookie-authenticated requests.",
@@ -235,10 +238,6 @@ class Settings(BaseSettings):
 
     # Auth cookie settings
     AUTH_COOKIE_NAME: str = Field(default="heliox_session", description="Name of the httpOnly auth cookie")
-    AUTH_COOKIE_MAX_AGE: int = Field(
-        default=60 * 60 * 24 * 7,  # 7 days in seconds
-        description="Auth cookie max age in seconds",
-    )
     AUTH_COOKIE_SECURE: bool = Field(default=False, description="Set Secure flag (True in production over HTTPS)")
 
     # Observability
@@ -429,9 +428,7 @@ class Settings(BaseSettings):
                     "Generate: python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'"
                 )
         elif not self.INTEGRATIONS_ENCRYPTION_KEY:
-            import logging as _logging
-
-            _logging.getLogger(__name__).warning(
+            logger.warning(
                 "INTEGRATIONS_ENCRYPTION_KEY is not set. A temporary key will be generated "
                 "for this process — encrypted tokens will be unreadable after restart. "
                 "Set INTEGRATIONS_ENCRYPTION_KEY in your .env for persistent encryption."
@@ -443,6 +440,17 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"EMAIL_DEV_OUTBOX_DIR is for local development only (ENV one of {sorted(DEVELOPMENT_ENVS)}); "
                 f"unset it for ENV={self.ENV!r}."
+            )
+
+        if "ENV" not in self.model_fields_set:
+            logger.warning(
+                "ENV is not set, so this process runs in development mode and the production checks are off. "
+                "Set ENV=production for a deployment, or ENV=dev to run locally without this warning."
+            )
+        elif self.ENV == "production" and not self.CSRF_PROTECTION_ENABLED:
+            logger.warning(
+                "CSRF_PROTECTION_ENABLED is off in production. Set CSRF_PROTECTION_ENABLED=true to check the "
+                "CSRF token on requests that use the session cookie."
             )
 
         # Tenant safety: if multi-tenant is disabled, require a single team ID

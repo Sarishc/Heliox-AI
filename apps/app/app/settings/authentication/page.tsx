@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { fetchJson } from "@/lib/api";
+import { samlMetadataUrl } from "@/lib/saml";
 
 interface SSOSettings {
   team_id: string;
@@ -20,7 +22,7 @@ interface SamlConfig {
   default_role: string;
 }
 
-export default function AuthenticationSettingsPage() {
+function AuthenticationSettingsContent() {
   const [settings, setSettings] = useState<SSOSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -64,7 +66,8 @@ export default function AuthenticationSettingsPage() {
           setSamlEntityId(saml.idp_entity_id);
           setSamlSsoUrl(saml.idp_sso_url);
           setSamlEnabled(saml.enabled);
-          setSamlDefaultRole(saml.default_role);
+          // Owner is no longer an allowed default; sign-in already treats it as admin
+          setSamlDefaultRole(saml.default_role === "owner" ? "admin" : saml.default_role);
         } catch {
           setSamlConfig(null);
         }
@@ -163,7 +166,7 @@ export default function AuthenticationSettingsPage() {
 
   if (loading) {
     return (
-      <div className="p-8">
+      <div>
         <div className="max-w-4xl mx-auto">
           <h1 className="text-3xl font-bold mb-6">Authentication Settings</h1>
           <div className="text-gray-600">Loading...</div>
@@ -173,7 +176,7 @@ export default function AuthenticationSettingsPage() {
   }
 
   return (
-    <div className="p-8">
+    <div>
       <div className="max-w-4xl mx-auto">
         {/* Header */}
         <div className="mb-8">
@@ -374,7 +377,6 @@ export default function AuthenticationSettingsPage() {
                 >
                   <option value="viewer">Viewer</option>
                   <option value="admin">Admin</option>
-                  <option value="owner">Owner</option>
                 </select>
               </div>
             </div>
@@ -400,7 +402,7 @@ export default function AuthenticationSettingsPage() {
           <div className="mt-4 p-3 bg-gray-50 rounded-lg text-xs text-gray-600">
             <strong>SP Metadata URL:</strong>{" "}
             {typeof window !== "undefined" && settings?.team_id
-              ? `${process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"}/api/v1/auth/saml/metadata?team_id=${settings.team_id}`
+              ? samlMetadataUrl(settings.team_id, window.location.origin, process.env.NEXT_PUBLIC_API_BASE_URL)
               : "—"}
           </div>
         </div>
@@ -422,5 +424,13 @@ export default function AuthenticationSettingsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function AuthenticationSettingsPage() {
+  return (
+    <EnterpriseLayout>
+      <AuthenticationSettingsContent />
+    </EnterpriseLayout>
   );
 }

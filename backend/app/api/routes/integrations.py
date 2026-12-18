@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.rbac import require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
+from app.core.audit import record_change
 from app.core.db import get_db
 from app.core.plan_enforcement import check_team_limit
 from app.core.security import verify_team_api_key
@@ -74,7 +75,7 @@ async def test_aws_credentials(
         logger.error(f"AWS credential test failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Credential test failed: {str(e)}",
+            detail="Credential test failed because of an unexpected error",
         )
 
 
@@ -146,6 +147,7 @@ async def connect_aws(
     db.refresh(connection)
 
     logger.info(f"Created AWS integration connection {connection.id} for team {auth_ctx.team_id}")
+    record_change(db, auth_ctx, "integration_added", {"provider": connection.provider.value, "name": connection.name})
 
     # If it can't be queued, the scheduler tries again
     from app.tasks.integration_tasks import queue_sync
@@ -273,6 +275,7 @@ def create_integration_connection(
     db.refresh(connection)
 
     logger.info(f"Created integration connection {connection.id} for team {auth_ctx.team_id}")
+    record_change(db, auth_ctx, "integration_added", {"provider": connection.provider.value, "name": connection.name})
 
     # Convert to response (decrypt config for display)
     decrypted_config = encryption.decrypt_config(connection.config_encrypted)
@@ -567,8 +570,10 @@ def delete_integration(
             detail="Integration connection not found",
         )
 
+    removed = {"provider": connection.provider.value, "name": connection.name}
     db.delete(connection)
     db.commit()
+    record_change(db, auth_ctx, "integration_removed", removed)
 
     logger.info(f"Deleted integration connection {connection_id} for team {auth_ctx.team_id}")
 
@@ -624,7 +629,7 @@ async def test_gcp_credentials(
         logger.error(f"GCP credential test failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Credential test failed: {str(e)}",
+            detail="Credential test failed because of an unexpected error",
         )
 
 
@@ -670,7 +675,7 @@ async def test_azure_credentials(
         logger.error(f"Azure credential test failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Credential test failed: {str(e)}",
+            detail="Credential test failed because of an unexpected error",
         )
 
 
@@ -733,6 +738,7 @@ async def connect_azure(
     db.refresh(connection)
 
     logger.info(f"Created Azure integration connection {connection.id} for team {auth_ctx.team_id}")
+    record_change(db, auth_ctx, "integration_added", {"provider": connection.provider.value, "name": connection.name})
 
     # If it can't be queued, the scheduler tries again
     from app.tasks.integration_tasks import queue_sync
@@ -829,6 +835,7 @@ async def connect_gcp(
     db.refresh(connection)
 
     logger.info(f"Created GCP integration connection {connection.id} for team {auth_ctx.team_id}")
+    record_change(db, auth_ctx, "integration_added", {"provider": connection.provider.value, "name": connection.name})
 
     # If it can't be queued, the scheduler tries again
     from app.tasks.integration_tasks import queue_sync

@@ -96,7 +96,6 @@ class UsageSnapshot(Base, UUIDMixin, TimestampMixin):
     team_id: Mapped[UUID] = mapped_column(
         ForeignKey("teams.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
         comment="Reference to the team that owns this usage snapshot",
     )
     date: Mapped[date] = mapped_column(Date, nullable=False, comment="Date of the usage snapshot")
@@ -154,6 +153,15 @@ class UsageSnapshot(Base, UUIDMixin, TimestampMixin):
             unique=True,
         ),
         Index("ix_usage_snapshots_date", "date"),
+        # Holds the hours too, so a team's totals are read from the index alone
+        Index(
+            "ix_usage_snapshots_team_date_gpu_hours",
+            "team_id",
+            "date",
+            "provider",
+            "gpu_type",
+            postgresql_include=["gpu_hours", "allocated_gpu_hours"],
+        ),
     )
 
     def __repr__(self) -> str:

@@ -356,14 +356,15 @@
         "F-36"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "500 body has a generic message and request id; test",
       "branch": "fix/HLX-015-no-raw-errors",
       "pr": 82,
-      "evidence": []
+      "evidence": [],
+      "merge_commit": "b11517855509248d047b4abcf84a5e538450e53f"
     },
     {
       "id": "HLX-016",
@@ -1733,14 +1734,14 @@
       "depends_on": [
         "HLX-075"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "The owner can measure time to first insight and see where users drop off",
       "acceptance": "Timestamps set once each (test); admin endpoint returns median time per step",
-      "branch": null,
+      "branch": "feature/HLX-078-activation-timestamps",
       "pr": null,
       "evidence": []
     },
@@ -1852,7 +1853,7 @@
       "area": "connecting",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -1867,7 +1868,8 @@
         "full suite 9bebf9d: SQLite 1098 passed 6 skipped; PostgreSQL 16 UTC 1098 passed 6 skipped (Python 3.13 locally, CI uses 3.11)",
         "black, ruff clean"
       ],
-      "review": "independent reviewer: CHANGES REQUESTED, no HIGH; threadpool, Python-side created_at, extra tests applied; session-based read and MEMBER denial untested"
+      "review": "independent reviewer: CHANGES REQUESTED, no HIGH; threadpool, Python-side created_at, extra tests applied; session-based read and MEMBER denial untested",
+      "merge_commit": "7f88299dc46f1206c5be4e47f0477b2d2cc80e71"
     },
     {
       "id": "HLX-084",
@@ -2114,14 +2116,14 @@
       "depends_on": [
         "HLX-031"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Stakeholders who live in email are covered",
       "acceptance": "Weekly email appears in the outbox on schedule (test)",
-      "branch": null,
+      "branch": "feature/HLX-094-weekly-report-schedule",
       "pr": null,
       "evidence": []
     },
@@ -2179,7 +2181,7 @@
       "depends_on": [
         "HLX-053"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2188,7 +2190,8 @@
       "acceptance": "Direct add of a non-invited user is refused (test)",
       "branch": "feature/HLX-097-invite-only-members",
       "pr": 72,
-      "evidence": []
+      "evidence": [],
+      "merge_commit": "211aee3e17ed86273158b86f3d581ef89f2a7c53"
     },
     {
       "id": "HLX-098",
@@ -2682,7 +2685,7 @@
       "area": "deploy",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "whether CSRF checks should be on by default in production",
       "source": "local session 2026-12-15",
@@ -2691,7 +2694,8 @@
       "acceptance": "Each case logs one warning; correct settings log none (test)",
       "branch": "feature/HLX-120-environment-warnings",
       "pr": 80,
-      "evidence": []
+      "evidence": [],
+      "merge_commit": "94b291ae3d0fca105aac222248e8ba4f2da6139d"
     },
     {
       "id": "HLX-121",
@@ -2703,7 +2707,7 @@
       "depends_on": [
         "HLX-035"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
@@ -2712,7 +2716,8 @@
       "acceptance": "Every team with alerts on is reached; one failure retries only that team; an alert repeats at most daily (tests, real worker)",
       "branch": "feature/HLX-121-reports-every-team",
       "pr": 81,
-      "evidence": []
+      "evidence": [],
+      "merge_commit": "e1c804162789c2d366d8d9c772ea2d1abe119b32"
     },
     {
       "id": "HLX-122",

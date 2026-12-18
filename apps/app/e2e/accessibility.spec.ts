@@ -21,11 +21,14 @@ const SIGNED_IN = [
   "/roi",
   "/settings",
   "/settings/authentication",
+  "/settings/ingestion-errors",
   "/settings/integrations",
+  "/settings/members",
+  "/whats-new",
 ];
 
 test("no serious accessibility problems on any page", async ({ page }) => {
-  test.setTimeout(480_000);
+  test.setTimeout(600_000);
 
   const scan = async (label: string) => {
     const { violations } = await new AxeBuilder({ page })

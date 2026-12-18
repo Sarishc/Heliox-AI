@@ -28,6 +28,7 @@ import {
   KeyRound,
   Gauge,
   X,
+  Megaphone,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand/BrandLogo";
 import { SystemStatus } from "./SystemStatus";
@@ -78,6 +79,7 @@ const navigationSections: NavSection[] = [
       { label: "Billing",      href: "/billing",               icon: <CreditCard  className="h-[15px] w-[15px]" /> },
       { label: "Usage",        href: "/billing/usage",         icon: <Gauge       className="h-[15px] w-[15px]" /> },
       { label: "Settings",     href: "/settings",              icon: <Settings    className="h-[15px] w-[15px]" /> },
+      { label: "What's new",   href: "/whats-new",             icon: <Megaphone   className="h-[15px] w-[15px]" /> },
     ],
   },
 ];

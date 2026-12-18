@@ -25,6 +25,7 @@ const protectedRoutes = [
   "/settings/authentication",
   "/settings/integrations",
   "/settings/members",
+  "/whats-new",
 ];
 
 const publicRoutes = [

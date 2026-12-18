@@ -21,11 +21,11 @@ export function Badge({
   // Mixed with the text colour, so they stay readable on the light and the dark theme
   const variantStyles = {
     default: "bg-gray-100 text-gray-700",
-    success: "bg-success-500/15 text-[color-mix(in_srgb,var(--success-500)_65%,var(--foreground))]",
-    warning: "bg-warning-500/15 text-[color-mix(in_srgb,var(--warning-500)_65%,var(--foreground))]",
-    danger: "bg-danger-500/15 text-[color-mix(in_srgb,var(--danger-500)_65%,var(--foreground))]",
-    info: "bg-info-500/15 text-[color-mix(in_srgb,var(--info-500)_65%,var(--foreground))]",
-    brand: "bg-brand-500/15 text-[color-mix(in_srgb,var(--brand-500)_65%,var(--foreground))]",
+    success: "bg-success-500/15 text-[color-mix(in_srgb,var(--success-500)_45%,var(--foreground))]",
+    warning: "bg-warning-500/15 text-[color-mix(in_srgb,var(--warning-500)_45%,var(--foreground))]",
+    danger: "bg-danger-500/15 text-[color-mix(in_srgb,var(--danger-500)_45%,var(--foreground))]",
+    info: "bg-info-500/15 text-[color-mix(in_srgb,var(--info-500)_45%,var(--foreground))]",
+    brand: "bg-brand-500/15 text-[color-mix(in_srgb,var(--brand-500)_45%,var(--foreground))]",
   };
 
   const sizeStyles = {

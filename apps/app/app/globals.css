@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Dark unless the light theme is on, whatever the computer is set to: see design-tokens.css */
+@custom-variant dark (&:where(:root:not(.light), :root:not(.light) *, .auth-shell *));
+
 /* ============================================
    HELIOX DESIGN SYSTEM — TOP 0.1% ENTERPRISE
    Inspired by: Stripe, Linear, Vercel, Datadog
@@ -57,8 +60,8 @@
   --primary-foreground: 0 0% 100%;
 
   /* Heliox legacy tokens (keep for compatibility) */
-  --heliox-primary:        #6366f1;
-  --heliox-primary-hover:  #4f46e5;
+  --heliox-primary:        #4f46e5;
+  --heliox-primary-hover:  #4338ca;
   --heliox-primary-muted:  rgba(99, 102, 241, 0.1);
   --heliox-bg:             #f6f8fc;
   --heliox-bg-secondary:   #eef0f4;
@@ -149,6 +152,18 @@
   --color-info-500:     var(--info-500);
   --color-info-600:     var(--info-600);
 
+  --color-heliox-primary:        var(--heliox-primary);
+  --color-heliox-primary-hover:  var(--heliox-primary-hover);
+  --color-heliox-bg:             var(--heliox-bg);
+  --color-heliox-bg-secondary:   var(--heliox-bg-secondary);
+  --color-heliox-card:           var(--heliox-card);
+  --color-heliox-card-hover:     var(--heliox-card-hover);
+  --color-heliox-border:         var(--heliox-border);
+  --color-heliox-border-muted:   var(--heliox-border-muted);
+  --color-heliox-text:           var(--heliox-text);
+  --color-heliox-text-secondary: var(--heliox-text-secondary);
+  --color-heliox-text-muted:     var(--heliox-text-muted);
+
   --color-background:       var(--background);
   --color-foreground:       var(--foreground);
   --color-muted:            var(--muted);
@@ -170,6 +185,11 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-text);
+  outline-offset: 2px;
 }
 
 button,
@@ -274,28 +294,28 @@ button:active:not(:disabled),
   outline: none;
   transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
 }
-.auth-input::placeholder { color: #626978; }
+.auth-input::placeholder { color: #8f96a5; }
 .auth-input:hover { border-color: #414759; }
 .auth-input:focus { border-color: #8b5cf6; box-shadow: 0 0 0 3px rgba(139,92,246,.14); background: #141721; }
 .auth-input[aria-invalid="true"] { border-color: #f87171; box-shadow: 0 0 0 3px rgba(248,113,113,.1); }
 .auth-field-error { color: #fca5a5; font-size: 11px; }
-.auth-field-hint { color: #737b8b; font-size: 11px; }
+.auth-field-hint { color: #8f96a5; font-size: 11px; }
 .auth-primary {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
   justify-content: center;
   gap: 9px;
-  border: 1px solid #8b5cf6;
+  border: 1px solid #7c3aed;
   border-radius: 6px;
-  background: #8b5cf6;
+  background: #7c3aed;
   padding: 0 16px;
   color: #fff;
   font-size: 13px;
   font-weight: 650;
   transition: transform .15s ease, opacity .15s ease, background .15s ease;
 }
-.auth-primary:hover:not(:disabled) { background: #7c3aed; transform: scale(1.012); }
+.auth-primary:hover:not(:disabled) { background: #6d28d9; transform: scale(1.012); }
 .auth-primary:active:not(:disabled) { transform: scale(.988); }
 .auth-primary:disabled { cursor: not-allowed; opacity: .48; }
 .auth-secondary {
@@ -313,7 +333,7 @@ button:active:not(:disabled),
   transition: transform .15s ease, border-color .15s ease, background .15s ease;
 }
 .auth-secondary:hover:not(:disabled) { border-color: #484e60; background: #171a24; transform: scale(1.012); }
-.auth-divider { display: flex; align-items: center; gap: 12px; color: #666e7e; font-size: 10px; font-weight: 650; letter-spacing: .11em; text-transform: uppercase; }
+.auth-divider { display: flex; align-items: center; gap: 12px; color: #8f96a5; font-size: 10px; font-weight: 650; letter-spacing: .11em; text-transform: uppercase; }
 .auth-divider::before, .auth-divider::after { height: 1px; flex: 1; content: ""; background: #282c38; }
 .auth-alert { border: 1px solid rgba(248,113,113,.3); border-radius: 6px; background: rgba(127,29,29,.16); padding: 11px 13px; color: #fecaca; font-size: 12px; line-height: 1.55; }
 .auth-success { border: 1px solid rgba(52,211,153,.28); border-radius: 6px; background: rgba(6,78,59,.18); padding: 11px 13px; color: #a7f3d0; font-size: 12px; line-height: 1.55; }
@@ -440,8 +460,8 @@ button:active:not(:disabled),
   font-size: 12px;
   font-weight: 600;
 }
-.metric-delta.positive { color: var(--success-500); }
-.metric-delta.negative { color: var(--danger-500); }
+.metric-delta.positive { color: var(--success-text); }
+.metric-delta.negative { color: var(--danger-text); }
 .metric-delta.neutral  { color: var(--heliox-text-muted); }
 
 /* ─── Legacy grid helper ──────────────────── */

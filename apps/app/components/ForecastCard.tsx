@@ -257,18 +257,18 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
             style={{ background: "rgba(99,102,241,0.1)" }}
           >
-            <TrendingUp className="h-5 w-5" style={{ color: "#6366f1" }} />
+            <TrendingUp className="h-5 w-5" style={{ color: "var(--brand-text)" }} />
           </div>
           <div>
             <div className="flex items-center gap-1.5 mb-0.5">
-              <Sparkles className="h-3.5 w-3.5" style={{ color: "#6366f1" }} />
+              <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--brand-text)" }} />
               <span
                 style={{
                   fontSize: "10px",
                   fontWeight: 700,
                   textTransform: "uppercase",
                   letterSpacing: "0.08em",
-                  color: "#6366f1",
+                  color: "var(--brand-text)",
                 }}
               >
                 AI Forecast
@@ -302,7 +302,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
                 cursor: "pointer",
                 transition: "all 0.15s",
                 background:
-                  horizonDays === days ? "#6366f1" : "var(--muted)",
+                  horizonDays === days ? "var(--brand-600)" : "var(--muted)",
                 color:
                   horizonDays === days ? "#fff" : "var(--heliox-text-secondary)",
               }}
@@ -319,7 +319,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
           <div className="flex flex-col items-center gap-3">
             <Loader2
               className="h-6 w-6 animate-spin"
-              style={{ color: "#6366f1" }}
+              style={{ color: "var(--brand-text)" }}
             />
             <p style={{ fontSize: "13px", color: "var(--heliox-text-muted)" }}>
               Generating forecast…
@@ -346,7 +346,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
             className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl"
             style={{ background: "rgba(99,102,241,0.1)" }}
           >
-            <BarChart3 className="h-6 w-6" style={{ color: "#6366f1" }} />
+            <BarChart3 className="h-6 w-6" style={{ color: "var(--brand-text)" }} />
           </div>
           <h3
             style={{
@@ -373,7 +373,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
             <Link
               href="/settings/integrations"
               className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-              style={{ background: "#6366f1", fontSize: "13px" }}
+              style={{ background: "var(--brand-600)", fontSize: "13px" }}
             >
               Connect data source
               <ArrowRight className="h-3.5 w-3.5" />
@@ -569,9 +569,9 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
                 accent:
                   trend !== null
                     ? trend > 5
-                      ? { color: "#ef4444", bg: "rgba(239,68,68,0.06)" }
+                      ? { color: "var(--danger-text)", bg: "rgba(239,68,68,0.06)" }
                       : trend < -5
-                      ? { color: "#10b981", bg: "rgba(16,185,129,0.06)" }
+                      ? { color: "var(--success-text)", bg: "rgba(16,185,129,0.06)" }
                       : undefined
                     : undefined,
               },
@@ -581,7 +581,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
                 className="rounded-xl p-3"
                 style={{
                   background: accent?.bg ?? "rgba(99,102,241,0.04)",
-                  border: `1px solid ${accent ? accent.color + "22" : "rgba(99,102,241,0.1)"}`,
+                  border: `1px solid ${accent ? `color-mix(in srgb, ${accent.color} 13%, transparent)` : "rgba(99,102,241,0.1)"}`,
                 }}
               >
                 <p
@@ -590,7 +590,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
                     fontWeight: 600,
                     textTransform: "uppercase",
                     letterSpacing: "0.06em",
-                    color: accent?.color ?? "#6366f1",
+                    color: accent?.color ?? "var(--brand-text)",
                     marginBottom: "4px",
                   }}
                 >
@@ -629,7 +629,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
               }
             >
               <div className="flex items-center gap-2.5">
-                <Wallet className="h-4 w-4" style={{ color: "#10b981" }} />
+                <Wallet className="h-4 w-4" style={{ color: "var(--success-text)" }} />
                 <div className="text-left">
                   <p
                     style={{
@@ -664,7 +664,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
                       border: "1px solid rgba(245,158,11,0.2)",
                     }}
                   >
-                    <p style={{ fontSize: "13px", color: "#d97706" }}>
+                    <p style={{ fontSize: "13px", color: "var(--warning-text)" }}>
                       Set a monthly budget to enable runway forecasts.
                     </p>
                     <Link
@@ -672,7 +672,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
                       className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold"
                       style={{
                         background: "rgba(245,158,11,0.12)",
-                        color: "#d97706",
+                        color: "var(--warning-text)",
                         fontSize: "12px",
                       }}
                     >
@@ -690,7 +690,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
                       border: "1px solid rgba(239,68,68,0.2)",
                     }}
                   >
-                    <p style={{ fontSize: "13px", color: "#dc2626" }}>{runwayError}</p>
+                    <p style={{ fontSize: "13px", color: "var(--danger-text)" }}>{runwayError}</p>
                   </div>
                 )}
 
@@ -701,6 +701,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
                       Top cost drivers
                     </p>
                     <select
+                      aria-label="Number of cost drivers"
                       value={topN}
                       onChange={(e) =>
                         setTopN(e.target.value === "all" ? "all" : Number(e.target.value))
@@ -741,10 +742,10 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
                           value: `${(runway.budget_risk_score * 100).toFixed(0)}%`,
                           accent:
                             runway.budget_risk_score > 0.7
-                              ? { color: "#ef4444" }
+                              ? { color: "var(--danger-text)" }
                               : runway.budget_risk_score > 0.4
-                              ? { color: "#f59e0b" }
-                              : { color: "#10b981" },
+                              ? { color: "var(--warning-text)" }
+                              : { color: "var(--success-text)" },
                         },
                       ].map(({ label, value, accent }) => (
                         <div

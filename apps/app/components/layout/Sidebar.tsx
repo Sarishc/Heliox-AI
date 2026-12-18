@@ -203,7 +203,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                                 active
                                   ? {
                                       background: "rgba(99,102,241,0.08)",
-                                      color: "#a5b4fc",
+                                      color: "var(--brand-text)",
                                     }
                                   : {
                                       color: "var(--heliox-text-secondary)",
@@ -238,7 +238,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
                               <span
                                 style={{
-                                  color: active ? "#6366f1" : "var(--heliox-text-muted)",
+                                  color: active ? "var(--brand-text)" : "var(--heliox-text-muted)",
                                 }}
                               >
                                 {item.icon}

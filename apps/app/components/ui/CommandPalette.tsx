@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { useDialog } from "./useDialog";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search,
@@ -203,11 +204,7 @@ export function CommandPalette() {
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setIsOpen(false);
-        setSearch("");
-        setSelectedIndex(0);
-      } else if (e.key === "ArrowDown") {
+      if (e.key === "ArrowDown") {
         e.preventDefault();
         setSelectedIndex((prev) =>
           prev < filteredCommands.length - 1 ? prev + 1 : prev
@@ -229,6 +226,12 @@ export function CommandPalette() {
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, filteredCommands, selectedIndex]);
+
+  const dialogRef = useDialog(isOpen, () => {
+    setIsOpen(false);
+    setSearch("");
+    setSelectedIndex(0);
+  });
 
   // Reset selection when search changes
   useEffect(() => {
@@ -274,6 +277,11 @@ export function CommandPalette() {
           {/* Command Palette */}
           <div className="fixed inset-0 z-50 flex items-start justify-center pt-[20vh]">
             <motion.div
+              ref={dialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Jump to a page"
+              tabIndex={-1}
               initial={{ opacity: 0, scale: 0.95, y: -20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: -20 }}
@@ -289,7 +297,7 @@ export function CommandPalette() {
                   aria-label="Jump to a page"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  autoFocus
+                  data-autofocus
                   className="flex-1 bg-transparent text-foreground placeholder:text-muted-foreground outline-none text-lg"
                 />
                 <kbd className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold bg-muted rounded border border-border">
@@ -308,8 +316,10 @@ export function CommandPalette() {
                     {filteredCommands.map((command, index) => (
                       <button
                         key={command.id}
+                        aria-current={index === selectedIndex || undefined}
                         onClick={() => handleSelect(command)}
                         onMouseEnter={() => setSelectedIndex(index)}
+                        onFocus={() => setSelectedIndex(index)}
                         className={`
                           w-full flex items-center gap-3 px-4 py-3 rounded-lg
                           text-left transition-colors

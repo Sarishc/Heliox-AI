@@ -180,9 +180,9 @@ function ExecutiveKPICard({
 
   const trendStyle =
     trend === "up"
-      ? { bg: "rgba(16,185,129,0.08)", fg: "#059669" }
+      ? { bg: "rgba(16,185,129,0.08)", fg: "var(--success-text)" }
       : trend === "down"
-      ? { bg: "rgba(239,68,68,0.08)", fg: "#dc2626" }
+      ? { bg: "rgba(239,68,68,0.08)", fg: "var(--danger-text)" }
       : { bg: "var(--muted)", fg: "var(--muted-foreground)" };
 
   return (

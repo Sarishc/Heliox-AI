@@ -138,6 +138,7 @@ export default function EmailAlertsCard() {
 
       <div className="mt-4 flex flex-col gap-3">
         <input
+          aria-label="Recipients"
           value={recipients}
           onChange={(e) => setRecipients(e.target.value)}
           placeholder="alerts@example.com, finance@example.com"

@@ -151,7 +151,7 @@ export default function SpendTrendChart({ startDate, endDate }: SpendTrendChartP
     return (
       <div className="py-12 text-center text-sm" style={{ color: "var(--heliox-text-muted)" }}>
         <p>No spend recorded in this period.</p>
-        <Link href="/settings/integrations" className="font-semibold hover:underline" style={{ color: "#6366f1" }}>
+        <Link href="/settings/integrations" className="font-semibold hover:underline" style={{ color: "var(--brand-text)" }}>
           Connect data →
         </Link>
       </div>

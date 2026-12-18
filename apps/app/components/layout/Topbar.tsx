@@ -10,6 +10,7 @@ import { Search, ChevronDown, Moon, Sun, Menu, LogOut, Clock3 } from "lucide-rea
 import { fetchJson } from "@/lib/api";
 import { markSignedOut } from "@/lib/session";
 import { chooseTeam, forgetTeam, teamFromCookies } from "@/lib/team";
+import { chooseTheme, isLightTheme } from "@/lib/theme";
 import { Button } from "../ui/Button";
 import { openCommandPalette } from "../ui/CommandPalette";
 import { DemoModeToggle } from "../ui/DemoModeToggle";
@@ -61,7 +62,14 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
   }, [teamNameProp]);
   const teamName = teamNameProp ?? teams.find((team) => team.id === teamId)?.name ?? "Workspace";
   const [darkMode, setDarkMode] = useState(true);
+  useEffect(() => setDarkMode(!isLightTheme()), []);
   const [userOpen, setUserOpen] = useState(false);
+  useEffect(() => {
+    if (!userOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => event.key === "Escape" && setUserOpen(false);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [userOpen]);
   const { setStartDate, setEndDate } = useDashboardFilters();
 
   const handleLogout = async () => {
@@ -79,7 +87,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
   const toggleDarkMode = () => {
     const nextDarkMode = !darkMode;
     setDarkMode(nextDarkMode);
-    document.documentElement.classList.toggle("light", !nextDarkMode);
+    chooseTheme(!nextDarkMode);
   };
 
   const setRange = (days: number) => {
@@ -101,7 +109,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
       <div className="flex h-12 items-center justify-between gap-3 px-4">
 
         {/* ── Left: mobile menu + search ────────────── */}
-        <div className="flex flex-1 items-center gap-3">
+        <div className="flex flex-1 items-center gap-3 sm:min-w-0">
           <button
             onClick={onMenuClick}
             aria-label="Open menu"
@@ -113,7 +121,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
           </button>
 
           {/* Search bar */}
-          <div className="relative w-full max-w-[320px]">
+          <div className="relative w-9 shrink-0 sm:w-full sm:max-w-[320px] sm:shrink">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
               style={{ color: "var(--heliox-text-muted)" }}
@@ -122,12 +130,12 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
               type="button"
               onClick={openCommandPalette}
               aria-keyshortcuts="Meta+K Control+K"
-              className="w-full truncate rounded-sm border border-border bg-card py-1.5 pl-9 pr-10 text-left text-[12px] text-muted-foreground transition-colors duration-150 hover:border-[#6366f1]"
+              className="h-8 w-full truncate rounded-sm border border-border bg-card text-left sm:pl-9 sm:pr-10 text-[12px] text-muted-foreground transition-colors duration-150 hover:border-[#6366f1]"
             >
-              Jump to a page…
+              <span className="sr-only sm:not-sr-only">Jump to a page…</span>
             </button>
             <kbd
-              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+              className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md px-1.5 sm:block py-0.5 text-[10px] font-medium"
               style={{
                 background: "var(--muted)",
                 color: "var(--muted-foreground)",
@@ -140,7 +148,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
         </div>
 
         {/* ── Right: controls ───────────────────────── */}
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
 
           {/* Team: a choice only for people in several teams */}
           <div className="flex min-w-0 items-center gap-2 rounded-sm border border-border bg-card px-2 py-1 text-[12px] font-medium text-foreground sm:px-2.5">
@@ -159,7 +167,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
                   chooseTeam(event.target.value);
                   window.location.reload(); // every figure on the page belongs to the other team
                 }}
-                className="max-w-[130px] truncate bg-card outline-none"
+                className="max-w-[130px] truncate bg-card"
               >
                 {teams.map((team) => (
                   <option key={team.id} value={team.id}>
@@ -181,7 +189,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
               aria-label="Global time range"
               defaultValue="30"
               onChange={(event) => setRange(Number(event.target.value))}
-              className="bg-transparent px-2 py-1.5 font-mono-tabular text-[11px] text-foreground outline-none"
+              className="bg-transparent px-2 py-1.5 font-mono-tabular text-[11px] text-foreground"
             >
               <option value="1">Last 24h</option>
               <option value="7">Last 7d</option>
@@ -197,7 +205,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
             style={{ color: "var(--muted-foreground)" }}
             onMouseEnter={(e) => ((e.currentTarget as HTMLButtonElement).style.background = "var(--muted)")}
             onMouseLeave={(e) => ((e.currentTarget as HTMLButtonElement).style.background = "transparent")}
-            aria-label="Toggle dark mode"
+            aria-label={darkMode ? "Use the light theme" : "Use the dark theme"}
           >
             {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
@@ -208,6 +216,8 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
           {/* User avatar */}
           <div className="relative">
             <button
+              aria-label="Account"
+              aria-expanded={userOpen}
               onClick={() => setUserOpen(!userOpen)}
               className="flex items-center gap-2 rounded-xl px-2 py-1.5 transition-colors"
               onMouseEnter={(e) => ((e.currentTarget as HTMLButtonElement).style.background = "var(--muted)")}

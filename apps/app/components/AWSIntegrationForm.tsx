@@ -145,10 +145,10 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
       <div className="space-y-4">
         {/* Connection Name */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor="aws-connection-name" className="block text-sm font-medium text-gray-700 mb-1">
             Connection Name *
           </label>
-          <input
+          <input id="aws-connection-name"
             type="text"
             value={formData.name}
             onChange={(e) => handleChange("name", e.target.value)}
@@ -162,10 +162,10 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
           <h3 className="font-semibold text-gray-900">AWS Credentials</h3>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="aws-aws-access-key-id" className="block text-sm font-medium text-gray-700 mb-1">
               AWS Access Key ID *
             </label>
-            <input
+            <input id="aws-aws-access-key-id"
               type="text"
               value={formData.aws_access_key_id}
               onChange={(e) => handleChange("aws_access_key_id", e.target.value)}
@@ -175,10 +175,10 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="aws-aws-secret-access-key" className="block text-sm font-medium text-gray-700 mb-1">
               AWS Secret Access Key *
             </label>
-            <input
+            <input id="aws-aws-secret-access-key"
               type="password"
               value={formData.aws_secret_access_key}
               onChange={(e) => handleChange("aws_secret_access_key", e.target.value)}
@@ -188,10 +188,10 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="aws-aws-region" className="block text-sm font-medium text-gray-700 mb-1">
               AWS Region
             </label>
-            <select
+            <select id="aws-aws-region"
               value={formData.aws_region}
               onChange={(e) => handleChange("aws_region", e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -212,10 +212,10 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
 
           <div className="mt-3 space-y-3">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="aws-linked-account-ids" className="block text-sm font-medium text-gray-700 mb-1">
                 Linked Account IDs
               </label>
-              <input
+              <input id="aws-linked-account-ids"
                 type="text"
                 value={formData.linked_account_ids}
                 onChange={(e) => handleChange("linked_account_ids", e.target.value)}
@@ -228,10 +228,10 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="aws-cost-allocation-tag-key" className="block text-sm font-medium text-gray-700 mb-1">
                 Cost Allocation Tag Key
               </label>
-              <input
+              <input id="aws-cost-allocation-tag-key"
                 type="text"
                 value={formData.cost_allocation_tag_key}
                 onChange={(e) => handleChange("cost_allocation_tag_key", e.target.value)}
@@ -244,10 +244,10 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="aws-cost-allocation-tag-values" className="block text-sm font-medium text-gray-700 mb-1">
                 Cost Allocation Tag Values
               </label>
-              <input
+              <input id="aws-cost-allocation-tag-values"
                 type="text"
                 value={formData.cost_allocation_tag_values}
                 onChange={(e) => handleChange("cost_allocation_tag_values", e.target.value)}
@@ -260,10 +260,10 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="aws-description" className="block text-sm font-medium text-gray-700 mb-1">
                 Description
               </label>
-              <textarea
+              <textarea id="aws-description"
                 value={formData.description}
                 onChange={(e) => handleChange("description", e.target.value)}
                 placeholder="Optional description..."

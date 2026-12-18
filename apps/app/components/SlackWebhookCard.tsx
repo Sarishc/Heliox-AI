@@ -121,6 +121,7 @@ export default function SlackWebhookCard() {
 
       <div className="mt-4 flex flex-col gap-3">
         <input
+          aria-label="Slack webhook URL"
           value={webhook}
           onChange={(event) => setWebhook(event.target.value)}
           placeholder="https://hooks.slack.com/services/..."

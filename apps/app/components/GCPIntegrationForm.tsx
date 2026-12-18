@@ -144,10 +144,10 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
       <div className="space-y-4">
         {/* Connection Name */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor="gcp-connection-name" className="block text-sm font-medium text-gray-700 mb-1">
             Connection Name *
           </label>
-          <input
+          <input id="gcp-connection-name"
             type="text"
             value={formData.name}
             onChange={(e) => handleChange("name", e.target.value)}
@@ -161,10 +161,10 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
           <h3 className="font-semibold text-gray-900">BigQuery Configuration</h3>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="gcp-gcp-project-id" className="block text-sm font-medium text-gray-700 mb-1">
               GCP Project ID *
             </label>
-            <input
+            <input id="gcp-gcp-project-id"
               type="text"
               value={formData.gcp_project_id}
               onChange={(e) => handleChange("gcp_project_id", e.target.value)}
@@ -177,10 +177,10 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="gcp-bigquery-dataset" className="block text-sm font-medium text-gray-700 mb-1">
               BigQuery Dataset *
             </label>
-            <input
+            <input id="gcp-bigquery-dataset"
               type="text"
               value={formData.bigquery_dataset}
               onChange={(e) => handleChange("bigquery_dataset", e.target.value)}
@@ -193,10 +193,10 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="gcp-billing-export-table" className="block text-sm font-medium text-gray-700 mb-1">
               Billing Export Table
             </label>
-            <input
+            <input id="gcp-billing-export-table"
               type="text"
               value={formData.billing_export_table}
               onChange={(e) => handleChange("billing_export_table", e.target.value)}
@@ -211,10 +211,10 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
 
         {/* Service Account JSON */}
         <div className="border-t pt-4">
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor="gcp-service-account-json-key" className="block text-sm font-medium text-gray-700 mb-1">
             Service Account JSON Key *
           </label>
-          <textarea
+          <textarea id="gcp-service-account-json-key"
             value={formData.service_account_json}
             onChange={(e) => handleChange("service_account_json", e.target.value)}
             placeholder='{"type": "service_account", "project_id": "...", "private_key_id": "...", ...}'
@@ -234,10 +234,10 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
 
           <div className="mt-3 space-y-3">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="gcp-description" className="block text-sm font-medium text-gray-700 mb-1">
                 Description
               </label>
-              <textarea
+              <textarea id="gcp-description"
                 value={formData.description}
                 onChange={(e) => handleChange("description", e.target.value)}
                 placeholder="Optional description..."

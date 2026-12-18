@@ -493,10 +493,10 @@ export default function Opportunities() {
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="opportunities-start-date" className="block text-sm font-medium text-gray-700 mb-2">
                   Start date
                 </label>
-                <input
+                <input id="opportunities-start-date"
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
@@ -504,10 +504,10 @@ export default function Opportunities() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="opportunities-end-date" className="block text-sm font-medium text-gray-700 mb-2">
                   End date
                 </label>
-                <input
+                <input id="opportunities-end-date"
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
@@ -515,10 +515,10 @@ export default function Opportunities() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="opportunities-provider" className="block text-sm font-medium text-gray-700 mb-2">
                   Provider
                 </label>
-                <select
+                <select id="opportunities-provider"
                   value={selectedProvider}
                   onChange={(e) => setSelectedProvider(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -532,10 +532,10 @@ export default function Opportunities() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="opportunities-type" className="block text-sm font-medium text-gray-700 mb-2">
                   Type
                 </label>
-                <select
+                <select id="opportunities-type"
                   value={selectedType}
                   onChange={(e) => setSelectedType(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -586,10 +586,10 @@ export default function Opportunities() {
                 })}
               </div>
               <div className="w-full md:w-72">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="opportunities-search" className="block text-sm font-medium text-gray-700 mb-2">
                   Search
                 </label>
-                <input
+                <input id="opportunities-search"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -644,12 +644,12 @@ export default function Opportunities() {
                   key={rec.id}
                   className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow"
                 >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex items-start gap-3 flex-1">
+                  <div className="flex flex-wrap items-start justify-between gap-4 sm:flex-nowrap">
+                    <div className="flex min-w-0 flex-1 basis-full items-start gap-3 sm:basis-0">
                       <span className="text-2xl">
                         {severityStyles[rec.severity].icon}
                       </span>
-                      <div className="flex-1">
+                      <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 mb-2">
                           <h3 className="text-lg font-semibold text-gray-900">
                             {rec.title}
@@ -730,7 +730,7 @@ export default function Opportunities() {
                         </div>
                       </div>
                     </div>
-                    <div className="text-right min-w-[180px]">
+                    <div className="min-w-[180px] flex-1 text-right sm:flex-none">
                       <p className="text-sm text-gray-500 mb-1">
                         Potential savings
                       </p>

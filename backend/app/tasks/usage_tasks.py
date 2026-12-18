@@ -2,7 +2,7 @@
 
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Dict
+from typing import Dict, Optional
 
 from sqlalchemy import func
 
@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 @celery_app.task(name="app.tasks.usage_tasks.rollup_daily_usage")
 @single_run("rollup_daily_usage")
-def rollup_daily_usage(date_str: str = None) -> Dict:
+def rollup_daily_usage(date_str: Optional[str] = None) -> Dict:
     """
     Roll up usage events into daily aggregates.
 
@@ -270,7 +270,7 @@ def snapshot_daily_seats() -> Dict:
 
 
 @celery_app.task(name="app.tasks.usage_tasks.export_stripe_metering")
-def export_stripe_metering_task(date_str: str = None) -> Dict:
+def export_stripe_metering_task(date_str: Optional[str] = None) -> Dict:
     """
     Export usage rollups to Stripe Billing Meter Events for usage-based billing.
 

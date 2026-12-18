@@ -8,6 +8,9 @@
 import { useState, useMemo } from "react";
 import { ChevronDown, ChevronUp, Search, ChevronLeft, ChevronRight } from "lucide-react";
 
+/** One field of a row, by column key. */
+const cell = (row: object, key: string): unknown => (row as Record<string, unknown>)[key];
+
 export interface Column<T> {
   key: string;
   label: string;
@@ -25,7 +28,7 @@ interface DataTableProps<T> {
   emptyMessage?: string;
 }
 
-export function DataTable<T extends Record<string, any>>({
+export function DataTable<T extends object>({
   data,
   columns,
   searchable = true,
@@ -55,8 +58,8 @@ export function DataTable<T extends Record<string, any>>({
     if (!sortKey) return filteredData;
 
     return [...filteredData].sort((a, b) => {
-      const aValue = a[sortKey];
-      const bValue = b[sortKey];
+      const aValue = cell(a, sortKey);
+      const bValue = cell(b, sortKey);
 
       // Handle null/undefined
       if (aValue == null) return 1;
@@ -92,10 +95,6 @@ export function DataTable<T extends Record<string, any>>({
     }
   };
 
-  // Reset to page 1 when search changes
-  useMemo(() => {
-    setCurrentPage(1);
-  }, [search]);
 
   return (
     <div className="space-y-4">
@@ -108,7 +107,10 @@ export function DataTable<T extends Record<string, any>>({
             aria-label={searchPlaceholder}
             placeholder={searchPlaceholder}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1); // a new search starts on page 1
+              }}
             className="
               w-full pl-10 pr-4 py-2 rounded-lg
               bg-muted border border-transparent
@@ -178,7 +180,7 @@ export function DataTable<T extends Record<string, any>>({
                       <td key={column.key} className="px-4 py-3 text-sm text-foreground">
                         {column.render
                           ? column.render(item)
-                          : String(item[column.key] ?? "-")}
+                          : String(cell(item, column.key) ?? "-")}
                       </td>
                     ))}
                   </tr>

@@ -37,7 +37,7 @@ interface AvailableIntegration {
   display_name: string;
   description: string;
   enabled: boolean;
-  config_schema: any;
+  config_schema: Record<string, unknown>;
 }
 
 interface IntegrationConnection {
@@ -46,7 +46,7 @@ interface IntegrationConnection {
   provider: string;
   name: string;
   description?: string;
-  config: Record<string, any>;
+  config: Record<string, unknown>;
   status: string;
   last_error?: string;
   last_sync_at?: string;
@@ -134,7 +134,7 @@ function IntegrationsContent() {
       setAvailable(availableData);
       setConnections(connectionsResponse?.connections ?? []);
       await loadHealth();
-    } catch (err: any) {
+    } catch (err) {
       setLoadFailure({ reason: reasonOf(err) });
     } finally {
       setLoading(false);
@@ -149,8 +149,8 @@ function IntegrationsContent() {
       });
       showInfo("Sync requested", "It runs in the background. This page shows how it goes.");
       await loadData();
-    } catch (err: any) {
-      showError("Sync not started", err.message || "Could not start the sync");
+    } catch (err) {
+      showError("Sync not started", reasonOf(err) || "Could not start the sync");
     } finally {
       setSyncing((prev) => ({ ...prev, [connectionId]: false }));
     }
@@ -163,8 +163,8 @@ function IntegrationsContent() {
       });
       showSuccess("Integration removed", "The integration has been deleted");
       await loadData();
-    } catch (err: any) {
-      showError("Delete failed", err.message || "Could not delete integration");
+    } catch (err) {
+      showError("Delete failed", reasonOf(err) || "Could not delete integration");
     } finally {
       setDeleteConfirm(null);
     }
@@ -471,7 +471,7 @@ function ConnectionCard({
                 Stale: no sync for {health.stale_hours} h
               </Badge>
             )}
-            <Badge variant={color as any} size="sm">
+            <Badge variant={color} size="sm">
               <StatusIcon className="w-3 h-3 mr-1" aria-hidden="true" />
               {text}
             </Badge>

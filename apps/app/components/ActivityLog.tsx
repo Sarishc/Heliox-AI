@@ -23,23 +23,20 @@ export default function ActivityLog({ teamId, refreshKey }: { teamId: string; re
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(
-    async (offset: number) => {
-      setFailed(false);
-      try {
-        const page = await fetchJson<Activity[]>(
-          `/api/v1/teams/${teamId}/audit-logs?limit=${PAGE}&offset=${offset}`
-        );
-        // Something recorded meanwhile shifts the pages, so an entry can come twice
-        setEntries((shown) => {
-          const before = offset ? shown ?? [] : [];
-          const known = new Set(before.map((entry) => entry.id));
-          return [...before, ...page.filter((entry) => !known.has(entry.id))];
-        });
-        setHasMore(page.length === PAGE);
-      } catch {
-        setFailed(true);
-      }
-    },
+    (offset: number) =>
+      fetchJson<Activity[]>(`/api/v1/teams/${teamId}/audit-logs?limit=${PAGE}&offset=${offset}`).then(
+        (page) => {
+          setFailed(false);
+          // Something recorded meanwhile shifts the pages, so an entry can come twice
+          setEntries((shown) => {
+            const before = offset ? shown ?? [] : [];
+            const known = new Set(before.map((entry) => entry.id));
+            return [...before, ...page.filter((entry) => !known.has(entry.id))];
+          });
+          setHasMore(page.length === PAGE);
+        },
+        () => setFailed(true)
+      ),
     [teamId]
   );
 
@@ -74,7 +71,13 @@ export default function ActivityLog({ teamId, refreshKey }: { teamId: string; re
       {failed && (
         <p role="alert" className="mt-3 text-sm text-red-600">
           The activity log couldn&apos;t be loaded.{" "}
-          <button onClick={() => void load(entries?.length ?? 0)} className="underline">
+          <button
+            onClick={() => {
+              setFailed(false); // the message goes while the retry runs
+              void load(entries?.length ?? 0);
+            }}
+            className="underline"
+          >
             Try again
           </button>
         </p>

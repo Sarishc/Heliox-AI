@@ -86,7 +86,7 @@ export function SkeletonChart({ height = "300px" }: { height?: string }) {
             key={i}
             className="flex-1"
             style={{
-              height: `${Math.random() * 60 + 40}%`,
+              height: `${40 + ((i * 37) % 60)}%`, // varied but the same on every render
             }}
           />
         ))}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { LoadError } from "@/components/ui/LoadError";
+import { LoadError, reasonOf } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { fetchJson } from "@/lib/api";
 
@@ -62,8 +62,8 @@ function UsageContent() {
 
       const data = await fetchJson<UsageSummary>(url);
       setUsage(data);
-    } catch (err: any) {
-      setError(err.message || "Failed to load usage data");
+    } catch (err) {
+      setError(reasonOf(err) || "Failed to load usage data");
     } finally {
       setLoading(false);
     }

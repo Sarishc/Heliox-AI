@@ -19,6 +19,7 @@ class TeamContext:
     """Team context from API key or session - has team_id for get_effective_team_id."""
 
     team_id: UUID
+    user_id: UUID | None = None  # the signed-in person
 
 
 def select_session_team(db: Session, user, requested: str | None) -> UUID | None:
@@ -52,7 +53,7 @@ def _session_team(request: Request, db: Session) -> TeamContext | None:
     if user is None:
         return None
     team_id = select_session_team(db, user, request.headers.get("X-Team-Id"))
-    return TeamContext(team_id=team_id) if team_id else None
+    return TeamContext(team_id=team_id, user_id=user.id) if team_id else None
 
 
 async def verify_team_api_key_or_session(

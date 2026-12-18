@@ -335,7 +335,7 @@
         "F-40"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -344,7 +344,8 @@
       "pr": 90,
       "evidence": [
         "#90 at d9be68b: SQLite 1407 passed, PostgreSQL 1406 passed; browser checks passed; security review APPROVE"
-      ]
+      ],
+      "merge_commit": "92ac01240b0f"
     },
     {
       "id": "HLX-015",
@@ -405,7 +406,7 @@
       "depends_on": [
         "HLX-016"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "port:fix/full-product-pass@a63efa7",
@@ -414,7 +415,8 @@
       "pr": 95,
       "evidence": [
         "draft #95 at ef32eff, independent review approved, SQLite 1534 passed, PostgreSQL 1533 passed"
-      ]
+      ],
+      "merge_commit": "76ab15300e82"
     },
     {
       "id": "HLX-018",
@@ -453,7 +455,7 @@
         "F-02"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "Decided 2026-12-15: signed in while active, signed out after 1 idle hour, sign in again 12 hours after signing in",
       "source": "new",
@@ -462,7 +464,8 @@
       "pr": 90,
       "evidence": [
         "#90 at d9be68b: SQLite 1407 passed, PostgreSQL 1406 passed; browser checks passed; security review APPROVE"
-      ]
+      ],
+      "merge_commit": "92ac01240b0f"
     },
     {
       "id": "HLX-020",
@@ -476,7 +479,7 @@
       "depends_on": [
         "HLX-019"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -485,7 +488,8 @@
       "pr": 90,
       "evidence": [
         "#90 at d9be68b: SQLite 1407 passed, PostgreSQL 1406 passed; browser checks passed; security review APPROVE"
-      ]
+      ],
+      "merge_commit": "92ac01240b0f"
     },
     {
       "id": "HLX-021",
@@ -656,7 +660,7 @@
         "F-24"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -665,7 +669,8 @@
       "pr": 91,
       "evidence": [
         "#91 at c0672b4: SQLite 1410 passed, PostgreSQL 1409 passed; review APPROVE"
-      ]
+      ],
+      "merge_commit": "c971c18f3fe8"
     },
     {
       "id": "HLX-028",
@@ -721,7 +726,7 @@
         "F-17"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -730,7 +735,8 @@
       "pr": 99,
       "evidence": [
         "draft #99 at fcd60ff, independent review approved, SQLite 1559 passed, PostgreSQL 1558 passed; AWS is not retried at once (charged requests, owner decision)"
-      ]
+      ],
+      "merge_commit": "91c3ba77cb24"
     },
     {
       "id": "HLX-031",
@@ -811,7 +817,7 @@
         "F-32"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -820,7 +826,8 @@
       "pr": 92,
       "evidence": [
         "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
-      ]
+      ],
+      "merge_commit": "f7bf4745a15f"
     },
     {
       "id": "HLX-035",
@@ -995,7 +1002,7 @@
         "F-38"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -1004,7 +1011,8 @@
       "pr": 100,
       "evidence": [
         "backend/tests/test_cli_and_sdk.py in draft #100 signs in and runs costs summary against the real API"
-      ]
+      ],
+      "merge_commit": "86358dbb338e"
     },
     {
       "id": "HLX-044",
@@ -1016,16 +1024,18 @@
         "F-38"
       ],
       "depends_on": [],
-      "status": "todo",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "pytest cli/ passes with default plugins",
       "branch": null,
-      "pr": null,
+      "pr": 100,
       "evidence": [
-        "with draft #100, `pytest tests/` in cli/ passes with default plugins and CI runs it; `pytest cli/` from the root still hits a bug of pytest-asyncio 0.23.3"
-      ]
+        "with draft #100, `pytest tests/` in cli/ passes with default plugins and CI runs it; `pytest cli/` from the root still hits a bug of pytest-asyncio 0.23.3",
+        "rewritten CLI suite passes with pytest-asyncio on (strict and auto); CI Unit Tests runs cli/tests since #100"
+      ],
+      "merge_commit": "86358dbb338e"
     },
     {
       "id": "HLX-045",
@@ -1037,7 +1047,7 @@
         "F-39"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -1046,7 +1056,8 @@
       "pr": 100,
       "evidence": [
         "backend/tests/test_cli_and_sdk.py in draft #100 tests the SDK against the real API"
-      ]
+      ],
+      "merge_commit": "86358dbb338e"
     },
     {
       "id": "HLX-046",
@@ -1147,7 +1158,7 @@
       "area": "quality",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -1156,7 +1167,8 @@
       "pr": 96,
       "evidence": [
         "draft #96 at 14a23df, independent review approved, CI green; lint runs and reports existing problems, left for HLX-051"
-      ]
+      ],
+      "merge_commit": "59bc66859d13"
     },
     {
       "id": "HLX-051",
@@ -1189,7 +1201,7 @@
       "depends_on": [
         "HLX-007"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -1198,7 +1210,8 @@
       "pr": 92,
       "evidence": [
         "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
-      ]
+      ],
+      "merge_commit": "f7bf4745a15f"
     },
     {
       "id": "HLX-053",
@@ -1237,12 +1250,12 @@
       "area": "security",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "two tenants can use the same name; test",
-      "branch": null,
+      "branch": "feature/HLX-094-weekly-report-schedule",
       "pr": null,
       "evidence": []
     },
@@ -1490,7 +1503,7 @@
       "depends_on": [
         "HLX-066"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (full pnpm audit 2026-12-08: 32 advisories, all dev-only)",
@@ -1499,7 +1512,8 @@
       "pr": 96,
       "evidence": [
         "draft #96 at 14a23df, independent review approved, CI green; lint runs and reports existing problems, left for HLX-051"
-      ]
+      ],
+      "merge_commit": "59bc66859d13"
     },
     {
       "id": "HLX-068",
@@ -1509,7 +1523,7 @@
       "area": "frontend",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (found 2026-12-07 while verifying HLX-018; pre-existing on main)",
@@ -1518,7 +1532,8 @@
       "pr": 96,
       "evidence": [
         "draft #96 at 14a23df, independent review approved, CI green; lint runs and reports existing problems, left for HLX-051"
-      ]
+      ],
+      "merge_commit": "59bc66859d13"
     },
     {
       "id": "HLX-069",
@@ -1528,7 +1543,7 @@
       "area": "infra",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (found 2026-12-07 while verifying HLX-002; pre-existing on main)",
@@ -1537,7 +1552,8 @@
       "pr": 97,
       "evidence": [
         "draft #97 at acf6b4d, independent review approved, CI green; fmt, validate and 2 plan tests pass; not applied to a real account"
-      ]
+      ],
+      "merge_commit": "7a9653e1fa89"
     },
     {
       "id": "HLX-070",
@@ -1577,7 +1593,7 @@
       "depends_on": [
         "HLX-002"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (HLX-002 review; pre-existing)",
@@ -1586,7 +1602,8 @@
       "pr": 95,
       "evidence": [
         "draft #95 at ef32eff, independent review approved, SQLite 1534 passed, PostgreSQL 1533 passed"
-      ]
+      ],
+      "merge_commit": "76ab15300e82"
     },
     {
       "id": "HLX-072",
@@ -1598,7 +1615,7 @@
       "depends_on": [
         "HLX-021"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (HLX-021 review; pre-existing)",
@@ -1607,7 +1624,8 @@
       "pr": 95,
       "evidence": [
         "draft #95 at ef32eff, independent review approved, SQLite 1534 passed, PostgreSQL 1533 passed"
-      ]
+      ],
+      "merge_commit": "76ab15300e82"
     },
     {
       "id": "HLX-073",
@@ -1619,7 +1637,7 @@
       "depends_on": [
         "HLX-016"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new (HLX-016 review)",
@@ -1628,7 +1646,8 @@
       "pr": 95,
       "evidence": [
         "draft #95 at ef32eff, independent review approved, SQLite 1534 passed, PostgreSQL 1533 passed"
-      ]
+      ],
+      "merge_commit": "76ab15300e82"
     },
     {
       "id": "HLX-074",
@@ -1638,7 +1657,7 @@
       "area": "billing",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "found by HLX-025 sweep",
@@ -1647,7 +1666,8 @@
       "pr": 92,
       "evidence": [
         "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
-      ]
+      ],
+      "merge_commit": "f7bf4745a15f"
     },
     {
       "id": "HLX-075",
@@ -1780,7 +1800,7 @@
       "area": "connecting",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "sandbox accounts to verify",
       "source": "market-readiness-roadmap",
@@ -1791,7 +1811,8 @@
       "pr": 104,
       "evidence": [
         "draft #104 at 49b131c, independent review approved, SQLite 1586 passed, PostgreSQL 1585 passed; contains #99 and #95; not tried on real cloud accounts"
-      ]
+      ],
+      "merge_commit": "4f46fe2aa922"
     },
     {
       "id": "HLX-081",
@@ -2071,7 +2092,7 @@
       "depends_on": [
         "HLX-035"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2082,7 +2103,8 @@
       "pr": 94,
       "evidence": [
         "draft #94 at 6d95cd9, independent review approved, SQLite 1523 passed, PostgreSQL 1522 passed. HLX-092: routing per alert type not included, it needs a migration"
-      ]
+      ],
+      "merge_commit": "58ae41065de3"
     },
     {
       "id": "HLX-093",
@@ -2137,7 +2159,7 @@
       "depends_on": [
         "HLX-053"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2146,7 +2168,8 @@
       "acceptance": "e2e: an owner invites, the invitee joins, the owner changes their role and then removes them",
       "branch": "feature/HLX-095-members-ui",
       "pr": 75,
-      "evidence": []
+      "evidence": [],
+      "merge_commit": "26a15aa7223c"
     },
     {
       "id": "HLX-096",
@@ -2158,7 +2181,7 @@
       "depends_on": [
         "HLX-022"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2169,7 +2192,8 @@
       "pr": 92,
       "evidence": [
         "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
-      ]
+      ],
+      "merge_commit": "f7bf4745a15f"
     },
     {
       "id": "HLX-097",
@@ -2201,7 +2225,7 @@
       "area": "team",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2212,7 +2236,8 @@
       "pr": 94,
       "evidence": [
         "draft #94 at 6d95cd9, independent review approved, SQLite 1523 passed, PostgreSQL 1522 passed. HLX-092: routing per alert type not included, it needs a migration"
-      ]
+      ],
+      "merge_commit": "58ae41065de3"
     },
     {
       "id": "HLX-099",
@@ -2294,7 +2319,7 @@
         "F-39"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2306,7 +2331,8 @@
       "evidence": [
         "draft #100 at 22d9bbf covers the CLI and SDK part, security review approved, SQLite 1521 passed, PostgreSQL 1520 passed",
         "draft #105 at 11e0dd9 adds the API reference at /docs, every example is sent to the app in a test, SQLite 1516 passed, PostgreSQL 1515 passed"
-      ]
+      ],
+      "merge_commit": "86358dbb338e"
     },
     {
       "id": "HLX-103",
@@ -2362,7 +2388,7 @@
         "HLX-046",
         "HLX-049"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "monitoring accounts, staging",
       "source": "market-readiness-roadmap",
@@ -2373,7 +2399,8 @@
       "pr": 106,
       "evidence": [
         "draft #106 at 55f7831, independent review approved, SQLite 1525 passed, PostgreSQL 1524 passed: metrics of all processes, tested alert rules, documented outside check; running Prometheus and scheduling the check need the owner (monitoring accounts, staging)"
-      ]
+      ],
+      "merge_commit": "eb1a5d5b9fdd"
     },
     {
       "id": "HLX-106",
@@ -2383,7 +2410,7 @@
       "area": "reliability",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2394,7 +2421,8 @@
       "pr": 99,
       "evidence": [
         "draft #99 at fcd60ff, independent review approved, SQLite 1559 passed, PostgreSQL 1558 passed; AWS is not retried at once (charged requests, owner decision)"
-      ]
+      ],
+      "merge_commit": "91c3ba77cb24"
     },
     {
       "id": "HLX-107",
@@ -2487,7 +2515,7 @@
       "area": "performance",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2498,7 +2526,8 @@
       "pr": 102,
       "evidence": [
         "draft #102 at 5fba7a9, independent review approved, CI passed, SQLite 1544 passed, PostgreSQL 1543 passed; 26 of 28 requests answer within 500 ms at 10 million usage rows"
-      ]
+      ],
+      "merge_commit": "6a6110de5899"
     },
     {
       "id": "HLX-112",
@@ -2533,7 +2562,7 @@
       "depends_on": [
         "HLX-077"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2544,7 +2573,8 @@
       "pr": 98,
       "evidence": [
         "draft #98 at cc8a8c2, independent review approved, CI green; browser test with a failing API on every page"
-      ]
+      ],
+      "merge_commit": "16d206d98688"
     },
     {
       "id": "HLX-114",
@@ -2554,7 +2584,7 @@
       "area": "ux",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2565,7 +2595,8 @@
       "pr": 101,
       "evidence": [
         "draft #101 at bb87866: no serious axe findings on any page, every page fits a 375 px phone; not tried with a real screen reader"
-      ]
+      ],
+      "merge_commit": "4cb800901e80"
     },
     {
       "id": "HLX-115",
@@ -2617,7 +2648,7 @@
       "area": "support",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2628,7 +2659,8 @@
       "pr": 103,
       "evidence": [
         "draft #103 at a842741, review findings fixed, browser tests pass apart from 2 that also fail on main and pass with #98"
-      ]
+      ],
+      "merge_commit": "05dcaad5064e"
     },
     {
       "id": "HLX-118",
@@ -2799,7 +2831,7 @@
       "area": "data",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
@@ -2810,7 +2842,8 @@
       "pr": 92,
       "evidence": [
         "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
-      ]
+      ],
+      "merge_commit": "f7bf4745a15f"
     },
     {
       "id": "HLX-126",
@@ -2820,7 +2853,7 @@
       "area": "product",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
@@ -2831,7 +2864,8 @@
       "pr": 92,
       "evidence": [
         "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
-      ]
+      ],
+      "merge_commit": "f7bf4745a15f"
     },
     {
       "id": "HLX-127",
@@ -2841,7 +2875,7 @@
       "area": "product",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
@@ -2852,7 +2886,8 @@
       "pr": 98,
       "evidence": [
         "draft #98 at cc8a8c2, independent review approved, CI green; browser test with a failing API on every page"
-      ]
+      ],
+      "merge_commit": "16d206d98688"
     },
     {
       "id": "HLX-128",
@@ -2883,7 +2918,7 @@
       "area": "product",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
@@ -2894,7 +2929,8 @@
       "pr": 92,
       "evidence": [
         "draft #92 at 3a57002, independent review approved, full suites SQLite and PostgreSQL green at 76b23e1"
-      ]
+      ],
+      "merge_commit": "f7bf4745a15f"
     }
   ]
 }

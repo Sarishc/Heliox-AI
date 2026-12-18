@@ -71,7 +71,13 @@ export default function ActivityLog({ teamId, refreshKey }: { teamId: string; re
       {failed && (
         <p role="alert" className="mt-3 text-sm text-red-600">
           The activity log couldn&apos;t be loaded.{" "}
-          <button onClick={() => void load(entries?.length ?? 0)} className="underline">
+          <button
+            onClick={() => {
+              setFailed(false); // the message goes while the retry runs
+              void load(entries?.length ?? 0);
+            }}
+            className="underline"
+          >
             Try again
           </button>
         </p>

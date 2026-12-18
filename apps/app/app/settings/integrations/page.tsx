@@ -57,7 +57,7 @@ interface IntegrationConnection {
   updated_at: string;
 }
 
-/** Providers with a connect form. Anything else the API lists is shown as coming soon. */
+/** Providers with a connect form. The API also lists names that customers can't use yet, like SSO_OKTA. */
 const CONNECTABLE = new Set(["aws", "aws_cost_explorer", "azure", "gcp_billing_bigquery"]);
 
 // HLX-079: per-connection health from GET /api/v1/integrations/health-summary
@@ -208,12 +208,11 @@ function IntegrationsContent() {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {available.map((integration) => (
+            {available.filter((i) => CONNECTABLE.has(i.provider)).map((integration) => (
               <IntegrationCard
                 key={integration.provider}
                 integration={integration}
                 isConnected={connections.some((c) => c.provider === integration.provider)}
-                comingSoon={!CONNECTABLE.has(integration.provider)}
                 onConnect={() => {
                   if (integration.provider === "aws" || integration.provider === "aws_cost_explorer") {
                     setShowAWSForm(true);
@@ -221,8 +220,6 @@ function IntegrationsContent() {
                     setShowAzureForm(true);
                   } else if (integration.provider === "gcp_billing_bigquery") {
                     setShowGCPForm(true);
-                  } else {
-                    showInfo("Coming soon", "This integration is not yet available");
                   }
                 }}
               />

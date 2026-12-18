@@ -6,6 +6,7 @@ import { Check, Loader2 } from "lucide-react";
 import { AuthField, AuthShell } from "@/components/auth/AuthShell";
 import { fetchJson } from "@/lib/api";
 import { setDemoMode } from "@/lib/demoData";
+import { forgetTeam } from "@/lib/team";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -54,6 +55,7 @@ export default function SignupPage() {
       });
       setDemoMode(false, false);
       setSuccess("Workspace created. Preparing your dashboard…");
+      forgetTeam(); // a choice left by someone else on this browser would be refused during onboarding
       window.setTimeout(() => window.location.assign("/onboarding"), 500);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to create your account.");
@@ -84,7 +86,7 @@ export default function SignupPage() {
           <input id="new-password" className="auth-input" type="password" autoComplete="new-password" placeholder="Create a strong password" value={password}
             onChange={(event) => setPassword(event.target.value)} onBlur={() => setTouched((value) => ({ ...value, password: true }))}
             aria-invalid={Boolean(errors.password)} />
-          <div className="mt-2 grid grid-cols-4 gap-1" aria-label={`Password strength ${strength.score} of 4`}>
+          <div className="mt-2 grid grid-cols-4 gap-1" role="img" aria-label={`Password strength ${strength.score} of 4`}>
             {[0, 1, 2, 3].map((part) => <span key={part} className={`h-1 rounded-full ${part < strength.score ? "bg-violet-500" : "bg-slate-800"}`} />)}
           </div>
         </AuthField>

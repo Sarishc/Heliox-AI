@@ -2,7 +2,8 @@
 
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { fetchApi, getApiUrl } from "@/lib/api";
+import { errorMessage, fetchApi, getApiUrl } from "@/lib/api";
+import { chooseTeam } from "@/lib/team";
 
 interface InviteInfo {
   valid: boolean;
@@ -39,8 +40,7 @@ export default function InviteAcceptPage({
         const url = getApiUrl(`/api/v1/invite/${token}`);
         const res = await fetch(url, { credentials: "include" });
         if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          setError(body?.detail ?? "Invite not found or expired");
+          setError(await errorMessage(res, "Invite not found or expired"));
           setLoading(false);
           return;
         }
@@ -77,18 +77,18 @@ export default function InviteAcceptPage({
         }
       );
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        const msg = typeof data?.detail === "string" ? data.detail : JSON.stringify(data?.detail ?? "Failed to accept invite");
+        const msg = await errorMessage(res, "Failed to accept invite");
         if (msg.includes("log in first")) {
-          setError("This email already has an account. Please log in first, then return to this page to accept the invite.");
+          setError("This email already has an account. Log in with the link below, then accept the invite.");
           return;
         }
         if (msg.includes("Password required")) {
-          setError("Create an account by entering a password below.");
+          setError("Create an account by entering a password, or log in with the link below.");
           return;
         }
         throw new Error(msg);
       }
+      chooseTeam(invite.team_id);
       router.push("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to accept invite");
@@ -140,10 +140,10 @@ export default function InviteAcceptPage({
             If you&apos;re logged in with matching email, click Accept. Otherwise enter a password to create an account.
           </p>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label htmlFor="invite-password-required-for-new-accounts" className="block text-sm font-medium text-slate-700 mb-1">
               Password (required for new accounts)
             </label>
-            <input
+            <input id="invite-password-required-for-new-accounts"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -153,10 +153,10 @@ export default function InviteAcceptPage({
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label htmlFor="invite-full-name-optional" className="block text-sm font-medium text-slate-700 mb-1">
               Full name (optional)
             </label>
-            <input
+            <input id="invite-full-name-optional"
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
@@ -178,10 +178,10 @@ export default function InviteAcceptPage({
 
         <p className="mt-4 text-xs text-slate-500">
           Already have an account?{" "}
-          <a href="/login" className="text-blue-600 hover:underline">
+          <a href={`/login?redirect=${encodeURIComponent(`/invite/${token}`)}`} className="text-blue-600 hover:underline">
             Log in
           </a>{" "}
-          then return here to accept.
+          and you&apos;ll come back here to accept.
         </p>
       </div>
     </div>

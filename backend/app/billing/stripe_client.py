@@ -1,7 +1,7 @@
 """Stripe API client and utilities."""
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Optional
 from uuid import UUID
 
@@ -323,7 +323,7 @@ def handle_subscription_deleted(db: Session, stripe_subscription: stripe.Subscri
         subscription.status = SubscriptionStatus.CANCELED
         subscription.plan = BillingPlan.FREE
         subscription.stripe_subscription_id = None
-        subscription.canceled_at = datetime.utcnow()
+        subscription.canceled_at = datetime.now(timezone.utc)
         db.commit()
 
     # Downgrade entitlements to free plan

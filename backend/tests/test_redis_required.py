@@ -7,7 +7,7 @@ Verifies that:
   3. require_redis() raises HTTP 503 when Redis is unavailable.
   4. Rate limiter returns HTTP 503 (not silent pass-through) when Redis is down.
   5. Brute-force functions raise HTTP 503 when Redis is unavailable.
-  6. Token blacklist functions raise HTTP 503 when Redis is unavailable.
+  6. Session functions raise HTTP 503 when Redis is unavailable.
   7. GET /api/v1/health returns the expected schema.
   8. App startup fails (RuntimeError) when Redis ping fails.
 """
@@ -202,35 +202,36 @@ def test_is_locked_out_raises_503_without_redis():
     assert exc_info.value.status_code == 503
 
 
-# ── 6. Token blacklist: no silent fallback ───────────────────────────────────
+# ── 6. Sessions: no silent fallback ──────────────────────────────────────────
 
 
-def test_is_token_blacklisted_raises_503_without_redis():
-    """is_token_blacklisted raises HTTP 503 when Redis is unavailable."""
+def test_sessions_raise_503_without_redis(monkeypatch):
+    """A session is neither trusted, opened nor reported as signed out while Redis is unavailable."""
     from fastapi import HTTPException
-    from app.auth.cookie_auth import is_token_blacklisted
+    from redis.exceptions import ConnectionError as RedisDown
 
-    with patch(
-        "app.auth.cookie_auth.require_redis",
-        side_effect=HTTPException(503, "Redis down"),
-    ):
-        with pytest.raises(HTTPException) as exc_info:
-            is_token_blacklisted("some.jwt.token")
-    assert exc_info.value.status_code == 503
+    from app.auth import sessions
+    from app.models.user import User
 
+    user = User(email="r@example.com", hashed_password="x")
+    token = sessions.open_session(user)
 
-def test_blacklist_token_raises_503_without_redis():
-    """blacklist_token raises HTTP 503 when Redis is unavailable."""
-    from fastapi import HTTPException
-    from app.auth.cookie_auth import blacklist_token
+    def down():
+        raise HTTPException(503, "Redis down")
 
-    with patch(
-        "app.auth.cookie_auth.require_redis",
-        side_effect=HTTPException(503, "Redis down"),
-    ):
-        with pytest.raises(HTTPException) as exc_info:
-            blacklist_token("some.jwt.token")
-    assert exc_info.value.status_code == 503
+    lost = MagicMock()
+    for command in ("exists", "setex", "delete", "expire"):
+        getattr(lost, command).side_effect = RedisDown()
+    for redis in (down, lambda: lost):
+        monkeypatch.setattr(sessions, "require_redis", redis)
+        for call in (
+            lambda: sessions.live_claims(token),
+            lambda: sessions.open_session(user),
+            lambda: sessions.close_session(token),
+        ):
+            with pytest.raises(HTTPException) as exc_info:
+                call()
+            assert exc_info.value.status_code == 503
 
 
 # ── 7. GET /api/v1/health endpoint schema ────────────────────────────────────

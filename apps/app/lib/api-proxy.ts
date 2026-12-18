@@ -16,6 +16,8 @@
  */
 import { isIP } from "node:net";
 
+import { teamFromCookies } from "./team.ts";
+
 const HOP_BY_HOP = new Set([
   "connection",
   "keep-alive",
@@ -95,6 +97,8 @@ function upstreamHeaders(request: Request, clientIp: string | null): Headers {
     headers.set(key, value);
   });
   if (clientIp) headers.set("x-forwarded-for", clientIp);
+  const team = teamFromCookies(request.headers.get("cookie"));
+  if (team && !headers.has("x-team-id") && !headers.has("x-api-key")) headers.set("x-team-id", team);
   return headers;
 }
 

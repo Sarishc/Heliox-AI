@@ -1,5 +1,6 @@
 "use client";
 
+import { AccessNeeded } from "@/components/AccessNeeded";
 import { useState } from "react";
 import { fetchJson } from "@/lib/api";
 
@@ -133,12 +134,14 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
         </button>
       </div>
 
+      <AccessNeeded cloud="azure" />
+
       <div className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor="azure-connection-name" className="block text-sm font-medium text-gray-700 mb-1">
             Connection Name *
           </label>
-          <input
+          <input id="azure-connection-name"
             type="text"
             value={formData.name}
             onChange={(e) => handleChange("name", e.target.value)}
@@ -163,10 +166,10 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
           </p>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="azure-tenant-id" className="block text-sm font-medium text-gray-700 mb-1">
               Tenant ID *
             </label>
-            <input
+            <input id="azure-tenant-id"
               type="text"
               value={formData.azure_tenant_id}
               onChange={(e) => handleChange("azure_tenant_id", e.target.value)}
@@ -176,10 +179,10 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="azure-client-id" className="block text-sm font-medium text-gray-700 mb-1">
               Client ID *
             </label>
-            <input
+            <input id="azure-client-id"
               type="text"
               value={formData.azure_client_id}
               onChange={(e) => handleChange("azure_client_id", e.target.value)}
@@ -189,10 +192,10 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="azure-client-secret" className="block text-sm font-medium text-gray-700 mb-1">
               Client Secret *
             </label>
-            <input
+            <input id="azure-client-secret"
               type="password"
               value={formData.azure_client_secret}
               onChange={(e) => handleChange("azure_client_secret", e.target.value)}
@@ -205,10 +208,10 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="azure-subscription-id-s" className="block text-sm font-medium text-gray-700 mb-1">
               Subscription ID(s) *
             </label>
-            <input
+            <input id="azure-subscription-id-s"
               type="text"
               value={formData.subscription_ids}
               onChange={(e) => handleChange("subscription_ids", e.target.value)}
@@ -226,10 +229,10 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
             Advanced (Optional)
           </summary>
           <div className="mt-3">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="azure-description" className="block text-sm font-medium text-gray-700 mb-1">
               Description
             </label>
-            <textarea
+            <textarea id="azure-description"
               value={formData.description}
               onChange={(e) => handleChange("description", e.target.value)}
               placeholder="Optional description..."
@@ -249,9 +252,9 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
           >
             <div className="flex items-start gap-2">
               <span className="text-2xl">{testResult.valid ? "✓" : "✗"}</span>
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <p
-                  className={`font-medium ${
+                  className={`break-words font-medium ${
                     testResult.valid ? "text-green-800" : "text-red-800"
                   }`}
                 >

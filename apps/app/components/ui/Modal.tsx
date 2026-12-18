@@ -5,10 +5,11 @@
  * Enterprise-grade modal with animations
  */
 
-import { ReactNode, useEffect } from "react";
+import { ReactNode, useEffect, useId } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
 import { Button } from "./Button";
+import { useDialog } from "./useDialog";
 
 interface ModalProps {
   isOpen: boolean;
@@ -31,16 +32,8 @@ export function Modal({
   showCloseButton = true,
   footer,
 }: ModalProps) {
-  // Close on escape key
-  useEffect(() => {
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen) {
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handleEscape);
-    return () => document.removeEventListener("keydown", handleEscape);
-  }, [isOpen, onClose]);
+  const titleId = useId();
+  const dialogRef = useDialog(isOpen, onClose);
 
   // Prevent body scroll when modal is open
   useEffect(() => {
@@ -79,6 +72,12 @@ export function Modal({
           {/* Modal */}
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <motion.div
+              ref={dialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={title ? titleId : undefined}
+              tabIndex={-1}
+              style={{ outline: "none" }}
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -94,7 +93,7 @@ export function Modal({
                 <div className="flex items-start justify-between p-6 border-b border-border">
                   <div className="flex-1">
                     {title && (
-                      <h2 className="text-xl font-bold text-foreground">{title}</h2>
+                      <h2 id={titleId} className="text-xl font-bold text-foreground">{title}</h2>
                     )}
                     {description && (
                       <p className="text-sm text-muted-foreground mt-1">
@@ -104,6 +103,7 @@ export function Modal({
                   </div>
                   {showCloseButton && (
                     <button
+                      aria-label="Close"
                       onClick={onClose}
                       className="ml-4 p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                     >

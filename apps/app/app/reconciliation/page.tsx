@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { LoadError } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { fetchApi, fetchJson } from "@/lib/api";
 
@@ -155,11 +156,7 @@ function ReconciliationContent() {
         )}
       </div>
 
-      {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      )}
+      {error && <LoadError what="The comparison" reason={error} onRetry={reload} />}
 
       {data && (
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">

@@ -2,7 +2,7 @@
 
 import logging
 import random
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from uuid import UUID
 
@@ -114,7 +114,7 @@ def record_api_request(
         "method": method,
         "path": path,
         "status_code": status_code,
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
     record_usage_event(
@@ -139,7 +139,7 @@ def record_ingestion_event(team_id: UUID, line_items_count: int, source: str, db
     metadata = {
         "source": source,
         "line_items": line_items_count,
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
     record_usage_event(
@@ -162,7 +162,7 @@ def record_seat_snapshot(team_id: UUID, active_users_count: int, db: Optional[Se
     """
     metadata = {
         "active_users": active_users_count,
-        "snapshot_date": datetime.utcnow().date().isoformat(),
+        "snapshot_date": datetime.now(timezone.utc).date().isoformat(),
     }
 
     record_usage_event(
@@ -185,7 +185,7 @@ def record_gpu_node_snapshot(team_id: UUID, gpu_nodes_count: int, db: Optional[S
     """
     metadata = {
         "gpu_nodes": gpu_nodes_count,
-        "snapshot_date": datetime.utcnow().date().isoformat(),
+        "snapshot_date": datetime.now(timezone.utc).date().isoformat(),
     }
 
     record_usage_event(

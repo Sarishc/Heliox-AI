@@ -6,9 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_user_optional
-from app.auth.security import create_access_token
+from app.auth.sessions import open_session, set_session_cookie
 from app.core.audit import record_audit_event
-from app.core.config import get_settings
 from app.core.db import get_db
 from app.crud import team_member as crud_team_member
 from app.crud import user as crud_user
@@ -19,7 +18,6 @@ from app.schemas.team_invite import InviteAcceptBody, InviteValidateResponse
 from app.schemas.user import UserCreate
 
 router = APIRouter()
-settings = get_settings()
 
 
 def _get_invite_by_token(db: Session, token: str) -> TeamInvite | None:
@@ -30,9 +28,10 @@ def _get_invite_by_token(db: Session, token: str) -> TeamInvite | None:
 def _invite_valid(invite: TeamInvite) -> bool:
     if invite.accepted_at:
         return False
-    if invite.expires_at.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc):
-        return False
-    return True
+    expires_at = invite.expires_at
+    if expires_at.tzinfo is None:  # SQLite drops the zone; PostgreSQL answers in the session's zone
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return expires_at > datetime.now(timezone.utc)
 
 
 @router.get("/{token}", response_model=InviteValidateResponse, tags=["Invites"])
@@ -122,17 +121,7 @@ def accept_invite(
                 full_name=body.full_name or body.email.split("@")[0],
             ),
         )
-        access_token = create_access_token(data={"sub": str(user.email)})
-        secure = settings.ENV in ("production", "staging")
-        response.set_cookie(
-            key=settings.AUTH_COOKIE_NAME,
-            value=access_token,
-            max_age=settings.AUTH_COOKIE_MAX_AGE,
-            httponly=True,
-            secure=secure,
-            samesite="lax",  # as at password login; Google's redirect back must carry the session to link
-            path="/",
-        )
+        set_session_cookie(response, open_session(user))
 
     existing = crud_team_member.get_by_team_and_user(db, team_id=invite.team_id, user_id=user.id)
     if existing:

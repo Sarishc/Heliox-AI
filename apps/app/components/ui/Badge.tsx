@@ -18,13 +18,14 @@ export function Badge({
   size = "md",
   className = "",
 }: BadgeProps) {
+  // Mixed with the text colour, so they stay readable on the light and the dark theme
   const variantStyles = {
-    default: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
-    success: "bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400",
-    warning: "bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400",
-    danger: "bg-danger-50 text-danger-700 dark:bg-danger-500/10 dark:text-danger-400",
-    info: "bg-info-50 text-info-700 dark:bg-info-500/10 dark:text-info-400",
-    brand: "bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-400",
+    default: "bg-gray-100 text-gray-700",
+    success: "bg-success-500/15 text-[color-mix(in_srgb,var(--success-500)_45%,var(--foreground))]",
+    warning: "bg-warning-500/15 text-[color-mix(in_srgb,var(--warning-500)_45%,var(--foreground))]",
+    danger: "bg-danger-500/15 text-[color-mix(in_srgb,var(--danger-500)_45%,var(--foreground))]",
+    info: "bg-info-500/15 text-[color-mix(in_srgb,var(--info-500)_45%,var(--foreground))]",
+    brand: "bg-brand-500/15 text-[color-mix(in_srgb,var(--brand-500)_45%,var(--foreground))]",
   };
 
   const sizeStyles = {

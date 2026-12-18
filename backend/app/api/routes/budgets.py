@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.rbac import require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
+from app.core.audit import record_change
 from app.core.db import get_db
 from app.core.tenant import get_effective_team_id
 from app.models.budget import BudgetPolicy, BudgetEvent
@@ -26,6 +27,16 @@ from app.services.explainability import explain_metric
 from app.services.budget_guardrails import BudgetGuardrailsService
 
 router = APIRouter()
+
+
+def _described(policy: BudgetPolicy) -> dict:
+    """What the activity log says about a budget."""
+    return {
+        "environment": policy.environment.value if policy.environment else "all",
+        "project": policy.project or "all",
+        "monthly_budget_usd": str(policy.monthly_budget_usd),
+        "enabled": policy.is_enabled,
+    }
 
 
 def _normalize_thresholds(values: list[float]) -> list[float]:
@@ -82,6 +93,8 @@ def create_policy(
     db.add(policy)
     db.commit()
     db.refresh(policy)
+    record_change(db, auth_ctx, "budget_created", _described(policy))
+    db.refresh(policy)
     return policy
 
 
@@ -111,6 +124,8 @@ def update_policy(
     db.add(policy)
     db.commit()
     db.refresh(policy)
+    record_change(db, auth_ctx, "budget_changed", _described(policy))
+    db.refresh(policy)
     return policy
 
 
@@ -127,6 +142,7 @@ def disable_policy(
     policy.is_enabled = False
     db.add(policy)
     db.commit()
+    record_change(db, auth_ctx, "budget_disabled", _described(policy))
 
 
 @router.get("/status", summary="Spend against each budget", response_model=list[BudgetStatus])

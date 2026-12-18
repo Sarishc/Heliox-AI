@@ -175,6 +175,7 @@ function ToastItem({
         )}
       </div>
       <button
+        aria-label="Dismiss"
         onClick={() => onRemove(toast.id)}
         className={`${textColor} opacity-60 hover:opacity-100 transition-opacity`}
       >

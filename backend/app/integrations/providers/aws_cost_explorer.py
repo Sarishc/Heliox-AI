@@ -1,16 +1,17 @@
 """AWS Cost Explorer integration for automatic cost ingestion."""
 
 import logging
-from datetime import datetime, timedelta
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 import boto3
 from botocore.exceptions import ClientError, BotoCoreError
-from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.integrations.access import explain_aws
 from app.integrations.base import (
     IntegrationBase,
     IntegrationConfigError,
@@ -18,9 +19,8 @@ from app.integrations.base import (
     IntegrationSyncError,
     IntegrationHealthStatus,
 )
+from app.integrations.daily_costs import DailyCosts, SyncProgress, save_daily_costs
 from app.integrations.registry import integration_registry
-from app.models.cost import CostSnapshot
-from app.models.team import Team
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +32,8 @@ class AWSCostExplorerIntegration(IntegrationBase):
     Pulls daily unblended costs from AWS Cost Explorer API and imports them
     into Heliox cost_snapshots table. Supports:
     - Multiple linked AWS accounts
-    - Cost allocation tags (e.g., Team tag for team mapping)
-    - Incremental syncs (only fetch since last_sync_at)
-    - Idempotent upserts (no duplicates)
+    - Importing only costs with certain cost allocation tag values
+    - Incremental syncs (each finished day counts once; the latest days are corrected)
 
     Required configuration:
     - aws_access_key_id: IAM user Access Key ID with Cost Explorer permissions
@@ -43,8 +42,8 @@ class AWSCostExplorerIntegration(IntegrationBase):
     Optional configuration:
     - aws_region: AWS Region (default: us-east-1)
     - linked_account_ids: Comma-separated AWS account IDs (empty = all)
-    - cost_allocation_tag_key: Cost allocation tag key for team mapping (e.g. "Team")
-    - cost_allocation_tag_values: Comma-separated tag values to filter (empty = all)
+    - cost_allocation_tag_key: Cost allocation tag key to filter by (e.g. "Team")
+    - cost_allocation_tag_values: Import only costs with these tag values (empty = all costs)
     """
 
     provider = IntegrationProvider.AWS
@@ -62,7 +61,7 @@ class AWSCostExplorerIntegration(IntegrationBase):
     config_schema_fields = {
         "aws_access_key_id": {
             "type": "string",
-            "description": "AWS IAM Access Key ID with ce:GetCostAndUsage and sts:GetCallerIdentity permissions",
+            "description": "AWS IAM Access Key ID with the ce:GetCostAndUsage permission",
             "placeholder": "AKIAIOSFODNN7EXAMPLE",
             "required": True,
             "secret": False,
@@ -90,14 +89,14 @@ class AWSCostExplorerIntegration(IntegrationBase):
         },
         "cost_allocation_tag_key": {
             "type": "string",
-            "description": "Cost allocation tag key for team mapping (e.g. 'Team'). Must be activated in AWS Cost Explorer",
+            "description": "Cost allocation tag key to filter by, used with the tag values. Must be activated in AWS",
             "placeholder": "Team",
             "required": False,
             "secret": False,
         },
         "cost_allocation_tag_values": {
             "type": "string",
-            "description": "Comma-separated tag values to include. Leave empty to include all tag values",
+            "description": "Import only costs with these tag values, comma-separated. Leave empty to import all costs",
             "placeholder": "ml-research,platform",
             "required": False,
             "secret": False,
@@ -192,6 +191,7 @@ class AWSCostExplorerIntegration(IntegrationBase):
         Never raises — all exceptions are caught and returned as unhealthy.
         """
         logger.debug("Checking AWS Cost Explorer integration health")
+        arn = None
         try:
             identity = self._get_caller_identity()
             account_id = identity["Account"]
@@ -199,7 +199,7 @@ class AWSCostExplorerIntegration(IntegrationBase):
 
             session = self._get_boto3_session()
             ce_client = session.client("ce", region_name=self.region)
-            today = datetime.utcnow().date()
+            today = datetime.now(timezone.utc).date()
             yesterday = today - timedelta(days=1)
             ce_client.get_cost_and_usage(
                 TimePeriod={
@@ -224,33 +224,9 @@ class AWSCostExplorerIntegration(IntegrationBase):
             }
 
         except ClientError as e:
-            error_code = e.response.get("Error", {}).get("Code", "Unknown")
-            error_message = e.response.get("Error", {}).get("Message", str(e))
-            logger.error(
-                "AWS Cost Explorer health check failed: %s - %s",
-                error_code,
-                error_message,
-            )
-            if error_code in (
-                "InvalidClientTokenId",
-                "SignatureDoesNotMatch",
-                "AccessDenied",
-            ):
-                message = "Invalid AWS credentials or insufficient permissions"
-            elif error_code == "UnrecognizedClientException":
-                message = "AWS credentials are invalid or expired"
-            else:
-                message = f"AWS API error: {error_message}"
-            return {
-                "status": IntegrationHealthStatus.UNHEALTHY.value,
-                "message": message,
-                "details": {
-                    "api_reachable": error_code != "EndpointConnectionError",
-                    "credentials_valid": error_code not in ("InvalidClientTokenId", "SignatureDoesNotMatch"),
-                    "error_code": error_code,
-                    "error_message": error_message,
-                },
-            }
+            error = e.response.get("Error", {})
+            logger.warning("AWS Cost Explorer check failed: %s", error.get("Code"))
+            return explain_aws(error.get("Code", "Unknown"), error.get("Message", str(e)), arn)
 
         except BotoCoreError as e:
             logger.error("AWS boto3 error: %s", e, exc_info=True)
@@ -272,15 +248,7 @@ class AWSCostExplorerIntegration(IntegrationBase):
                 "details": {"error": str(e)},
             }
 
-    def _map_team_by_tag(self, db: Session, team_id: UUID, tag_value: str) -> Optional[Team]:
-        team = db.query(Team).filter(Team.name.ilike(f"%{tag_value}%")).first()
-        if team:
-            logger.debug("Mapped tag value '%s' to team %s", tag_value, team.id)
-            return team
-        logger.debug("No team found for tag '%s', using owner team %s", tag_value, team_id)
-        return db.query(Team).filter(Team.id == team_id).first()
-
-    async def sync(self, team_id: str, last_sync_at: Optional[datetime] = None) -> Dict[str, Any]:
+    async def sync(self, team_id: str, progress: Optional[SyncProgress] = None) -> Dict[str, Any]:
         """
         Sync cost data from AWS Cost Explorer.
 
@@ -288,34 +256,29 @@ class AWSCostExplorerIntegration(IntegrationBase):
             IntegrationSyncError: On unrecoverable API failure.
         """
         logger.info("Starting AWS Cost Explorer sync for team %s", team_id)
+        progress = progress or SyncProgress()
+        window = progress.window()
+        if window is None:
+            logger.info("Nothing to sync for team %s: no day has finished since the last sync", team_id)
+            return progress.up_to_date()
+        start_date, end_date = window  # end_date itself is not included
         db = next(get_db())
         try:
-            end_date = datetime.utcnow().date()
-            if last_sync_at:
-                start_date = last_sync_at.date()
-                logger.info("Incremental sync from %s to %s", start_date, end_date)
-            else:
-                start_date = end_date - timedelta(days=30)
-                logger.info("Initial sync: last 30 days (%s to %s)", start_date, end_date)
-
             session = self._get_boto3_session()
             ce_client = session.client("ce", region_name=self.region)
 
-            filter_expr = None
+            filters: List[Dict[str, Any]] = []
             if self.linked_account_ids:
-                filter_expr = {
-                    "Dimensions": {
-                        "Key": "LINKED_ACCOUNT",
-                        "Values": self.linked_account_ids,
-                    }
-                }
+                filters.append({"Dimensions": {"Key": "LINKED_ACCOUNT", "Values": self.linked_account_ids}})
+            if self.cost_allocation_tag_key and self.cost_allocation_tag_values:
+                filters.append(
+                    {"Tags": {"Key": self.cost_allocation_tag_key, "Values": self.cost_allocation_tag_values}}
+                )
 
             group_by = [
                 {"Type": "DIMENSION", "Key": "SERVICE"},
                 {"Type": "DIMENSION", "Key": "LINKED_ACCOUNT"},
             ]
-            if self.cost_allocation_tag_key:
-                group_by.append({"Type": "TAG", "Key": self.cost_allocation_tag_key})
 
             kwargs: Dict[str, Any] = {
                 "TimePeriod": {
@@ -326,17 +289,27 @@ class AWSCostExplorerIntegration(IntegrationBase):
                 "Metrics": ["UnblendedCost"],
                 "GroupBy": group_by,
             }
-            if filter_expr:
-                kwargs["Filter"] = filter_expr
+            if filters:
+                kwargs["Filter"] = filters[0] if len(filters) == 1 else {"And": filters}
 
-            response = ce_client.get_cost_and_usage(**kwargs)
+            results_by_time: List[Dict[str, Any]] = []
+            while True:
+                response = ce_client.get_cost_and_usage(**kwargs)
+                results_by_time.extend(response.get("ResultsByTime", []))
+                if not response.get("NextPageToken"):
+                    break
+                kwargs["NextPageToken"] = response["NextPageToken"]
+
+            # Costs always belong to the team that owns the connection. Tags only select what to import.
+            target_team_id = UUID(team_id)
 
             records_fetched = 0
             records_saved = 0
             records_skipped = 0
             errors: List[str] = []
+            costs: DailyCosts = defaultdict(Decimal)
 
-            for result_by_time in response.get("ResultsByTime", []):
+            for result_by_time in results_by_time:
                 date_str = result_by_time["TimePeriod"]["Start"]
                 date = datetime.strptime(date_str, "%Y-%m-%d").date()
 
@@ -344,72 +317,45 @@ class AWSCostExplorerIntegration(IntegrationBase):
                     records_fetched += 1
                     keys = group.get("Keys", [])
                     service = keys[0] if len(keys) > 0 else "Unknown"
-                    account_id = keys[1] if len(keys) > 1 else "Unknown"
-                    tag_value = keys[2] if len(keys) > 2 else None
 
                     cost = Decimal(group["Metrics"]["UnblendedCost"]["Amount"])
                     if cost == 0:
                         records_skipped += 1
                         continue
 
-                    if tag_value and self.cost_allocation_tag_key:
-                        mapped_team = self._map_team_by_tag(db, UUID(team_id), tag_value)
-                        target_team_id = mapped_team.id if mapped_team else UUID(team_id)
-                    else:
-                        target_team_id = UUID(team_id)
-
-                    provider = "aws"
                     gpu_type = "unknown"
                     if "EC2" in service or "Elastic Compute" in service:
                         gpu_type = "ec2"
                     elif "SageMaker" in service:
                         gpu_type = "sagemaker"
 
-                    existing = (
-                        db.query(CostSnapshot)
-                        .filter(
-                            CostSnapshot.team_id == target_team_id,
-                            CostSnapshot.date == date,
-                            CostSnapshot.provider == provider,
-                            CostSnapshot.gpu_type == gpu_type,
-                        )
-                        .first()
-                    )
+                    costs[(date, gpu_type)] += cost
+                    if not progress.is_correction(date):  # these rows are metered, so each counts once
+                        records_saved += 1
 
-                    if existing:
-                        existing.cost_usd = existing.cost_usd + cost
-                        existing.updated_at = datetime.utcnow()
-                    else:
-                        db.add(
-                            CostSnapshot(
-                                team_id=target_team_id,
-                                date=date,
-                                provider=provider,
-                                gpu_type=gpu_type,
-                                cost_usd=cost,
-                            )
-                        )
-                    records_saved += 1
-
-            db.commit()
+            metrics = save_daily_costs(
+                db,
+                progress,
+                team_id=target_team_id,
+                provider="aws",
+                window=window,
+                costs=costs,
+                metrics={
+                    "records_fetched": records_fetched,
+                    "records_saved": records_saved,
+                    "records_skipped": records_skipped,
+                    "errors": errors,
+                    "linked_accounts": self.linked_account_ids or ["all"],
+                    "tag_key": self.cost_allocation_tag_key or None,
+                },
+            )
             logger.info(
                 "AWS sync completed: %d fetched, %d saved, %d skipped",
                 records_fetched,
                 records_saved,
                 records_skipped,
             )
-            return {
-                "records_fetched": records_fetched,
-                "records_saved": records_saved,
-                "records_skipped": records_skipped,
-                "errors": errors,
-                "date_range": {
-                    "start": start_date.isoformat(),
-                    "end": end_date.isoformat(),
-                },
-                "linked_accounts": self.linked_account_ids or ["all"],
-                "tag_key": self.cost_allocation_tag_key or None,
-            }
+            return metrics
 
         except ClientError as e:
             error_code = e.response.get("Error", {}).get("Code", "Unknown")

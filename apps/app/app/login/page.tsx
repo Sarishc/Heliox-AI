@@ -9,6 +9,7 @@ import { AuthField, AuthShell } from "@/components/auth/AuthShell";
 import { fetchApi, fetchJson } from "@/lib/api";
 import { setDemoMode } from "@/lib/demoData";
 import { safeReturnPath } from "@/lib/return-path";
+import { rememberReturnPath } from "@/lib/session";
 import { GOOGLE_START_FAILED_MESSAGE, ssoErrorMessage } from "@/lib/sso-errors";
 
 const HCAPTCHA_SITE_KEY =
@@ -45,6 +46,7 @@ function LoginPageContent() {
   const emailError = emailTouched && !EMAIL_PATTERN.test(email) ? "Enter a valid work email." : null;
 
   useEffect(() => {
+    rememberReturnPath("/"); // forget the page of an earlier, unfinished SSO sign-in
     const kind = searchParams.get("error");
     const message = searchParams.get("message");
     // Google codes get fixed text only; ?message= is never shown for them
@@ -71,13 +73,13 @@ function LoginPageContent() {
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        if (body?.captcha_required || (response.status === 400 && body?.detail?.includes?.("CAPTCHA"))) {
+        if (body?.captcha_required || (response.status === 400 && String(body?.message).includes("CAPTCHA"))) {
           setCaptchaRequired(true);
           setCaptchaToken("");
           captchaRef.current?.resetCaptcha?.();
           setError("Complete the security check to continue.");
         } else if (response.status === 429) {
-          setError(body?.detail || "Too many attempts. Try again shortly.");
+          setError(body?.message || "Too many attempts. Try again shortly.");
         } else {
           setError("Email or password is incorrect.");
         }
@@ -107,6 +109,7 @@ function LoginPageContent() {
         method: "POST",
         body: JSON.stringify({ team_id: teamId.trim(), redirect_uri: window.location.origin }),
       });
+      rememberReturnPath(safeReturnPath(searchParams.get("redirect"), window.location.origin));
       window.location.assign(result.auth_url);
     } catch (caught) {
       // Google gets fixed text: the backend's error detail is not for display. SAML is unchanged here.
@@ -123,6 +126,13 @@ function LoginPageContent() {
         <h2 className="auth-title mt-3">Welcome back</h2>
         <p className="auth-subtitle">Sign in to inspect spend, utilization, and savings opportunities.</p>
       </header>
+
+      {searchParams.get("reason") === "signed_out" && (
+        <p role="status" className="mb-5 rounded-md border border-slate-700 bg-slate-800/40 px-3.5 py-3 text-xs leading-relaxed text-slate-300">
+          You were signed out. This happens after an hour without activity, 12 hours after signing in, or when your
+          password changes. Sign in to go back to the page you were on.
+        </p>
+      )}
 
       {!ssoMode ? (
         <form className="auth-form" onSubmit={handleLogin} noValidate>

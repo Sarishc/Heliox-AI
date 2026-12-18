@@ -71,7 +71,7 @@ def get_alert_settings(team_id: UUID, db: Session = Depends(get_db), _: Any = De
 
     if not settings:
         # Return default settings without persisting
-        from datetime import datetime
+        from datetime import datetime, timezone
         from decimal import Decimal
 
         team = db.query(Team).filter(Team.id == team_id).first()
@@ -90,8 +90,8 @@ def get_alert_settings(team_id: UUID, db: Session = Depends(get_db), _: Any = De
             "enable_email": False,
             "email_recipients": None,
             "slack_webhook_url": None,
-            "created_at": datetime.utcnow(),
-            "updated_at": datetime.utcnow(),
+            "created_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc),
         }
 
     return AlertSettingsResponse(**_to_response(settings, db))

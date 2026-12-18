@@ -52,9 +52,3 @@ class Token(BaseModel):
 
     access_token: str
     token_type: str = "bearer"
-
-
-class TokenData(BaseModel):
-    """Schema for token payload data."""
-
-    email: Optional[str] = None

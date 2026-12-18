@@ -8,7 +8,7 @@ Idempotent, retry-safe, and auditable.
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Optional
 from uuid import UUID
 
@@ -177,7 +177,7 @@ def export_usage_to_stripe(
                 existing.status = "succeeded"
                 existing.quantity = quantity
                 existing.error_message = None
-                existing.updated_at = datetime.utcnow()
+                existing.updated_at = datetime.now(timezone.utc)
             else:
                 db.add(
                     StripeMeterExport(
@@ -200,7 +200,7 @@ def export_usage_to_stripe(
             if existing:
                 existing.status = "failed"
                 existing.error_message = err_msg[:2000]  # limit length
-                existing.updated_at = datetime.utcnow()
+                existing.updated_at = datetime.now(timezone.utc)
             else:
                 db.add(
                     StripeMeterExport(

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -82,7 +82,7 @@ def get_usage_summary(
     """
     # Default date range: last 30 days
     if not to_date:
-        to_date = datetime.utcnow().date()
+        to_date = datetime.now(timezone.utc).date()
     if not from_date:
         from_date = to_date - timedelta(days=30)
 
@@ -229,7 +229,7 @@ def get_current_month_usage(
     Convenience endpoint for fetching current billing period usage.
     """
     # Calculate current month date range
-    today = datetime.utcnow().date()
+    today = datetime.now(timezone.utc).date()
     first_day_of_month = date(today.year, today.month, 1)
 
     return get_usage_summary(db=db, auth=auth, from_date=first_day_of_month, to_date=today)

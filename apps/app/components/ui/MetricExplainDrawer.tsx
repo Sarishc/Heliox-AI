@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Info } from "lucide-react";
+import { useDialog } from "./useDialog";
 
 interface MetricExplain {
   value: number | string;
@@ -35,6 +36,8 @@ export default function MetricExplainDrawer({
   metric: MetricExplain;
 }) {
   const [open, setOpen] = useState(false);
+  const titleId = useId();
+  const dialogRef = useDialog(open, () => setOpen(false));
   const confidence = confidenceLabel(metric.confidence);
 
   return (
@@ -49,10 +52,18 @@ export default function MetricExplainDrawer({
       </button>
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <div className="w-full max-w-xl rounded-2xl bg-white shadow-xl">
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            tabIndex={-1}
+            style={{ outline: "none" }}
+            className="w-full max-w-xl rounded-2xl bg-white shadow-xl"
+          >
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
               <div>
-                <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
+                <h3 id={titleId} className="text-lg font-semibold text-slate-900">{title}</h3>
                 <p className="text-xs text-slate-500">Window: {metric.window}</p>
               </div>
               <button

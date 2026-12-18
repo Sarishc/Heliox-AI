@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { format, subDays } from "date-fns";
+import { LoadError, reasonOf } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
-import { fetchJson, getApiUrl } from "@/lib/api";
+import { errorMessage, fetchApi, fetchJson } from "@/lib/api";
 
 type ReportSection =
   | "overview_kpis"
@@ -14,11 +16,8 @@ type ReportSection =
 interface ReportConfig {
   start_date: string;
   end_date: string;
-  filters: {
-    environment?: string | null;
-    model?: string | null;
-    team?: string | null;
-  };
+  /** Only on reports saved before filters were removed. They were never applied. */
+  filters?: Record<string, string | null>;
   sections: ReportSection[];
 }
 
@@ -32,9 +31,14 @@ interface SavedReport {
   updated_at: string;
 }
 
-interface ShareResponse {
-  share_url: string;
+interface ShareLink {
+  id: string;
+  created_at: string;
   expires_at: string;
+}
+
+interface ShareResponse extends ShareLink {
+  share_url: string;
 }
 
 const SECTION_OPTIONS: { id: ReportSection; label: string }[] = [
@@ -45,8 +49,8 @@ const SECTION_OPTIONS: { id: ReportSection; label: string }[] = [
   { id: "top_recommendations", label: "Top Recommendations" },
 ];
 
-function formatDateInput(date: Date) {
-  return date.toISOString().slice(0, 10);
+function daysAgo(days: number) {
+  return format(subDays(new Date(), days), "yyyy-MM-dd"); // the person's own date, not UTC's
 }
 
 function ReportsContent() {
@@ -55,11 +59,8 @@ function ReportsContent() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [startDate, setStartDate] = useState(formatDateInput(new Date(Date.now() - 6 * 86400000)));
-  const [endDate, setEndDate] = useState(formatDateInput(new Date()));
-  const [environment, setEnvironment] = useState("");
-  const [modelFilter, setModelFilter] = useState("");
-  const [teamFilter, setTeamFilter] = useState("");
+  const [startDate, setStartDate] = useState(daysAgo(6));
+  const [endDate, setEndDate] = useState(daysAgo(0));
   const [sections, setSections] = useState<ReportSection[]>([
     "overview_kpis",
     "daily_spend",
@@ -68,15 +69,30 @@ function ReportsContent() {
     "top_recommendations",
   ]);
   const [shareExpiry, setShareExpiry] = useState("7");
-  const [shareLink, setShareLink] = useState<string | null>(null);
+  const [shareLink, setShareLink] = useState<{ id: string; url: string } | null>(null);
+  // The report whose share links are listed, and those links
+  const [sharing, setSharing] = useState<{ report: SavedReport; links: ShareLink[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loadFailure, setLoadFailure] = useState<{ reason: string | null } | null>(null);
+
+  /** Runs an action and shows why it failed, if it does. */
+  const attempt = async (what: string, action: () => Promise<void>) => {
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(`${what}. ${err instanceof Error ? err.message : ""}`.trim());
+    }
+  };
 
   const loadReports = async () => {
     setLoading(true);
+    setLoadFailure(null);
     try {
       const data = await fetchJson<SavedReport[]>("/api/v1/reports");
       setReports(data);
-    } catch {
-      setReports([]);
+    } catch (err) {
+      setLoadFailure({ reason: reasonOf(err) });
     } finally {
       setLoading(false);
     }
@@ -90,11 +106,8 @@ function ReportsContent() {
     setEditingId(null);
     setName("");
     setDescription("");
-    setStartDate(formatDateInput(new Date(Date.now() - 6 * 86400000)));
-    setEndDate(formatDateInput(new Date()));
-    setEnvironment("");
-    setModelFilter("");
-    setTeamFilter("");
+    setStartDate(daysAgo(6));
+    setEndDate(daysAgo(0));
     setSections([
       "overview_kpis",
       "daily_spend",
@@ -107,11 +120,6 @@ function ReportsContent() {
   const buildConfig = (): ReportConfig => ({
     start_date: startDate,
     end_date: endDate,
-    filters: {
-      environment: environment || null,
-      model: modelFilter || null,
-      team: teamFilter || null,
-    },
     sections,
   });
 
@@ -121,7 +129,10 @@ function ReportsContent() {
       description: description || null,
       config: buildConfig(),
     };
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      setError("Give the report a name first.");
+      return;
+    }
     if (editingId) {
       await fetchJson(`/api/v1/reports/${editingId}`, {
         method: "PUT",
@@ -143,14 +154,14 @@ function ReportsContent() {
     setDescription(report.description ?? "");
     setStartDate(report.config.start_date);
     setEndDate(report.config.end_date);
-    setEnvironment(report.config.filters.environment ?? "");
-    setModelFilter(report.config.filters.model ?? "");
-    setTeamFilter(report.config.filters.team ?? "");
     setSections(report.config.sections ?? []);
   };
 
   const handleDelete = async (reportId: string) => {
+    if (!window.confirm("Delete this report? Its share links stop working too.")) return;
     await fetchJson(`/api/v1/reports/${reportId}`, { method: "DELETE" });
+    if (sharing?.report.id === reportId) setSharing(null);
+    if (editingId === reportId) resetForm();
     await loadReports();
   };
 
@@ -159,15 +170,34 @@ function ReportsContent() {
       method: "POST",
       body: JSON.stringify({ file_type: fileType }),
     });
-    window.open(getApiUrl(`/api/v1/reports/runs/${run.id}/download`), "_blank");
+    const response = await fetchApi(`/api/v1/reports/runs/${run.id}/download`);
+    if (!response.ok) throw new Error(await errorMessage(response, response.statusText));
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `report-${run.id}.${fileType}`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000); // some browsers still read it after the click
   };
 
-  const handleShare = async (reportId: string) => {
-    const response = await fetchJson<ShareResponse>(`/api/v1/reports/${reportId}/share`, {
+  const showSharing = async (report: SavedReport) => {
+    const links = await fetchJson<ShareLink[]>(`/api/v1/reports/${report.id}/share`);
+    setSharing({ report, links });
+  };
+
+  const handleShare = async (report: SavedReport) => {
+    const created = await fetchJson<ShareResponse>(`/api/v1/reports/${report.id}/share`, {
       method: "POST",
       body: JSON.stringify({ expires_in_days: Number(shareExpiry) || undefined }),
     });
-    setShareLink(response.share_url);
+    setShareLink({ id: created.id, url: created.share_url });
+    await attempt("The link was created, but the list couldn't be refreshed", () => showSharing(report));
+  };
+
+  const handleRevoke = async (report: SavedReport, linkId: string) => {
+    await fetchJson(`/api/v1/reports/${report.id}/share/${linkId}`, { method: "DELETE" });
+    if (shareLink?.id === linkId) setShareLink(null);
+    await showSharing(report);
   };
 
   const formTitle = useMemo(
@@ -185,18 +215,26 @@ function ReportsContent() {
         </p>
       </div>
 
+      {error && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {error}
+        </p>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900 mb-4">{formTitle}</h2>
           <div className="grid gap-4">
             <input
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              aria-label="Report name"
               placeholder="Report name"
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
             <textarea
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              aria-label="Description (optional)"
               placeholder="Description (optional)"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
@@ -218,35 +256,6 @@ function ReportsContent() {
                   className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                   value={endDate}
                   onChange={(event) => setEndDate(event.target.value)}
-                />
-              </label>
-            </div>
-            <div className="grid gap-3 md:grid-cols-3">
-              <label className="text-sm text-slate-600">
-                Environment
-                <input
-                  className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                  placeholder="prod/staging/dev"
-                  value={environment}
-                  onChange={(event) => setEnvironment(event.target.value)}
-                />
-              </label>
-              <label className="text-sm text-slate-600">
-                Model filter
-                <input
-                  className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                  placeholder="Model name"
-                  value={modelFilter}
-                  onChange={(event) => setModelFilter(event.target.value)}
-                />
-              </label>
-              <label className="text-sm text-slate-600">
-                Team filter
-                <input
-                  className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                  placeholder="Team name"
-                  value={teamFilter}
-                  onChange={(event) => setTeamFilter(event.target.value)}
                 />
               </label>
             </div>
@@ -274,7 +283,7 @@ function ReportsContent() {
             <div className="flex flex-wrap items-center gap-3">
               <button
                 className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white"
-                onClick={handleSave}
+                onClick={() => attempt("Couldn't save the report", handleSave)}
               >
                 {editingId ? "Update report" : "Save report"}
               </button>
@@ -306,11 +315,35 @@ function ReportsContent() {
             </label>
             {shareLink ? (
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-                <p className="font-semibold text-slate-700">Share URL</p>
-                <p className="break-all text-slate-600">{shareLink}</p>
+                <p className="font-semibold text-slate-700">Copy this now: it isn&apos;t shown again</p>
+                <p className="break-all text-slate-600">{shareLink.url}</p>
               </div>
             ) : (
               <p className="text-slate-500">Create a share link from a report in the list.</p>
+            )}
+            {sharing && (
+              <div>
+                <p className="font-medium text-slate-700">Active links to {sharing.report.name}</p>
+                {sharing.links.length === 0 && <p className="mt-1 text-slate-500">No active links.</p>}
+                <ul className="mt-2 space-y-2">
+                  {sharing.links.map((link) => (
+                    <li key={link.id} className="flex items-center justify-between gap-3 text-xs">
+                      <span>
+                        Created {new Date(link.created_at).toLocaleString()}, expires{" "}
+                        {new Date(link.expires_at).toLocaleDateString()}
+                      </span>
+                      <button
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-rose-700"
+                        onClick={() =>
+                          attempt("Couldn't revoke the link", () => handleRevoke(sharing.report, link.id))
+                        }
+                      >
+                        Revoke
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </div>
         </div>
@@ -335,21 +368,27 @@ function ReportsContent() {
                 <div className="flex flex-wrap gap-2">
                   <button
                     className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs"
-                    onClick={() => handleRun(report.id, "csv")}
+                    onClick={() => attempt("Couldn't export the report", () => handleRun(report.id, "csv"))}
                   >
                     Export CSV
                   </button>
                   <button
                     className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs"
-                    onClick={() => handleRun(report.id, "pdf")}
+                    onClick={() => attempt("Couldn't export the report", () => handleRun(report.id, "pdf"))}
                   >
                     Export PDF
                   </button>
                   <button
                     className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs text-blue-700"
-                    onClick={() => handleShare(report.id)}
+                    onClick={() => attempt("Couldn't create a share link", () => handleShare(report))}
                   >
                     Create share link
+                  </button>
+                  <button
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                    onClick={() => attempt("Couldn't load the share links", () => showSharing(report))}
+                  >
+                    Manage links
                   </button>
                   <button
                     className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs"
@@ -359,7 +398,7 @@ function ReportsContent() {
                   </button>
                   <button
                     className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs text-rose-700"
-                    onClick={() => handleDelete(report.id)}
+                    onClick={() => attempt("Couldn't delete the report", () => handleDelete(report.id))}
                   >
                     Delete
                   </button>
@@ -369,9 +408,20 @@ function ReportsContent() {
                 {report.config.sections.length} sections • {report.config.start_date} to{" "}
                 {report.config.end_date}
               </div>
+              {Object.values(report.config.filters ?? {}).some(Boolean) && (
+                <p className="mt-2 text-xs text-amber-700">
+                  This report covers all of your team&apos;s spend: its saved{" "}
+                  {Object.entries(report.config.filters ?? {})
+                    .filter(([, value]) => value)
+                    .map(([key, value]) => `${key} filter (${value})`)
+                    .join(" and ")}{" "}
+                  isn&apos;t applied. Edit and save the report to remove it.
+                </p>
+              )}
             </div>
           ))}
-          {!reports.length && !loading && (
+          {loadFailure && <LoadError what="Your reports" reason={loadFailure.reason} onRetry={loadReports} />}
+          {!reports.length && !loading && !loadFailure && (
             <div className="text-sm text-slate-500">No saved reports yet.</div>
           )}
         </div>

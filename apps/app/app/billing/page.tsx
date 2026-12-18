@@ -6,23 +6,24 @@
  */
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { 
   Check, 
   CreditCard, 
   TrendingUp, 
   Users, 
   Zap,
-  Shield,
   AlertCircle,
   ExternalLink,
   Sparkles,
 } from "lucide-react";
+import { LoadError, reasonOf } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { fetchJson } from "@/lib/api";
+import { ApiError, fetchJson } from "@/lib/api";
 import { isDemoMode } from "@/lib/demoData";
 
 interface PricingPlan {
@@ -62,12 +63,18 @@ interface Subscription {
   features: any;
 }
 
+/** The server has no payment provider, or no price for the plan. Any other 503 is a passing outage. */
+function cannotSellOnline(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 503 && /not configured|can't be bought/.test(error.message);
+}
+
 function BillingContent() {
   const [plans, setPlans] = useState<PricingPlan[]>([]);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [loading, setLoading] = useState(true);
   const [upgrading, setUpgrading] = useState<string | null>(null);
   const [error, setError] = useState<string>("");
+  const [loadFailure, setLoadFailure] = useState<{ reason: string | null } | null>(null);
   const [billingUnavailable, setBillingUnavailable] = useState(false);
 
   useEffect(() => {
@@ -77,6 +84,7 @@ function BillingContent() {
   async function loadData() {
     setLoading(true);
     setError("");
+    setLoadFailure(null);
     setBillingUnavailable(false);
     try {
       const [plansData, subData] = await Promise.all([
@@ -88,14 +96,7 @@ function BillingContent() {
       setPlans(plansData);
       setSubscription(subData);
     } catch (err: any) {
-      console.error("Failed to load billing data:", err);
-      // 503 means Stripe is not configured on this server instance
-      if (err.status === 503 || (err.message && err.message.includes("not configured"))) {
-        setBillingUnavailable(true);
-        setLoading(false);
-        return;
-      }
-      setError(err.message || "Failed to load billing data");
+      setLoadFailure({ reason: reasonOf(err) });
     } finally {
       setLoading(false);
     }
@@ -121,7 +122,7 @@ function BillingContent() {
 
       window.location.href = response.checkout_url;
     } catch (err: any) {
-      if (err.status === 503 || (err.message && err.message.includes("not configured"))) {
+      if (cannotSellOnline(err)) {
         setBillingUnavailable(true);
       } else {
         setError(err.message || "Failed to start checkout");
@@ -131,6 +132,8 @@ function BillingContent() {
   }
 
   async function openCustomerPortal() {
+    setError("");
+    setBillingUnavailable(false);
     try {
       const response = await fetchJson<{ portal_url: string }>(
         "/api/v1/billing/create-portal-session",
@@ -142,9 +145,11 @@ function BillingContent() {
         }
       );
 
-      window.open(response.portal_url, "_blank");
+      // Same tab: a tab opened after the request is blocked as a popup. Stripe links back here.
+      window.location.href = response.portal_url;
     } catch (err: any) {
-      setError(err.message || "Failed to open customer portal");
+      if (cannotSellOnline(err)) setBillingUnavailable(true);
+      else setError(err.message || "Failed to open customer portal");
     }
   }
 
@@ -158,37 +163,6 @@ function BillingContent() {
     ? planOrder.indexOf(subscription.plan)
     : 0;
 
-  if (billingUnavailable) {
-    return (
-      <>
-        <PageHeader
-          title="Billing & Subscriptions"
-          description="Subscription management"
-          breadcrumbs={[
-            { label: "Home", href: "/" },
-            { label: "Billing" },
-          ]}
-        />
-        <Card variant="flat" className="mt-6">
-          <CardContent className="py-12 text-center">
-            <Shield className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-foreground mb-2">
-              Billing is not configured
-            </h3>
-            <p className="text-sm text-muted-foreground max-w-md mx-auto">
-              Payment processing is not set up on this instance. Contact your
-              administrator or reach out to{" "}
-              <a href="mailto:support@heliox.ai" className="text-brand-600 hover:underline">
-                support@heliox.ai
-              </a>{" "}
-              to enable billing.
-            </p>
-          </CardContent>
-        </Card>
-      </>
-    );
-  }
-
   return (
     <>
       {/* Page Header */}
@@ -199,6 +173,14 @@ function BillingContent() {
           { label: "Home", href: "/" },
           { label: "Billing" },
         ]}
+        actions={
+          <Link
+            href="/billing/usage"
+            className="inline-flex items-center rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
+          >
+            View usage
+          </Link>
+        }
       />
 
       {/* Success/Cancel Messages */}
@@ -231,11 +213,32 @@ function BillingContent() {
         </>
       )}
 
+      {billingUnavailable && (
+        <Card variant="flat" className="mb-6 border-l-4 border-l-warning-500">
+          <CardContent className="py-4">
+            <div className="flex items-center gap-3" role="alert">
+              <AlertCircle className="w-5 h-5 shrink-0 text-warning-600" />
+              <p className="text-warning-900 dark:text-warning-100">
+                This plan can&apos;t be bought online yet. Your current plan is unchanged. Write to{" "}
+                <a href="mailto:support@heliox.ai" className="underline">
+                  support@heliox.ai
+                </a>{" "}
+                to change it.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {loadFailure && !isDemoMode() && (
+        <LoadError what="Your plan" reason={loadFailure.reason} onRetry={loadData} />
+      )}
+
       {/* Error Message */}
       {error && !isDemoMode() && (
         <Card variant="flat" className="mb-6 border-l-4 border-l-danger-500">
           <CardContent className="py-4">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3" role="alert">
               <AlertCircle className="w-5 h-5 text-danger-600" />
               <p className="text-danger-900 dark:text-danger-100">{error}</p>
             </div>
@@ -258,7 +261,7 @@ function BillingContent() {
                   </h3>
                   <div className="flex items-center gap-3 mb-2">
                     <span className="text-2xl font-bold text-brand-600 dark:text-brand-400 capitalize">
-                      {subscription.plan}
+                      {plans.find((plan) => plan.plan === subscription.plan)?.name ?? subscription.plan}
                     </span>
                     <Badge
                       variant={
@@ -296,8 +299,10 @@ function BillingContent() {
       )}
 
       {/* Pricing Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-6 mb-12">
         {plans
+          // The old Starter plan is only for teams that already have it
+          .filter((plan) => plan.plan !== "starter" || subscription?.plan === "starter")
           .sort((a, b) => planOrder.indexOf(a.plan) - planOrder.indexOf(b.plan))
           .map((plan) => {
             const isCurrentPlan = subscription?.plan === plan.plan;

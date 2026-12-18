@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { LoadError } from "@/components/ui/LoadError";
 import { fetchJson } from "@/lib/api";
 import { isDemoMode } from "@/lib/demoData";
 
@@ -23,6 +24,7 @@ interface BudgetEvent {
 export default function BudgetEventsList() {
   const [events, setEvents] = useState<BudgetEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const load = async () => {
@@ -30,6 +32,7 @@ export default function BudgetEventsList() {
         setEvents(DEMO_EVENTS);
         return;
       }
+      setError(null);
       try {
         const response = await fetchJson<BudgetEvent[]>("/api/v1/budgets/events?limit=20");
         setEvents(response);
@@ -38,7 +41,7 @@ export default function BudgetEventsList() {
       }
     };
     load();
-  }, []);
+  }, [attempt]);
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -48,7 +51,7 @@ export default function BudgetEventsList() {
       </p>
 
       {error ? (
-        <p className="mt-4 text-sm text-rose-600">{error}</p>
+        <LoadError className="mt-4" what="Budget events" reason={error} onRetry={() => setAttempt((n) => n + 1)} />
       ) : events.length === 0 ? (
         <p className="mt-4 text-sm text-slate-500">No budget events yet.</p>
       ) : (

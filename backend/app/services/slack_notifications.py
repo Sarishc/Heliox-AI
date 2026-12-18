@@ -137,6 +137,13 @@ class SlackNotificationService:
         """Format currency for display."""
         return f"${amount:,.2f}"
 
+    async def send_test_alert(self) -> bool:
+        """A message that proves the webhook works."""
+        text = "Test alert from Heliox. Budget, anomaly and spend alerts for your team will arrive here."
+        return await self._send_slack_message(
+            [{"type": "section", "text": {"type": "mrkdwn", "text": f":white_check_mark: {text}"}}], text
+        )
+
     async def send_budget_alert(
         self,
         *,

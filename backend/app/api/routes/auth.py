@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import (
@@ -18,12 +18,8 @@ from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, EmailStr, field_validator
 from sqlalchemy.orm import Session
 
-from app.auth.security import create_access_token, ACCESS_TOKEN_EXPIRE_MINUTES
-from app.auth.cookie_auth import (
-    get_token_from_cookie_or_header,
-    blacklist_token,
-    is_token_blacklisted,
-)
+from app.auth.cookie_auth import get_token_from_cookie_or_header
+from app.auth.sessions import close_session, open_session, record_activity, session_user, set_session_cookie
 from app.models.team import Team
 from app.models.team_member import TeamMember, TeamRole
 from app.auth.brute_force import (
@@ -43,20 +39,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 settings = get_settings()
-
-
-def _set_auth_cookie(response: Response, token: str) -> None:
-    """Set httpOnly auth cookie. Use strict samesite (proxy makes requests same-origin)."""
-    secure = settings.ENV in ("production", "staging")
-    response.set_cookie(
-        key=settings.AUTH_COOKIE_NAME,
-        value=token,
-        max_age=settings.AUTH_COOKIE_MAX_AGE,
-        httponly=True,
-        secure=secure,
-        samesite="lax",  # Lax allows cookie on top-level nav; works with proxy
-        path="/",
-    )
 
 
 def _clear_auth_cookie(response: Response) -> None:
@@ -225,9 +207,7 @@ def login(
         db.add(TeamMember(team_id=team.id, user_id=user.id, role=TeamRole.OWNER))
         db.commit()
 
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(data={"sub": user.email}, expires_delta=access_token_expires)
-    _set_auth_cookie(response, access_token)
+    set_session_cookie(response, open_session(user))
     return {
         "user": {
             "id": str(user.id),
@@ -252,59 +232,12 @@ def set_session(
     db: Session = Depends(get_db),
 ) -> Any:
     """
-    Exchange one-time token (e.g. from OAuth callback) for httpOnly session cookie.
-    Validates token, sets secure cookie, returns redirect URL.
-    Used by frontend after OAuth to establish session without storing token in JS.
+    Put a session token in the httpOnly cookie. It is the same session: its limits, its team and its
+    sign-out do not change.
     """
-    import jwt
-    from jwt import PyJWTError as JWTError
-    from uuid import UUID
-    from app.auth.security import SECRET_KEY, ALGORITHM
-    from app.auth.session_scope import ONLY_TEAM_CLAIM, session_allowed
-
-    try:
-        payload = jwt.decode(
-            body.token,
-            SECRET_KEY,
-            algorithms=[ALGORITHM],
-            options={"require": ["exp", "sub"]},
-        )
-    except JWTError:
+    if session_user(db, body.token) is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
-
-    sub = payload.get("sub")
-    email = payload.get("email")
-    if not sub:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token payload")
-
-    user = None
-    if email:
-        user = crud_user.get_by_email(db, email=email)
-    if not user and sub:
-        try:
-            uid = UUID(str(sub))
-            user = crud_user.get(db, id=uid)
-        except (ValueError, TypeError):
-            user = crud_user.get_by_email(db, email=str(sub))
-
-    if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
-
-    if not crud_user.is_active(user):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Inactive user")
-
-    if is_token_blacklisted(body.token) or not session_allowed(db, payload, user):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
-
-    # An exchange moves a session into the cookie; it must not extend it or widen what it reaches
-    remaining = datetime.fromtimestamp(payload["exp"], timezone.utc) - datetime.now(timezone.utc)
-    claims = {"sub": user.email}
-    if ONLY_TEAM_CLAIM in payload:
-        claims[ONLY_TEAM_CLAIM] = payload[ONLY_TEAM_CLAIM]
-    session_token = create_access_token(
-        data=claims, expires_delta=min(remaining, timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
-    )
-    _set_auth_cookie(response, session_token)
+    set_session_cookie(response, body.token)
     return {"redirect": body.redirect or "/", "message": "Session established"}
 
 
@@ -313,14 +246,25 @@ def logout(
     request: Request,
     response: Response,
 ) -> Any:
-    """
-    Logout: blacklist current token and clear auth cookie.
-    """
-    token = get_token_from_cookie_or_header(request)
-    if token:
-        blacklist_token(token)
+    """End the session everywhere and clear its cookie."""
+    close_session(get_token_from_cookie_or_header(request))
     _clear_auth_cookie(response)
     return {"message": "Logged out successfully"}
+
+
+@router.post(
+    "/activity",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Keep the session signed in",
+)
+def activity(request: Request, db: Session = Depends(get_db)) -> None:
+    """
+    Restart the hour after which an idle session ends. The web app calls this when the person clicks, types
+    or scrolls. No other request counts, so polling and the event stream cannot keep an unattended tab
+    signed in. It does not move the 12-hour limit.
+    """
+    if not record_activity(db, get_token_from_cookie_or_header(request)):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired. Please login again.")
 
 
 # ---------------------------------------------------------------------------
@@ -399,7 +343,7 @@ def reset_password(
 ) -> Any:
     """
     Consume a password reset token and set a new password.
-    Token is single-use and expires after 60 minutes.
+    Token is single-use and expires after 60 minutes. Every session opened with the old password ends.
     """
     user = crud_user.get_by_password_reset_token(db, raw_token=body.token)
     if not user:

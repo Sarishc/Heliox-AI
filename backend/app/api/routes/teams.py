@@ -3,7 +3,7 @@
 from typing import Any, List
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_active_user
@@ -163,6 +163,15 @@ def update_team_budget(
     if not team:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
     team = crud_team.update(db, db_obj=team, obj_in={"monthly_budget_usd": payload.monthly_budget_usd})
+    record_audit_event(
+        db,
+        team_id=team_id,
+        actor_type="user",
+        actor_id=str(current_user.id),
+        action="team_budget_changed",
+        metadata={"monthly_budget_usd": str(payload.monthly_budget_usd)},
+    )
+    db.refresh(team)
     return team
 
 
@@ -181,48 +190,6 @@ def delete_team(
     if not team:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
     crud_team.delete(db, id=team_id)
-
-
-@router.post(
-    "/{team_id}/members",
-    response_model=TeamMemberResponse,
-    summary="Add a member to a team",
-)
-def add_team_member(
-    team_id: UUID,
-    payload: TeamMemberCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-) -> Any:
-    acting = require_team_access(
-        db,
-        user=current_user,
-        team_id=team_id,
-        allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN],
-    )
-    if payload.team_id != team_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="team_id in path must match payload.team_id",
-        )
-    if payload.role == TeamRole.OWNER and acting.role != TeamRole.OWNER:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can add an owner")
-    existing = crud_team_member.get_by_team_and_user(db, team_id=team_id, user_id=payload.user_id)
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="User is already a member of this team",
-        )
-    membership = crud_team_member.create(db, obj_in=payload)
-    record_audit_event(
-        db,
-        team_id=team_id,
-        actor_type="user",
-        actor_id=str(current_user.id),
-        action="member_added",
-        metadata={"member_user_id": str(payload.user_id), "role": payload.role.value},
-    )
-    return membership
 
 
 @router.put(
@@ -311,6 +278,7 @@ def list_team_members(
             user_id=member.user_id,
             email=email,
             full_name=full_name,
+            is_you=member.user_id == current_user.id,
             role=member.role,
             created_at=member.created_at,
         )
@@ -363,7 +331,8 @@ def remove_team_member(
 def list_audit_logs(
     team_id: UUID,
     actions: str | None = None,
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ) -> Any:
@@ -377,8 +346,26 @@ def list_audit_logs(
     if actions:
         action_list = [a.strip() for a in actions.split(",") if a.strip()]
         query = query.filter(AuditLog.action.in_(action_list))
-    logs = query.order_by(AuditLog.created_at.desc()).limit(limit).all()
-    return logs
+    logs = query.order_by(AuditLog.created_at.desc(), AuditLog.id).offset(offset).limit(limit).all()
+
+    def ids(actor_type: str) -> set[UUID]:
+        found = set()
+        for log in logs:
+            if log.actor_type == actor_type and log.actor_id:
+                try:
+                    found.add(UUID(log.actor_id))
+                except ValueError:  # free text in the table: one odd entry must not hide the whole log
+                    continue
+        return found
+
+    names = {str(i): email for i, email in db.query(User.id, User.email).filter(User.id.in_(ids("user")))}
+    keys = db.query(TeamAPIKey.id, TeamAPIKey.key_name).filter(
+        TeamAPIKey.team_id == team_id, TeamAPIKey.id.in_(ids("api_key"))
+    )
+    names |= {str(i): f"API key {name}" for i, name in keys}
+    return [
+        AuditLogResponse.model_validate(log).model_copy(update={"actor_name": names.get(log.actor_id)}) for log in logs
+    ]
 
 
 @router.post(
@@ -518,12 +505,14 @@ def create_team_invite(
     """
     Create a team invite (owner/admin only). Returns invite link for sharing.
     """
-    require_team_access(
+    acting = require_team_access(
         db,
         user=current_user,
         team_id=team_id,
         allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN],
     )
+    if payload.role == TeamRole.OWNER and acting.role != TeamRole.OWNER:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can invite an owner")
     team = crud_team.get(db, id=team_id)
     if not team:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")

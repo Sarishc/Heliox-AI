@@ -7,7 +7,7 @@
 
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard,
@@ -22,7 +22,12 @@ import {
   CreditCard,
   ChevronDown,
   PiggyBank,
+  Users,
   Scale,
+  FileWarning,
+  KeyRound,
+  Gauge,
+  X,
   Megaphone,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand/BrandLogo";
@@ -68,28 +73,57 @@ const navigationSections: NavSection[] = [
     defaultOpen: true,
     items: [
       { label: "Integrations", href: "/settings/integrations", icon: <Blocks     className="h-[15px] w-[15px]" /> },
+      { label: "Ingestion Errors", href: "/settings/ingestion-errors", icon: <FileWarning className="h-[15px] w-[15px]" /> },
+      { label: "Sign-in & SSO", href: "/settings/authentication", icon: <KeyRound className="h-[15px] w-[15px]" /> },
+      { label: "Team members", href: "/settings/members",      icon: <Users      className="h-[15px] w-[15px]" /> },
       { label: "Billing",      href: "/billing",               icon: <CreditCard  className="h-[15px] w-[15px]" /> },
+      { label: "Usage",        href: "/billing/usage",         icon: <Gauge       className="h-[15px] w-[15px]" /> },
       { label: "Settings",     href: "/settings",              icon: <Settings    className="h-[15px] w-[15px]" /> },
       { label: "What's new",   href: "/whats-new",             icon: <Megaphone   className="h-[15px] w-[15px]" /> },
     ],
   },
 ];
 
-export function Sidebar() {
+/** The menu entry for a page: the longest match, so /settings/integrations doesn't also light up Settings. */
+function activeHrefFor(pathname: string | null): string | undefined {
+  return navigationSections
+    .flatMap((section) => section.items.map((item) => item.href))
+    .filter((href) => pathname === href || (href !== "/" && pathname?.startsWith(`${href}/`)))
+    .sort((a, b) => b.length - a.length)[0];
+}
+
+interface SidebarProps {
+  /** Small screens: whether the menu is open. Large screens always show it. */
+  open: boolean;
+  onClose: () => void;
+}
+
+export function Sidebar({ open, onClose }: SidebarProps) {
   const pathname = usePathname();
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(
     navigationSections.reduce((acc, s) => ({ ...acc, [s.title]: s.defaultOpen ?? true }), {})
   );
 
-  const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname?.startsWith(href);
+  const activeHref = activeHrefFor(pathname);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [open, onClose]);
 
   const toggleSection = (title: string) =>
     setExpandedSections((prev) => ({ ...prev, [title]: !prev[title] }));
 
   return (
+    <>
+    {open && <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={onClose} aria-hidden="true" />}
     <aside
-      className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0"
+      id="main-menu"
+      className={`${open ? "flex" : "hidden"} fixed inset-y-0 z-50 w-64 flex-col lg:z-auto lg:flex`}
       style={{
         background: "var(--sidebar)",
         borderRight: "1px solid var(--border)",
@@ -105,6 +139,16 @@ export function Sidebar() {
           <p className="text-[14px] font-semibold tracking-[-0.04em] text-foreground">heliox<span className="ml-0.5 text-violet-400">.</span></p>
           <p className="text-[10px] font-medium text-muted-foreground">Infrastructure Intelligence</p>
         </div>
+        {open && (
+          <button
+            onClick={onClose}
+            autoFocus
+            aria-label="Close menu"
+            className="ml-auto rounded-lg p-1.5 text-muted-foreground hover:bg-muted lg:hidden"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        )}
       </div>
 
       {/* ── Nav ──────────────────────────── */}
@@ -144,7 +188,7 @@ export function Sidebar() {
                   >
                     <div className="space-y-[2px]">
                       {section.items.map((item, i) => {
-                        const active = isActive(item.href);
+                        const active = item.href === activeHref;
                         return (
                           <motion.div
                             key={item.href}
@@ -154,12 +198,14 @@ export function Sidebar() {
                           >
                             <Link
                               href={item.href}
+                              onClick={onClose}
+                              aria-current={active ? "page" : undefined}
                               className="group relative flex items-center gap-2 rounded-sm px-2.5 py-[6px] text-[12px] font-medium transition-colors duration-150"
                               style={
                                 active
                                   ? {
                                       background: "rgba(99,102,241,0.08)",
-                                      color: "#a5b4fc",
+                                      color: "var(--brand-text)",
                                     }
                                   : {
                                       color: "var(--heliox-text-secondary)",
@@ -194,7 +240,7 @@ export function Sidebar() {
 
                               <span
                                 style={{
-                                  color: active ? "#6366f1" : "var(--heliox-text-muted)",
+                                  color: active ? "var(--brand-text)" : "var(--heliox-text-muted)",
                                 }}
                               >
                                 {item.icon}
@@ -229,5 +275,6 @@ export function Sidebar() {
         <SystemStatus />
       </div>
     </aside>
+    </>
   );
 }

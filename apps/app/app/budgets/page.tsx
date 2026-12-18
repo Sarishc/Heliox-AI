@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { LoadError } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { fetchJson } from "@/lib/api";
 import { isDemoMode } from "@/lib/demoData";
@@ -121,6 +122,7 @@ function BudgetsContent() {
         <h2 className="text-lg font-semibold text-slate-900">Create policy</h2>
         <div className="mt-4 grid gap-4 md:grid-cols-4">
           <select
+            aria-label="Environment"
             value={environment}
             onChange={(event) => setEnvironment(event.target.value as BudgetPolicy["environment"])}
             className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
@@ -132,18 +134,21 @@ function BudgetsContent() {
           <input
             value={project}
             onChange={(event) => setProject(event.target.value)}
+            aria-label="Project (optional)"
             placeholder="Project (optional)"
             className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
           />
           <input
             value={monthlyBudget}
             onChange={(event) => setMonthlyBudget(event.target.value)}
+            aria-label="Monthly budget (USD)"
             placeholder="Monthly budget (USD)"
             className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
           />
           <input
             value={thresholds}
             onChange={(event) => setThresholds(event.target.value)}
+            aria-label="Alert thresholds"
             placeholder="Thresholds (0.7,0.85,1.0)"
             className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
           />
@@ -162,9 +167,7 @@ function BudgetsContent() {
             Loading budget policies...
           </div>
         ) : error ? (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700">
-            {error}
-          </div>
+          <LoadError what="Your budgets" reason={error} onRetry={loadAll} />
         ) : policies.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500">
             No budgets configured yet. Create your first policy with the form on this page to get a warning

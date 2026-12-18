@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { fetchJson } from "@/lib/api";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { useDialog } from "@/components/ui/useDialog";
 
 interface OnboardingStatus {
   has_team: boolean;
@@ -60,6 +61,7 @@ export default function OnboardingPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [showKeyModal, setShowKeyModal] = useState(false);
+  const keyDialogRef = useDialog(showKeyModal); // no Escape: the key is shown only once
   const [apiKeyDisplay, setApiKeyDisplay] = useState<string | null>(null);
 
   useEffect(() => {
@@ -278,10 +280,10 @@ export default function OnboardingPage() {
               </div>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label htmlFor="onboarding-team-name" className="block text-sm font-medium text-slate-700 mb-1">
                     Team name
                   </label>
-                  <input
+                  <input id="onboarding-team-name"
                     value={teamName}
                     onChange={(e) => setTeamName(e.target.value)}
                     className="auth-input"
@@ -289,10 +291,10 @@ export default function OnboardingPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label htmlFor="onboarding-api-key-name" className="block text-sm font-medium text-slate-700 mb-1">
                     API key name
                   </label>
-                  <input
+                  <input id="onboarding-api-key-name"
                     value={apiKeyName}
                     onChange={(e) => setApiKeyName(e.target.value)}
                     className="auth-input"
@@ -300,10 +302,10 @@ export default function OnboardingPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label htmlFor="onboarding-monthly-budget-usd-optional" className="block text-sm font-medium text-slate-700 mb-1">
                     Monthly budget (USD, optional)
                   </label>
-                  <input
+                  <input id="onboarding-monthly-budget-usd-optional"
                     type="number"
                     value={monthlyBudget}
                     onChange={(e) => setMonthlyBudget(e.target.value)}
@@ -508,8 +510,16 @@ export default function OnboardingPage() {
       {/* API key modal */}
       {showKeyModal && apiKeyDisplay && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="max-w-md w-full rounded-md border border-slate-700 bg-[#11141d] p-6">
-            <h2 className="text-lg font-semibold text-slate-900 mb-2">Save your API key</h2>
+          <div
+            ref={keyDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="api-key-title"
+            tabIndex={-1}
+            style={{ outline: "none" }}
+            className="max-w-md w-full rounded-md border border-slate-700 bg-[#11141d] p-6"
+          >
+            <h2 id="api-key-title" className="text-lg font-semibold text-slate-900 mb-2">Save your API key</h2>
             <p className="text-sm text-slate-600 mb-4">
               This key is shown only once. Copy it now for CLI and programmatic access. Do not
               store it in the browser.

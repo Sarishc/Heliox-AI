@@ -250,3 +250,17 @@ test("an unreachable backend is a 502 JSON error, not a crash", async () => {
   assert.equal(res.status, 502);
   assert.equal((await res.json()).error, "bad_gateway");
 });
+
+test("the chosen team's cookie becomes X-Team-Id, unless the request already says who it is for", async () => {
+  const proxy = createProxyHandler({ target });
+  const team = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const sent = async (headers) => {
+    await proxy(new Request(`${APP}/api/v1/headers`, { headers }));
+    return seen.at(-1).headers["x-team-id"];
+  };
+  assert.equal(await sent({ cookie: `a=1; heliox_team=${team}; b=2` }), team);
+  assert.equal(await sent({ cookie: "heliox_team=not-a-team" }), undefined);
+  assert.equal(await sent({ cookie: `xheliox_team=${team}` }), undefined);
+  assert.equal(await sent({ cookie: `heliox_team=${team}`, "x-team-id": "other" }), "other");
+  assert.equal(await sent({ cookie: `heliox_team=${team}`, "x-api-key": "key" }), undefined);
+});

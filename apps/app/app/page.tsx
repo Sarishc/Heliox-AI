@@ -11,6 +11,7 @@ import {
   Zap,
   ArrowRight,
 } from "lucide-react";
+import { LoadError, reasonOf } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { ExecutiveKPIStrip } from "@/components/ui/ExecutiveKPIStrip";
 import { EnterpriseTable, EnterpriseColumn } from "@/components/ui/EnterpriseTable";
@@ -119,6 +120,7 @@ function DashboardContent() {
   const [idleJobs, setIdleJobs] = useState<IdleJobData[]>([]);
   // hasData tracks whether the real API returned any cost records
   const [hasData, setHasData] = useState<boolean | null>(null);
+  const [loadFailure, setLoadFailure] = useState<{ reason: string | null } | null>(null);
 
   useEffect(() => {
     loadDashboardData();
@@ -127,6 +129,7 @@ function DashboardContent() {
 
   const loadDashboardData = async () => {
     setLoading(true);
+    setLoadFailure(null);
     await new Promise((resolve) => setTimeout(resolve, 600));
 
     if (isDemo) {
@@ -149,6 +152,14 @@ function DashboardContent() {
         const teams = teamsData.status === "fulfilled" ? teamsData.value : [];
         const models = modelsData.status === "fulfilled" ? modelsData.value : [];
 
+        // A failed request says nothing about the account: never call it empty
+        const failed = [kpiData, teamsData, modelsData].find((result) => result.status === "rejected");
+        if (failed) {
+          setLoadFailure({ reason: reasonOf(failed.reason) });
+          setLoading(false);
+          return;
+        }
+
         const dataExists = kpis.length > 0 || teams.length > 0 || models.length > 0;
         setHasData(dataExists);
 
@@ -158,9 +169,8 @@ function DashboardContent() {
           setTopModels(models);
           setIdleJobs([]);
         }
-      } catch {
-        // API unavailable — treat as no data
-        setHasData(false);
+      } catch (error) {
+        setLoadFailure({ reason: reasonOf(error) });
       }
     }
 
@@ -357,8 +367,8 @@ function DashboardContent() {
     },
   ];
 
-  // Non-demo user with no integrations / no data yet
-  if (!isDemo && !loading && hasData === false) {
+  // Nothing to show: no data yet, or it couldn't be loaded
+  if (!isDemo && !loading && (loadFailure || hasData === false)) {
     return (
       <div className="space-y-8">
         <div
@@ -386,6 +396,9 @@ function DashboardContent() {
             </h1>
           </div>
         </div>
+        {loadFailure ? (
+          <LoadError what="Your cost overview" reason={loadFailure.reason} onRetry={loadDashboardData} />
+        ) : (
         <div className="text-center py-16">
           <Plug
             className="w-12 h-12 mx-auto mb-4"
@@ -403,6 +416,7 @@ function DashboardContent() {
             Connect cloud provider
           </Link>
         </div>
+        )}
       </div>
     );
   }
@@ -457,7 +471,7 @@ function DashboardContent() {
           badge={
             <span
               className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1"
-              style={{ background: "rgba(16,185,129,0.08)", color: "#059669" }}
+              style={{ background: "rgba(16,185,129,0.08)", color: "var(--success-text)" }}
             >
               <span
                 className="inline-block h-1.5 w-1.5 rounded-full"
@@ -482,7 +496,7 @@ function DashboardContent() {
                       30-day trend · actual spend per day
                     </CardDescription>
                   </div>
-                  <TrendingUp className="h-4 w-4" style={{ color: "#6366f1", opacity: 0.6 }} />
+                  <TrendingUp className="h-4 w-4" style={{ color: "var(--brand-text)", opacity: 0.6 }} />
                 </div>
               </CardHeader>
               <CardContent className="pt-0">
@@ -516,7 +530,7 @@ function DashboardContent() {
                   className="rounded-full px-2 py-0.5"
                   style={{
                     background: "rgba(99,102,241,0.08)",
-                    color: "#6366f1",
+                    color: "var(--brand-text)",
                     fontSize: "10px",
                     fontWeight: 700,
                     textTransform: "uppercase",
@@ -545,7 +559,7 @@ function DashboardContent() {
                   className="rounded-full px-2 py-0.5"
                   style={{
                     background: "rgba(99,102,241,0.08)",
-                    color: "#6366f1",
+                    color: "var(--brand-text)",
                     fontSize: "10px",
                     fontWeight: 700,
                     textTransform: "uppercase",
@@ -597,7 +611,7 @@ function DashboardContent() {
           badge={
             <span
               className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1"
-              style={{ background: "rgba(245,158,11,0.08)", color: "#d97706" }}
+              style={{ background: "rgba(245,158,11,0.08)", color: "var(--warning-text)" }}
             >
               <Clock className="w-3 h-3" />
               <span style={{ fontSize: "11px", fontWeight: 600 }}>
@@ -634,7 +648,7 @@ function DashboardContent() {
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
               style={{ background: "rgba(99,102,241,0.1)" }}
             >
-              <Plug className="h-6 w-6" style={{ color: "#6366f1" }} />
+              <Plug className="h-6 w-6" style={{ color: "var(--brand-text)" }} />
             </div>
             <div className="flex-1">
               <h3
@@ -682,7 +696,7 @@ function DashboardContent() {
                 { icon: <Zap className="h-3.5 w-3.5" />, label: "Optimization recommendations" },
               ].map(({ icon, label }) => (
                 <div key={label} className="flex items-center gap-2">
-                  <span style={{ color: "#6366f1" }}>{icon}</span>
+                  <span style={{ color: "var(--brand-text)" }}>{icon}</span>
                   <span style={{ fontSize: "12px", color: "var(--heliox-text-secondary)" }}>
                     {label}
                   </span>

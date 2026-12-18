@@ -161,3 +161,132 @@ def test_budget_predicted_breach_date(db_session):
     evaluation = service.evaluate_policy(policy, as_of=today)
     assert evaluation.forecasted_eom_spend > float(policy.monthly_budget_usd)
     assert evaluation.predicted_breach_date is not None
+
+
+def test_scoped_budget_is_priced_by_gpu_type(db_session):
+    """HLX-026: a scoped budget uses each GPU type's own cost, not an average over the day.
+
+    Hand calculation, 2026-01-07: A100 costs $300 for 10 busy hours, all of it in prod; H100
+    costs $100 for 10 busy hours, all of it in dev. Prod spend is therefore $300 (and dev $100).
+    Pooling the hours (the old behaviour) would give 50% of $400 = $200 for each.
+    """
+    from app.models.cost import UsageSnapshot
+
+    team = Team(name="GPU Priced Budget")
+    db_session.add(team)
+    db_session.commit()
+    day = date(2026, 1, 7)
+    for gpu, cost, env in (("a100", "300.00", "prod"), ("h100", "100.00", "dev")):
+        db_session.add(CostSnapshot(team_id=team.id, date=day, provider="aws", gpu_type=gpu, cost_usd=Decimal(cost)))
+        db_session.add(
+            UsageSnapshot(
+                team_id=team.id,
+                date=day,
+                provider="aws",
+                gpu_type=gpu,
+                environment=env,
+                project="p",
+                gpu_hours=Decimal("10"),
+            )
+        )
+    prod = BudgetPolicy(
+        team_id=team.id,
+        environment=BudgetEnvironment.prod,
+        monthly_budget_usd=Decimal("1000.00"),
+        alert_thresholds=[0.5],
+        is_enabled=True,
+    )
+    dev = BudgetPolicy(
+        team_id=team.id,
+        environment=BudgetEnvironment.dev,
+        monthly_budget_usd=Decimal("1000.00"),
+        alert_thresholds=[0.5],
+        is_enabled=True,
+    )
+    db_session.add_all([prod, dev])
+    db_session.commit()
+
+    service = BudgetGuardrailsService(db_session)
+    assert service.evaluate_policy(prod, as_of=day).mtd_spend == 300.0
+    assert service.evaluate_policy(dev, as_of=day).mtd_spend == 100.0
+
+
+def test_scoped_budget_ignores_gpu_types_used_only_outside_the_scope(db_session):
+    """An H100 used only in dev costs a prod budget nothing, even when prod has jobs that day."""
+    from app.models.cost import UsageSnapshot
+
+    team = Team(name="Out Of Scope GPU")
+    db_session.add(team)
+    db_session.commit()
+    day = date(2026, 1, 7)
+    for gpu, cost, env in (("a100", "300.00", "prod"), ("h100", "100.00", "dev")):
+        db_session.add(CostSnapshot(team_id=team.id, date=day, provider="aws", gpu_type=gpu, cost_usd=Decimal(cost)))
+        db_session.add(
+            UsageSnapshot(
+                team_id=team.id,
+                date=day,
+                provider="aws",
+                gpu_type=gpu,
+                environment=env,
+                project="p",
+                gpu_hours=Decimal("10"),
+            )
+        )
+    for i, env in enumerate(("prod", "dev")):
+        db_session.add(
+            Job(
+                job_id=f"oos-{i}",
+                team_id=team.id,
+                model_name="bert",
+                provider="aws",
+                gpu_type="a100",
+                environment=env,
+                start_time=day,
+                status="completed",
+            )
+        )
+    prod = BudgetPolicy(
+        team_id=team.id,
+        environment=BudgetEnvironment.prod,
+        monthly_budget_usd=Decimal("1000.00"),
+        alert_thresholds=[0.5],
+        is_enabled=True,
+    )
+    db_session.add(prod)
+    db_session.commit()
+
+    assert BudgetGuardrailsService(db_session).evaluate_policy(prod, as_of=day).mtd_spend == 300.0
+
+
+def test_scoped_budget_splits_one_gpu_type_by_its_own_hours_and_matches_case(db_session):
+    """4 of an A100's 10 hours are in prod: 40% of that A100 cost; key case differences do not matter."""
+    from app.models.cost import UsageSnapshot
+
+    team = Team(name="Partial Share")
+    db_session.add(team)
+    db_session.commit()
+    day = date(2026, 1, 7)
+    db_session.add(CostSnapshot(team_id=team.id, date=day, provider="AWS", gpu_type="A100", cost_usd=Decimal("200.00")))
+    for env, hours in (("prod", "4"), ("dev", "6")):
+        db_session.add(
+            UsageSnapshot(
+                team_id=team.id,
+                date=day,
+                provider="aws",
+                gpu_type="a100",
+                environment=env,
+                project="p",
+                gpu_hours=Decimal(hours),
+            )
+        )
+    prod = BudgetPolicy(
+        team_id=team.id,
+        environment=BudgetEnvironment.prod,
+        monthly_budget_usd=Decimal("1000.00"),
+        alert_thresholds=[0.5],
+        is_enabled=True,
+    )
+    db_session.add(prod)
+    db_session.commit()
+
+    assert BudgetGuardrailsService(db_session).evaluate_policy(prod, as_of=day).mtd_spend == 80.0

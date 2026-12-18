@@ -176,7 +176,7 @@ def create_share_link(
     payload: ReportShareCreate,
     request: Request,
     db: Session = Depends(get_db),
-    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(verify_team_api_key_or_session),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
 ) -> Any:
     team_id = get_effective_team_id(auth_ctx)
     report = db.query(SavedReport).filter(SavedReport.id == report_id, SavedReport.team_id == team_id).first()
@@ -199,7 +199,8 @@ def create_share_link(
     db.add(share)
     db.commit()
     db.refresh(share)
-    base_url = settings.REPORT_SHARE_BASE_URL or str(request.base_url).rstrip("/")
+    # The web app's public page. The request's own address is the API's private one behind the proxy.
+    base_url = (settings.REPORT_SHARE_BASE_URL or settings.FRONTEND_URL).rstrip("/")
     share_url = f"{base_url}/share/{token}"
     return ReportShareResponse(
         id=share.id,

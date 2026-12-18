@@ -1,6 +1,7 @@
 """Slack notification service for Heliox alerts."""
 
 import asyncio
+import html
 import logging
 from datetime import timedelta, date
 from typing import Dict, List, Optional
@@ -68,9 +69,18 @@ class SlackNotificationService:
             logger.info("Slack notification skipped (not configured)")
             return False
 
+        # Checked again at send time: a URL stored before HLX-107, or set through config, may not be allowed
+        from app.services.webhook_url_policy import WebhookUrlRejected, check_webhook_url
+
+        try:
+            check_webhook_url(self.webhook_url)
+        except WebhookUrlRejected as exc:
+            logger.warning(f"Slack notification not sent: {exc} (webhook: {self._mask_webhook_url(self.webhook_url)})")
+            return False
+
         payload = {"text": text, "blocks": blocks}
 
-        async with httpx.AsyncClient(timeout=SLACK_TIMEOUT) as client:
+        async with httpx.AsyncClient(timeout=SLACK_TIMEOUT, follow_redirects=False) as client:
             for attempt in range(1, SLACK_MAX_RETRIES + 1):
                 try:
                     response = await client.post(self.webhook_url, json=payload)
@@ -205,7 +215,8 @@ class SlackNotificationService:
                         "type": "mrkdwn",
                         "text": (
                             f"*{anomaly.get('type')}*\n"
-                            f"{anomaly.get('message')}\n"
+                            # Names jobs and models, which the customer chooses: no Slack mentions or links
+                            f"{html.escape(str(anomaly.get('message')), quote=False)}\n"
                             f"Severity: {anomaly.get('severity', 'unknown')}"
                         ),
                     },

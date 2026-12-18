@@ -54,7 +54,7 @@ interface Subscription {
   team_id: string;
   plan: string;
   status: string;
-  stripe_customer_id: string;
+  stripe_customer_id: string | null;
   stripe_subscription_id: string | null;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
@@ -96,116 +96,6 @@ function BillingContent() {
         return;
       }
       setError(err.message || "Failed to load billing data");
-      // Set default mock data for demo purposes
-      setPlans([
-        {
-          plan: "free",
-          name: "Free",
-          price: 0,
-          description: "Perfect for trying out Heliox",
-          limits: {
-            max_teams: 1,
-            max_users: 3,
-            max_api_calls_per_day: 1000,
-            max_integrations: 1,
-            max_gpu_nodes: 10,
-            data_retention_days: 30,
-          },
-          features: {
-            integrations_enabled: true,
-            forecasting_enabled: false,
-            alerts_enabled: true,
-            api_access: true,
-            custom_reports: false,
-            sso_enabled: false,
-            priority_support: false,
-            white_label: false,
-          },
-        },
-        {
-          plan: "starter",
-          name: "Starter",
-          price: 99,
-          description: "For small teams getting started",
-          limits: {
-            max_teams: 3,
-            max_users: 10,
-            max_api_calls_per_day: 10000,
-            max_integrations: 3,
-            max_gpu_nodes: 50,
-            data_retention_days: 90,
-          },
-          features: {
-            integrations_enabled: true,
-            forecasting_enabled: true,
-            alerts_enabled: true,
-            api_access: true,
-            custom_reports: true,
-            sso_enabled: false,
-            priority_support: false,
-            white_label: false,
-          },
-        },
-        {
-          plan: "growth",
-          name: "Growth",
-          price: 299,
-          description: "For scaling teams with complex needs",
-          limits: {
-            max_teams: 10,
-            max_users: 50,
-            max_api_calls_per_day: 100000,
-            max_integrations: 10,
-            max_gpu_nodes: 200,
-            data_retention_days: 180,
-          },
-          features: {
-            integrations_enabled: true,
-            forecasting_enabled: true,
-            alerts_enabled: true,
-            api_access: true,
-            custom_reports: true,
-            sso_enabled: true,
-            priority_support: true,
-            white_label: false,
-          },
-        },
-        {
-          plan: "enterprise",
-          name: "Enterprise",
-          price: "Custom",
-          description: "For large organizations with advanced requirements",
-          limits: {
-            max_teams: -1,
-            max_users: -1,
-            max_api_calls_per_day: -1,
-            max_integrations: -1,
-            max_gpu_nodes: -1,
-            data_retention_days: 365,
-          },
-          features: {
-            integrations_enabled: true,
-            forecasting_enabled: true,
-            alerts_enabled: true,
-            api_access: true,
-            custom_reports: true,
-            sso_enabled: true,
-            priority_support: true,
-            white_label: true,
-          },
-        },
-      ]);
-      setSubscription({
-        team_id: "demo",
-        plan: "free",
-        status: "active",
-        stripe_customer_id: "",
-        stripe_subscription_id: null,
-        current_period_end: null,
-        cancel_at_period_end: false,
-        limits: {},
-        features: {},
-      });
     } finally {
       setLoading(false);
     }
@@ -583,7 +473,7 @@ function FAQItem({ question, answer }: { question: string; answer: string }) {
 
 export default function BillingPage() {
   return (
-    <EnterpriseLayout teamName="Demo Team">
+    <EnterpriseLayout>
       <BillingContent />
     </EnterpriseLayout>
   );

@@ -452,21 +452,17 @@ def ingest_mock_job_data(
 
         # Run async ingestion service in sync context
         import asyncio
-        from sqlalchemy.ext.asyncio import (
-            create_async_engine,
-            AsyncSession as AsyncSessionClass,
-        )
+        from sqlalchemy.ext.asyncio import AsyncSession as AsyncSessionClass
         from sqlalchemy.orm import sessionmaker
         from app.core.config import get_settings
 
         local_settings = get_settings()
 
-        # Convert DATABASE_URL to async format
-        async_db_url = local_settings.DATABASE_URL.replace("postgresql+psycopg2://", "postgresql+asyncpg://")
+        from app.core.db import make_async_engine
 
         async def run_ingestion():
-            # Create async engine and session
-            engine = create_async_engine(async_db_url, echo=False)
+            # Create async engine and session (UTC session zone, like the sync engine)
+            engine = make_async_engine(local_settings.DATABASE_URL)
             async_session_maker = sessionmaker(engine, class_=AsyncSessionClass, expire_on_commit=False)
 
             async with async_session_maker() as session:
@@ -869,7 +865,10 @@ def config_health(
     Checks only for presence of required keys, never exposes their values.
     """
     has_stripe = bool(settings.STRIPE_SECRET_KEY)
-    has_email = bool(settings.RESEND_API_KEY)
+    from app.services.email_notifications import is_email_configured
+
+    has_email = is_email_configured()
+    email_to_outbox = has_email and not settings.RESEND_API_KEY
     has_google_oauth = bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
 
     # AWS availability: boto3 must be importable (it's in requirements.txt)
@@ -890,9 +889,13 @@ def config_health(
                 "Stripe payments enabled" if has_stripe else "STRIPE_SECRET_KEY not set — billing endpoints return 503"
             ),
             "email": (
-                "Transactional email enabled"
-                if has_email
-                else "RESEND_API_KEY not set — forgot-password/resend-verification return 503"
+                "Dev mail outbox: emails are written to EMAIL_DEV_OUTBOX_DIR, not sent"
+                if email_to_outbox
+                else (
+                    "Transactional email enabled"
+                    if has_email
+                    else "RESEND_API_KEY not set — forgot-password/resend-verification return 503"
+                )
             ),
             "aws_available": (
                 "boto3 SDK installed" if aws_sdk_available else "boto3 not installed — AWS integration unavailable"

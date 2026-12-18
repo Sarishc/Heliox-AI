@@ -14,6 +14,9 @@ const DEMO_CAPACITY: ScheduleForecastResponse = {
 };
 
 interface ScheduleForecastResponse {
+  error?: string;
+  days_found?: number;
+  days_needed?: number;
   required_gpus: number;
   utilization_projection: number;
   congestion_probability: number;
@@ -36,7 +39,7 @@ export default function CapacityRiskCard() {
       }
       try {
         const response = await fetchJson<ScheduleForecastResponse>(
-          `/api/v1/schedule/forecast?start_date=${startDate}&end_date=${endDate}`
+          `/api/v1/schedule/forecast?start_date=${startDate}&end_date=${endDate}&allow_empty=true`
         );
         setData(response);
       } catch (err) {
@@ -69,6 +72,11 @@ export default function CapacityRiskCard() {
         </div>
       ) : error ? (
         <p className="mt-6 text-sm text-rose-600">{error}</p>
+      ) : data?.error ? (
+        <p className="mt-6 text-sm text-slate-500">
+          Capacity risk needs {data.days_needed ?? 7} days of GPU usage data; you have{" "}
+          {data.days_found ?? 0}. Send usage with the GPU agent or the API to fill this in.
+        </p>
       ) : data ? (
         <div className="mt-6 space-y-3">
           <div className="flex items-center justify-between text-sm text-slate-600">

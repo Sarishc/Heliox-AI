@@ -1,7 +1,9 @@
 """SAML 2.0 authentication routes for Okta and other IdPs."""
 
 import logging
+from urllib.parse import urlencode
 from typing import Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -13,6 +15,8 @@ from app.core.db import get_db
 from app.models.team import Team
 from app.models.team_saml_config import TeamSamlConfig
 from app.auth.saml import (
+    SAML_TX_COOKIE,
+    STATE_TTL_SECONDS,
     init_saml_login,
     process_saml_response,
     get_sp_metadata,
@@ -22,6 +26,9 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
+# Real responses are a few KB; certificates and many group attributes can make them larger
+MAX_ACS_BYTES = 512 * 1024
+
 
 class SamlLoginRequest(BaseModel):
     """Request to initiate SAML login."""
@@ -30,9 +37,21 @@ class SamlLoginRequest(BaseModel):
     redirect_uri: Optional[str] = Field(default=None, description="Frontend redirect after login")
 
 
+def _remember_browser(response: Response, binding: str) -> None:
+    """Ties the sign-in to this browser; the IdP's answer is refused in any other."""
+    response.set_cookie(
+        SAML_TX_COOKIE, binding, max_age=STATE_TTL_SECONDS, httponly=True, secure=True, samesite="none", path="/"
+    )
+
+
+def _forget_browser(response: Response) -> None:
+    response.delete_cookie(SAML_TX_COOKIE, path="/", secure=True, httponly=True, samesite="none")
+
+
 @router.post("/login")
 async def saml_login_start(
     request_data: SamlLoginRequest,
+    response: Response,
     db: Session = Depends(get_db),
 ):
     """
@@ -40,11 +59,8 @@ async def saml_login_start(
     Returns redirect URL to IdP. Frontend redirects user there.
     """
     try:
-        redirect_url, state = init_saml_login(
-            db=db,
-            team_id=request_data.team_id,
-            relay_state=request_data.redirect_uri,
-        )
+        redirect_url, state, binding = init_saml_login(db=db, team_id=request_data.team_id)
+        _remember_browser(response, binding)
         return {"auth_url": redirect_url, "state": state}
     except ValueError as e:
         raise HTTPException(
@@ -63,8 +79,10 @@ async def saml_login_start_get(
     Redirects to IdP.
     """
     try:
-        redirect_url, _ = init_saml_login(db=db, team_id=team_id)
-        return RedirectResponse(url=redirect_url, status_code=302)
+        redirect_url, _, binding = init_saml_login(db=db, team_id=team_id)
+        response = RedirectResponse(url=redirect_url, status_code=302)
+        _remember_browser(response, binding)
+        return response
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -82,6 +100,9 @@ async def saml_acs(
     Receives POST from IdP with SAMLResponse and RelayState.
     Validates assertion, creates session, redirects to dashboard.
     """
+    size = request.headers.get("content-length", "")
+    if not size.isdigit() or int(size) > MAX_ACS_BYTES:
+        return _redirect_to_login_error("response_too_large")
     form = await request.form()
     saml_response = form.get("SAMLResponse")
     relay_state = form.get("RelayState", "")
@@ -95,10 +116,14 @@ async def saml_acs(
             db=db,
             saml_response=saml_response,
             relay_state=relay_state,
+            binding=request.cookies.get(SAML_TX_COOKIE),
         )
     except ValueError as e:
-        logger.warning(f"SAML ACS validation failed: {e}")
+        logger.warning("SAML ACS validation failed: %r", e)
         return _redirect_to_login_error(str(e))
+    except HTTPException as e:  # Redis is down: nothing is accepted, and the person is back at the login page
+        logger.error("SAML ACS unavailable: %s", e.detail)
+        return _redirect_to_login_error("temporarily_unavailable")
 
     frontend_url = settings.FRONTEND_URL or "http://localhost:3000"
     dashboard_url = f"{frontend_url.rstrip('/')}/"
@@ -111,25 +136,26 @@ async def saml_acs(
         max_age=settings.AUTH_COOKIE_MAX_AGE,
         httponly=True,
         secure=secure,
-        samesite="strict",
+        samesite="lax",  # as at password login; Google's redirect back must carry the session to link
         path="/",
     )
+    _forget_browser(response)
     return response
 
 
-def _redirect_to_login_error(message: str) -> HTMLResponse:
+def _redirect_to_login_error(message: str) -> RedirectResponse:
     """Redirect to login page with error."""
     frontend_url = settings.FRONTEND_URL or "http://localhost:3000"
-    error_url = f"{frontend_url}/login?error=saml_failed&message={message}"
-    return HTMLResponse(
-        content=f'<html><body>Redirecting... <script>window.location.href="{error_url}";</script></body></html>',
-        status_code=200,
-    )
+    # Encoded and sent as a redirect: the message can quote the IdP's response, so it must not reach HTML or script
+    query = urlencode({"error": "saml_failed", "message": message})
+    response = RedirectResponse(url=f"{frontend_url.rstrip('/')}/login?{query}", status_code=303)
+    _forget_browser(response)
+    return response
 
 
 @router.get("/metadata")
 async def saml_metadata(
-    team_id: str = Query(..., description="Team ID"),
+    team_id: UUID = Query(..., description="Team ID"),
     db: Session = Depends(get_db),
 ):
     """
@@ -154,5 +180,8 @@ async def saml_metadata(
             detail="SAML is not configured for this team",
         )
 
-    metadata_xml = get_sp_metadata(team_id, saml_config)
+    try:
+        metadata_xml = get_sp_metadata(str(team_id), saml_config)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     return Response(content=metadata_xml, media_type="application/xml")

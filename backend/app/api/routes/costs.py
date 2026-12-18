@@ -4,19 +4,38 @@ from datetime import date as date_type, timedelta, date
 from typing import Any, List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.auth.rbac import require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
 from app.core.db import get_db
 from app.core.tenant import get_effective_team_id
+from app.core.usage_tracking import record_api_usage
 from app.crud import cost_snapshot as crud_cost
 from app.models.cost import CostSnapshot as CostSnapshotModel
 from app.models.team_api_key import TeamAPIKey
 from app.schemas.cost import CostSnapshot, CostSnapshotCreate
+from app.services.cost_ingestion import CostIngestionService, CsvRowError
+from app.services.gpu_cost_attribution import measure_idle_waste
+from pydantic import BaseModel
 
 router = APIRouter()
+
+CSV_IMPORT_MAX_BYTES = 10 * 1024 * 1024
+# Rows are stored in one request and one commit, so the count is bounded too
+CSV_IMPORT_MAX_ROWS = 20_000
+
+
+class CsvImportResponse(BaseModel):
+    """Outcome of a team CSV upload: what was stored and which rows were refused, with reasons."""
+
+    imported: int
+    updated: int
+    rejected: List[CsvRowError]
+    rejected_count: int
 
 
 @router.get("/kpis", summary="Get cost KPI metrics")
@@ -29,7 +48,8 @@ def get_cost_kpis(
     today = date.today()
     month_start = today.replace(day=1)
     last_month_start = (month_start - timedelta(days=1)).replace(day=1)
-    last_month_end = month_start - timedelta(days=1)
+    # Compare like with like: the same number of days into last month, not the whole month
+    last_month_end = min(month_start - timedelta(days=1), last_month_start + (today - month_start))
 
     mtd = (
         db.query(func.coalesce(func.sum(CostSnapshotModel.cost_usd), 0))
@@ -72,6 +92,10 @@ def get_cost_kpis(
         or 0
     )
 
+    # Newest day that has data: lets the UI say how current the numbers are (HLX-086).
+    data_through = db.query(func.max(CostSnapshotModel.date)).filter(CostSnapshotModel.team_id == team_id).scalar()
+    as_of = data_through.isoformat() if isinstance(data_through, date) else None
+
     mtd_float = float(mtd)
     last_month_float = float(last_month)
     change = ((mtd_float - last_month_float) / last_month_float * 100) if last_month_float else 0
@@ -85,7 +109,8 @@ def get_cost_kpis(
             "value": mtd_float,
             "format": "currency",
             "change": round(change, 1),
-            "changeLabel": "vs last month",
+            "changeLabel": "vs same days last month",
+            "asOf": as_of,
         },
         {
             "label": "Active GPU Types",
@@ -93,6 +118,7 @@ def get_cost_kpis(
             "format": "number",
             "change": 0,
             "changeLabel": "this month",
+            "asOf": as_of,
         },
         {
             "label": "Total Spend (All Time)",
@@ -100,48 +126,95 @@ def get_cost_kpis(
             "format": "currency",
             "change": 0,
             "changeLabel": "all time",
+            "asOf": as_of,
         },
     ]
 
 
-@router.get("/top-models", summary="Get top models by cost")
+def _resource_breakdown(db: Session, team_id: UUID, start: date_type, end: date_type) -> dict:
+    """
+    Spend and measured utilisation per (provider, gpu_type), against the previous period of the
+    same length. Built on the shared attribution service, so the figures agree with the
+    idle-waste and recommendation endpoints.
+    """
+    days = (end - start).days + 1
+    current = measure_idle_waste(db, team_id, start, end)
+    previous = measure_idle_waste(db, team_id, start - timedelta(days=days), start - timedelta(days=1))
+    previous_cost = {(g.provider, g.gpu_type): g.cost_usd for g in previous.groups}
+
+    rows = []
+    for group in current.groups:
+        before = previous_cost.get((group.provider, group.gpu_type), 0.0)
+        measured = group.allocated_hours > 0
+        rows.append(
+            {
+                "id": f"{group.provider}-{group.gpu_type}",
+                "provider": group.provider,
+                "gpu_type": group.gpu_type,
+                "cost_usd": round(group.cost_usd, 2),
+                "previous_cost_usd": round(before, 2),
+                # No earlier spend means there is nothing to compare with
+                "change_percent": round((group.cost_usd - before) / before * 100, 1) if before > 0 else None,
+                # Hours and utilisation come from the agent; without it they are unknown
+                "allocated_gpu_hours": round(group.allocated_hours, 2) if measured else None,
+                "busy_gpu_hours": round(group.busy_hours, 2) if measured else None,
+                "utilization_percent": round(group.utilization * 100, 1) if measured else None,
+                "idle_waste_usd": round(group.idle_waste_usd, 2),
+                "days_with_spend": group.days,
+                "days_with_agent_data": group.measured_days,
+            }
+        )
+
+    total, previous_total, allocated = current.total_cost_usd, previous.total_cost_usd, current.allocated_hours
+    return {
+        "start_date": start,
+        "end_date": end,
+        "summary": {
+            "total_cost_usd": round(total, 2),
+            "previous_total_cost_usd": round(previous_total, 2),
+            "change_percent": round((total - previous_total) / previous_total * 100, 1) if previous_total > 0 else None,
+            "cost_per_allocated_gpu_hour_usd": (
+                round(current.measured_cost_usd / allocated, 2) if allocated > 0 else None
+            ),
+            "allocated_gpu_hours": round(allocated, 2) if allocated > 0 else None,
+            "resource_count": len(rows),
+        },
+        "resources": rows,
+    }
+
+
+@router.get("/resources", summary="Spend and utilisation by provider and GPU type")
+def get_resource_breakdown(
+    db: Session = Depends(get_db),
+    start_date: date_type = Query(..., description="Start date (inclusive)"),
+    end_date: date_type = Query(..., description="End date (inclusive)"),
+    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
+) -> Any:
+    """Per (provider, GPU type): spend, change against the previous period, hours, utilisation, idle waste."""
+    if end_date < start_date:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="end_date must be >= start_date")
+    return _resource_breakdown(db, get_effective_team_id(api_key), start_date, end_date)
+
+
+@router.get("/top-models", summary="Get top GPU types by cost")
 def get_top_models(
     db: Session = Depends(get_db),
     api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
 ) -> Any:
-    """Top GPU types by cost (last 30 days)."""
+    """Top GPU types by cost (last 30 days), with agent-measured hours and utilisation."""
     team_id = get_effective_team_id(api_key)
-    since = date.today() - timedelta(days=30)
-
-    rows = (
-        db.query(
-            CostSnapshotModel.provider,
-            CostSnapshotModel.gpu_type,
-            func.sum(CostSnapshotModel.cost_usd).label("total_cost"),
-            func.count(CostSnapshotModel.id).label("snapshot_count"),
-        )
-        .filter(CostSnapshotModel.team_id == team_id, CostSnapshotModel.date >= since)
-        .group_by(CostSnapshotModel.provider, CostSnapshotModel.gpu_type)
-        .order_by(func.sum(CostSnapshotModel.cost_usd).desc())
-        .limit(10)
-        .all()
-    )
-
-    if not rows:
-        return []
-
-    max_cost = float(rows[0].total_cost) if rows else 1
+    today = date.today()
     return [
         {
-            "id": f"{row.provider}-{row.gpu_type}",
-            "model": row.gpu_type,
-            "provider": row.provider,
-            "instances": row.snapshot_count,
-            "hours": row.snapshot_count * 24,
-            "cost": float(row.total_cost),
-            "utilizationPercent": round(float(row.total_cost) / max_cost * 100, 1),
+            "id": row["id"],
+            "model": row["gpu_type"],
+            "provider": row["provider"],
+            "daysWithSpend": row["days_with_spend"],
+            "hours": row["allocated_gpu_hours"],
+            "cost": row["cost_usd"],
+            "utilizationPercent": row["utilization_percent"],
         }
-        for row in rows
+        for row in _resource_breakdown(db, team_id, today - timedelta(days=30), today)["resources"][:10]
     ]
 
 
@@ -195,14 +268,79 @@ def create_cost_snapshot(
     *,
     db: Session = Depends(get_db),
     snapshot_in: CostSnapshotCreate,
-    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
+    api_key: TeamAPIKey | TeamContext = Depends(require_team_admin_or_api_key),
 ) -> Any:
     """
     Create new cost snapshot.
     """
     team_id = get_effective_team_id(api_key)
-    snapshot = crud_cost.create(db, obj_in=snapshot_in.model_copy(update={"team_id": team_id}))
+    try:
+        snapshot = crud_cost.create(db, obj_in=snapshot_in.model_copy(update={"team_id": team_id}))
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A cost snapshot for this date, provider and GPU type already exists",
+        )
     return snapshot
+
+
+@router.post(
+    "/import-csv",
+    response_model=CsvImportResponse,
+    summary="Import cost rows from a CSV file (team admins)",
+)
+def import_cost_csv(
+    *,
+    file: UploadFile = File(..., description="CSV with columns date,provider,gpu_type,cost_usd"),
+    db: Session = Depends(get_db),
+    auth_ctx: TeamAPIKey | TeamContext = Depends(require_team_admin_or_api_key),
+) -> Any:
+    """
+    Import daily GPU cost rows for the caller's team. Valid rows are stored, bad rows are
+    rejected with their row number and reason. Re-uploading the same file stores nothing new
+    (rows are keyed by team, date, provider and GPU type). A team_id column, if present, must
+    match the caller's team.
+    """
+    team_id = auth_ctx.team_id
+    content = file.file.read(CSV_IMPORT_MAX_BYTES + 1)
+    if len(content) > CSV_IMPORT_MAX_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="File exceeds the 10MB limit. Split it into smaller files.",
+        )
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The CSV must be UTF-8 encoded.")
+    if not text.strip():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The CSV file is empty.")
+
+    try:
+        records, rejected = CostIngestionService.parse_csv_rows(text)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    if not records:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"message": "No valid rows in the CSV.", "rejected": [r.model_dump() for r in rejected[:100]]},
+        )
+
+    if len(records) > CSV_IMPORT_MAX_ROWS:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File has more than {CSV_IMPORT_MAX_ROWS:,} rows. Split it into smaller files.",
+        )
+
+    inserted, updated, refused = CostIngestionService(db).ingest_csv_rows(records, str(team_id))
+    record_api_usage(db, team_id=team_id, endpoint="import_cost_csv")
+    rejected = sorted(rejected + refused, key=lambda r: r.row)
+    return CsvImportResponse(
+        imported=inserted,
+        updated=updated,
+        rejected=rejected[:100],
+        rejected_count=len(rejected),
+    )
 
 
 @router.get("/total", response_model=dict, summary="Get total cost aggregated")
@@ -247,7 +385,7 @@ def delete_cost_snapshot(
     *,
     db: Session = Depends(get_db),
     snapshot_id: UUID,
-    api_key: TeamAPIKey | TeamContext = Depends(verify_team_api_key_or_session),
+    api_key: TeamAPIKey | TeamContext = Depends(require_team_admin_or_api_key),
 ) -> None:
     """
     Delete a cost snapshot. Scoped by team at DB level.

@@ -1,10 +1,43 @@
 """Application configuration management using Pydantic Settings."""
 
+import ipaddress
+import logging
 from functools import lru_cache
-from typing import List
+from typing import List, Optional
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
+
+_LOCAL_HOSTNAMES = {"localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback"}
+
+
+def _public_https_url_problem(url: str) -> Optional[str]:
+    """Return why ``url`` is not a public HTTPS URL, or None if it is."""
+    url = url or ""
+    if url != url.strip():
+        return "has surrounding whitespace"
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:
+        return "not a valid URL"
+    if parts.scheme != "https":
+        return "scheme must be https"
+    if not host:
+        return "missing host"
+    host = host.rstrip(".").lower()
+    if host in _LOCAL_HOSTNAMES or host.endswith(".localhost"):
+        return "points at localhost"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if address.is_loopback or address.is_unspecified:
+        return "points at a loopback or unspecified address"
+    return None
 
 
 class Settings(BaseSettings):
@@ -35,6 +68,14 @@ class Settings(BaseSettings):
             "Local dev: redis://localhost:6379/0"
         )
     )
+    REDIS_SSL_CA_CERTS: str = Field(
+        default="",
+        description=(
+            "Path to a PEM bundle of CA certificates for rediss:// connections, for providers "
+            "whose server certificate is not signed by a CA in the system trust store. Empty = "
+            "system trust store. Certificates and hostnames are always verified for rediss://."
+        ),
+    )
 
     # CORS
     CORS_ENABLED: bool = Field(default=True, description="Enable CORS")
@@ -47,7 +88,7 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     API_BASE_URL: str = Field(
         default="http://localhost:8000",
-        description="Base URL of the API (for SAML ACS, OAuth callbacks). Set in production.",
+        description="Public base URL of the API, used for the SAML ACS URL and SP entity ID. Required in production.",
     )
 
     # Reports
@@ -63,7 +104,7 @@ class Settings(BaseSettings):
     )
     REPORT_SHARE_BASE_URL: str = Field(
         default="",
-        description="Base URL for share links (e.g., https://app.example.com)",
+        description="Base URL for share links (e.g., https://app.example.com). Empty uses FRONTEND_URL.",
     )
 
     # Multi-tenant mode
@@ -179,7 +220,7 @@ class Settings(BaseSettings):
     )
     FRONTEND_URL: str = Field(default="http://localhost:3000", description="Frontend URL for OAuth redirects")
 
-    # CSRF (enabled in production; set CSRF_PROTECTION_ENABLED=true for staging)
+    # CSRF: off unless CSRF_PROTECTION_ENABLED=true, in every environment (production warns when it is off)
     CSRF_PROTECTION_ENABLED: bool = Field(
         default=False,
         description="Enable CSRF validation for cookie-authenticated requests.",
@@ -225,6 +266,14 @@ class Settings(BaseSettings):
 
     # Slack Notifications
     SLACK_WEBHOOK_URL: str = Field(default="", description="Slack Incoming Webhook URL for alerts")
+    SLACK_WEBHOOK_ALLOWED_HOSTS: str = Field(
+        default="hooks.slack.com",
+        description="Comma-separated hosts that team webhook URLs may point at (https only); see webhook_url_policy",
+    )
+    SLACK_WEBHOOK_ALLOW_LOOPBACK: bool = Field(
+        default=False,
+        description="Local development only: also allow http(s)://localhost webhooks (needs ENV=dev as well)",
+    )
 
     # Email Notifications (Resend)
     RESEND_API_KEY: str = Field(
@@ -234,6 +283,13 @@ class Settings(BaseSettings):
     EMAIL_FROM: str = Field(
         default="Heliox Alerts <alerts@heliox.ai>",
         description="From address for alert emails (must be verified domain in Resend)",
+    )
+    EMAIL_DEV_OUTBOX_DIR: str = Field(
+        default="",
+        description=(
+            "Development only: when set and RESEND_API_KEY is empty, emails are written to this "
+            "folder (one .json and one .html file each) instead of being sent. Refused in production/staging."
+        ),
     )
 
     # Scheduling
@@ -338,6 +394,36 @@ class Settings(BaseSettings):
                     "Use production domain names only."
                 )
 
+            # FRONTEND_URL builds reset/verification/invite links and SSO redirects; its
+            # default points at localhost, so production must set a public HTTPS URL.
+            frontend_problem = _public_https_url_problem(self.FRONTEND_URL)
+            if frontend_problem:
+                raise ValueError(
+                    f"FRONTEND_URL must be the public HTTPS URL of the web app in production "
+                    f"({frontend_problem}). Set FRONTEND_URL, e.g. https://app.example.com."
+                )
+
+            # API_BASE_URL builds the SAML ACS URL and SP entity ID that identity
+            # providers post to; its default also points at localhost.
+            api_base_problem = _public_https_url_problem(self.API_BASE_URL)
+            if api_base_problem:
+                raise ValueError(
+                    f"API_BASE_URL must be the public HTTPS URL people reach /api on (the web app's) in production "
+                    f"({api_base_problem}). Set API_BASE_URL, e.g. https://app.example.com."
+                )
+
+            # GOOGLE_REDIRECT_URI is the callback Google sends users back to; its default is
+            # localhost. It must be on the web app's host: the sign-in cookies are set there, and the
+            # app passes /api on to the API. Only enforced when Google sign-in is configured (it is optional).
+            if self.GOOGLE_CLIENT_ID and self.GOOGLE_CLIENT_SECRET:
+                google_problem = _public_https_url_problem(self.GOOGLE_REDIRECT_URI)
+                if google_problem:
+                    raise ValueError(
+                        f"GOOGLE_REDIRECT_URI must be a public HTTPS URL in production when Google "
+                        f"sign-in is enabled ({google_problem}). Set GOOGLE_REDIRECT_URI, e.g. "
+                        f"https://app.example.com/api/v1/auth/google/callback."
+                    )
+
         # Encryption key: required in production/staging; warn loudly in dev
         if self.ENV in ("production", "staging"):
             if not self.INTEGRATIONS_ENCRYPTION_KEY:
@@ -346,18 +432,43 @@ class Settings(BaseSettings):
                     "Generate: python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'"
                 )
         elif not self.INTEGRATIONS_ENCRYPTION_KEY:
-            import logging as _logging
-
-            _logging.getLogger(__name__).warning(
+            logger.warning(
                 "INTEGRATIONS_ENCRYPTION_KEY is not set. A temporary key will be generated "
                 "for this process — encrypted tokens will be unreadable after restart. "
                 "Set INTEGRATIONS_ENCRYPTION_KEY in your .env for persistent encryption."
+            )
+
+        # The dev mail outbox writes reset and verification links to disk: only when ENV is dev
+        # (an allow-list: any other environment refuses it).
+        if self.EMAIL_DEV_OUTBOX_DIR and not is_development_env(self.ENV):
+            raise ValueError(
+                f"EMAIL_DEV_OUTBOX_DIR is for local development only (ENV one of {sorted(DEVELOPMENT_ENVS)}); "
+                f"unset it for ENV={self.ENV!r}."
+            )
+
+        if "ENV" not in self.model_fields_set:
+            logger.warning(
+                "ENV is not set, so this process runs in development mode and the production checks are off. "
+                "Set ENV=production for a deployment, or ENV=dev to run locally without this warning."
+            )
+        elif self.ENV == "production" and not self.CSRF_PROTECTION_ENABLED:
+            logger.warning(
+                "CSRF_PROTECTION_ENABLED is off in production. Set CSRF_PROTECTION_ENABLED=true to check the "
+                "CSRF token on requests that use the session cookie."
             )
 
         # Tenant safety: if multi-tenant is disabled, require a single team ID
         if not self.MULTI_TENANT:
             if not self.SINGLE_TENANT_TEAM_ID:
                 raise ValueError("SINGLE_TENANT_TEAM_ID must be set when MULTI_TENANT is false.")
+
+
+# validate_env lower-cases ENV and allows only dev, staging and production.
+DEVELOPMENT_ENVS = frozenset({"dev"})
+
+
+def is_development_env(env: str) -> bool:
+    return (env or "").strip().lower() in DEVELOPMENT_ENVS
 
 
 @lru_cache

@@ -22,6 +22,7 @@ from app.auth.security import create_access_token, ACCESS_TOKEN_EXPIRE_MINUTES
 from app.auth.cookie_auth import (
     get_token_from_cookie_or_header,
     blacklist_token,
+    is_token_blacklisted,
 )
 from app.models.team import Team
 from app.models.team_member import TeamMember, TeamRole
@@ -87,6 +88,7 @@ def register(
     frontend can display an inline notice to the user.
     """
     from app.services.email_notifications import (
+        email_delivery_mode,
         send_email_verification,
         is_email_configured,
     )
@@ -141,6 +143,8 @@ def register(
         "email_verified": user.email_verified,
         "created_at": user.created_at.isoformat() if user.created_at else None,
         "email_configured": email_configured,
+        # "dev_outbox": written to EMAIL_DEV_OUTBOX_DIR on the server, not sent
+        "email_delivery": email_delivery_mode(),
     }
     return user_dict
 
@@ -256,6 +260,7 @@ def set_session(
     from jwt import PyJWTError as JWTError
     from uuid import UUID
     from app.auth.security import SECRET_KEY, ALGORITHM
+    from app.auth.session_scope import ONLY_TEAM_CLAIM, session_allowed
 
     try:
         payload = jwt.decode(
@@ -288,8 +293,17 @@ def set_session(
     if not crud_user.is_active(user):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Inactive user")
 
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    session_token = create_access_token(data={"sub": user.email}, expires_delta=access_token_expires)
+    if is_token_blacklisted(body.token) or not session_allowed(db, payload, user):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
+
+    # An exchange moves a session into the cookie; it must not extend it or widen what it reaches
+    remaining = datetime.fromtimestamp(payload["exp"], timezone.utc) - datetime.now(timezone.utc)
+    claims = {"sub": user.email}
+    if ONLY_TEAM_CLAIM in payload:
+        claims[ONLY_TEAM_CLAIM] = payload[ONLY_TEAM_CLAIM]
+    session_token = create_access_token(
+        data=claims, expires_delta=min(remaining, timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
+    )
     _set_auth_cookie(response, session_token)
     return {"redirect": body.redirect or "/", "message": "Session established"}
 
@@ -396,6 +410,8 @@ def reset_password(
 
     # Check expiry
     expires_at = user.password_reset_token_expires_at
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)  # SQLite returns timestamptz values naive (UTC)
     if expires_at is None or datetime.now(timezone.utc) > expires_at:
         # Wipe the stale token
         user.password_reset_token = None

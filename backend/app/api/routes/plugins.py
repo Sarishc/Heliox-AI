@@ -3,9 +3,10 @@
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 
 from app.auth.deps import get_current_user_optional
+from app.auth.team_resolution import select_session_team
 from app.core.security import get_team_api_key_optional
 from app.core.tenant import get_effective_team_id, require_team_access
 from app.models.team_api_key import TeamAPIKey
@@ -27,6 +28,7 @@ def get_plugins(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user_optional),
     team_api_key: TeamAPIKey | None = Depends(get_team_api_key_optional),
+    x_team_id: str | None = Header(None, alias="X-Team-Id"),
 ) -> Any:
     if current_user:
         if not current_user.is_active:
@@ -35,10 +37,13 @@ def get_plugins(
                 detail="Inactive user",
             )
         if team_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="team_id is required for user-based access",
-            )
+            # Default to the team the request acts on
+            team_id = select_session_team(db, current_user, x_team_id)
+            if team_id is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="team_id is required for user-based access",
+                )
         require_team_access(
             db,
             user=current_user,

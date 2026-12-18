@@ -15,8 +15,13 @@ variable "environment" {
   default     = "production"
 }
 
+variable "api_base_url" {
+  description = "Public HTTPS URL people reach /api on: the web app's own address (e.g. https://heliox.company.com), because the sign-in cookies belong to that host. Used for the SAML ACS URL and SP entity ID; the API refuses to start in production if it is missing, not https, or localhost."
+  type        = string
+}
+
 variable "domain_name" {
-  description = "Domain name for the application (e.g., heliox.company.com)"
+  description = "Domain people open Heliox on, where the web app runs (e.g., heliox.company.com). This configuration creates the API only: deploy apps/app on this domain separately, with API_PROXY_TARGET set to the API's own https address."
   type        = string
 }
 

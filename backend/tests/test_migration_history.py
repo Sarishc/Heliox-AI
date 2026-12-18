@@ -38,7 +38,15 @@ def _script() -> ScriptDirectory:
 
 
 def test_history_has_exactly_one_head():
-    assert _script().get_heads() == ["038"]
+    assert _script().get_heads() == ["040"]
+
+
+def test_invoice_totals_follow_the_cost_ledger():
+    assert _script().get_revision("039").down_revision == "038"
+
+
+def test_040_follows_039():
+    assert _script().get_revision("040").down_revision == "039"
 
 
 def test_cost_ledger_follows_tenant_scoped_job_ids():
@@ -126,7 +134,7 @@ def _assert_final_schema(db_url: str) -> None:
         assert job_indexes["uq_jobs_team_id_job_id"] == (True, ["team_id", "job_id"])
         assert "ix_jobs_job_id" not in job_indexes
 
-        assert _version(engine) == ["038"]
+        assert _version(engine) == ["040"]
     finally:
         engine.dispose()
 

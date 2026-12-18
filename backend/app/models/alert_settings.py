@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Numeric, String, Text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Numeric, SmallInteger, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -47,6 +47,23 @@ class AlertSettings(Base):
 
     # Email configuration
     email_recipients = Column(String, nullable=True, comment="Comma-separated list of email addresses")
+
+    # Weekly report schedule (HLX-094): the day (0 = Monday) and the hour, in UTC
+    weekly_report_enabled = Column(
+        Boolean, nullable=False, default=True, server_default="true", comment="Send the weekly report"
+    )
+    weekly_report_weekday = Column(
+        SmallInteger, nullable=False, default=0, server_default="0", comment="0 = Monday ... 6 = Sunday"
+    )
+    weekly_report_hour = Column(
+        SmallInteger, nullable=False, default=9, server_default="9", comment="Hour of the day, UTC"
+    )
+    last_weekly_report_at = Column(
+        DateTime(timezone=True),
+        nullable=True,
+        server_default=func.now(),
+        comment="When the weekly report last went out; a missed hour is caught up from this",
+    )
 
     # Metadata
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

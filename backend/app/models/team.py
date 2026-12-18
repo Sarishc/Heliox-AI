@@ -3,7 +3,7 @@
 from decimal import Decimal
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import String, Numeric, Boolean
+from sqlalchemy import Boolean, Index, Numeric, String, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -31,17 +31,33 @@ class Team(Base, UUIDMixin, TimestampMixin):
     """
 
     __tablename__ = "teams"
+    __table_args__ = (
+        # At most one demo and one load-test team (HLX-054)
+        Index(
+            "uq_teams_platform_role",
+            "platform_role",
+            unique=True,
+            postgresql_where=text("platform_role IS NOT NULL"),
+            sqlite_where=text("platform_role IS NOT NULL"),
+        ),
+    )
 
     # Fields
     name: Mapped[str] = mapped_column(
         String(255),
-        unique=True,
         nullable=False,
         index=True,
-        comment="Unique name of the team",
+        comment="Name of the team, unique among one owner's teams (HLX-054)",
     )
     monthly_budget_usd: Mapped[Optional[Decimal]] = mapped_column(
         Numeric(12, 2), nullable=True, comment="Monthly infra budget in USD"
+    )
+
+    # The platform's own teams (demo, load test) are found by this, never by name (HLX-054)
+    platform_role: Mapped[Optional[str]] = mapped_column(
+        String(20),
+        nullable=True,
+        comment="'demo' or 'load_test' for the platform's own teams; null for customers",
     )
 
     # SSO Configuration

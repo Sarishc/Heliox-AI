@@ -16,6 +16,7 @@ from app.core.feature_flags import get_all_flags
 from app.auth.admin_auth import require_admin
 from app.services.cost_ingestion import CostIngestionService, IngestionResult
 from app.services.job_ingestion import JobIngestionService
+from app.services.team_names import is_reserved
 from app.models.team import Team
 from app.models.team_api_key import TeamAPIKey
 from app.models.api_usage import ApiUsage
@@ -68,12 +69,9 @@ def admin_onboard_team(
     db: Session = Depends(get_db),
     _: Any = Depends(require_admin),
 ) -> Any:
-    team = db.query(Team).filter(Team.name == payload.team_name).first()
-    if team:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Team with this name already exists",
-        )
+    # Names are per owner (HLX-054): no check against other customers' teams, which would reveal them
+    if is_reserved(payload.team_name):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose a different team name")
     team = Team(name=payload.team_name)
     db.add(team)
     db.commit()
@@ -750,11 +748,32 @@ def admin_health_check(
     }
 
 
+@router.get(
+    "/activation",
+    summary="Activation funnel (admin)",
+    description=(
+        "How many teams reached each first step (API key, data, dashboard view, alert) and the median "
+        "hours from sign-up to it. The demo team is left out."
+    ),
+)
+def get_activation(
+    db: Session = Depends(get_db),
+    _: Any = Depends(require_admin),
+) -> dict:
+    from app.services.activation import summary
+
+    platform = {team_id for (team_id,) in db.query(Team.id).filter(Team.platform_role.isnot(None)).all()}
+    return summary(db, exclude_team_ids=platform)
+
+
 @router.post(
     "/weekly-report/send",
     status_code=status.HTTP_202_ACCEPTED,
     summary="Trigger weekly report (admin)",
-    description="Queue the weekly report task for all teams with alerts enabled. For testing/demos.",
+    description=(
+        "Send the weekly report now to every team that has it switched on, whatever day and hour it chose. "
+        "For testing and demos."
+    ),
 )
 def trigger_weekly_report(
     _: Any = Depends(require_admin),
@@ -762,7 +781,7 @@ def trigger_weekly_report(
     """Queue weekly report task. Reports are sent to teams with Slack or email alerts configured."""
     from app.tasks.slack_tasks import send_weekly_report_task
 
-    result = send_weekly_report_task.delay()
+    result = send_weekly_report_task.delay(all_teams=True)
     return {
         "status": "queued",
         "message": "Weekly report task queued",

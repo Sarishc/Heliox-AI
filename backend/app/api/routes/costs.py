@@ -21,6 +21,7 @@ from app.schemas.cost import CostSnapshot, CostSnapshotCreate
 from app.services.cost_ingestion import CostIngestionService, CsvRowError
 from app.services.gpu_cost_attribution import measure_idle_waste
 from pydantic import BaseModel
+from app.services.activation import record as record_activation
 
 router = APIRouter()
 
@@ -45,6 +46,9 @@ def get_cost_kpis(
 ) -> Any:
     """Executive KPI summary derived from cost snapshots."""
     team_id = get_effective_team_id(api_key)
+    if isinstance(api_key, TeamContext):  # a person opening the dashboard, not a script with a key
+        if record_activation(db, team_id, "first_dashboard_view"):
+            db.commit()
     today = date.today()
     month_start = today.replace(day=1)
     last_month_start = (month_start - timedelta(days=1)).replace(day=1)

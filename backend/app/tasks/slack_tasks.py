@@ -3,7 +3,7 @@
 import asyncio
 import hashlib
 import logging
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Awaitable, Callable, Optional
 from uuid import UUID
 
@@ -55,6 +55,79 @@ def _team_ids_with_alerts_enabled(db) -> list[UUID]:
         .all()
     }
     return list(slack_teams | email_teams)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+WEEKLY_CATCH_UP = timedelta(hours=12)
+
+
+def _this_weeks_slot(weekday: int, hour: int, now: datetime) -> datetime:
+    monday = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    return monday + timedelta(days=weekday, hours=hour)
+
+
+def _teams_for_weekly_report(db: Session, now: Optional[datetime]) -> list[UUID]:
+    """
+    Teams with alerts on and the weekly report switched on. With ``now``, only those whose chosen
+    day and hour this week has come, within the last 12 hours, and who have not had it since: a
+    run missed while the worker was down is caught up at the next hourly run.
+    """
+    enabled = set(_team_ids_with_alerts_enabled(db))
+    rows = (
+        db.query(
+            AlertSettings.team_id,
+            AlertSettings.weekly_report_weekday,
+            AlertSettings.weekly_report_hour,
+            AlertSettings.last_weekly_report_at,
+        )
+        .filter(AlertSettings.weekly_report_enabled.is_(True))
+        .all()
+    )
+    due = []
+    for team_id, weekday, hour, last in rows:
+        if team_id not in enabled:
+            continue
+        if now is not None:
+            # Last week's slot too: a Sunday-evening slot is caught up after midnight on Monday
+            slots = [
+                s
+                for s in (
+                    _this_weeks_slot(weekday, hour, now),
+                    _this_weeks_slot(weekday, hour, now) - timedelta(days=7),
+                )
+                if s <= now < s + WEEKLY_CATCH_UP
+            ]
+            if not slots:
+                continue
+            if last is not None and _aware(last) >= slots[0]:
+                continue
+        due.append(team_id)
+    return due
+
+
+def _aware(at: datetime) -> datetime:
+    return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+
+
+async def _send_weekly_report(db: Session, team_id: UUID) -> bool:
+    """Send one team's weekly report and, once it went out, note when, so the next hourly run skips it."""
+    sent = await send_weekly_report_report(db, team_id)
+    if not sent:
+        return False  # nothing went out (no channel answered, or no data yet): the next hourly run tries again
+    try:
+        db.query(AlertSettings).filter(AlertSettings.team_id == team_id).update(
+            {AlertSettings.last_weekly_report_at: _utcnow()}, synchronize_session=False
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.warning(
+            "Could not note that team %s had its weekly report; it may be sent again", team_id, exc_info=True
+        )
+    return sent
 
 
 def _daily(db: Session, team_id: UUID) -> str:
@@ -200,6 +273,20 @@ def check_anomalies_task(self, team_ids: Optional[list[str]] = None):
     default_retry_delay=600,
 )
 @single_run("send_weekly_report_task")
-def send_weekly_report_task(self, team_ids: Optional[list[str]] = None):
-    """Send the weekly report to each team with alerts enabled."""
-    return {"sent": _run_for_teams(self, "Weekly report", send_weekly_report_report, team_ids)}
+def send_weekly_report_task(self, team_ids: Optional[list[str]] = None, all_teams: bool = False):
+    """
+    Send the weekly report to the teams whose chosen day and hour (UTC) is now (HLX-094).
+
+    Beat runs this every hour. Each team is picked once a week, from its own hour (or the next run
+    after it, if that one was missed); a retry goes only to the teams that failed. ``all_teams`` (the admin trigger) sends to every team that has
+    the report switched on, now, even one that already had this week's report.
+    ``team_ids`` is how a retry names the teams that failed.
+    """
+    if not team_ids:
+        with SessionLocal() as db:
+            team_ids = [str(t) for t in _teams_for_weekly_report(db, None if all_teams else _utcnow())]
+        if not team_ids:
+            logger.info("Weekly report: no team has it scheduled for this hour")
+            return {"sent": False}
+    sent = _run_for_teams(self, "Weekly report", _send_weekly_report, team_ids, all_teams=all_teams)
+    return {"sent": sent}

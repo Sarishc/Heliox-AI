@@ -129,6 +129,8 @@ def _own_everything(pg_api, client):
     assert report.status_code in ok, report.text
     run = client.post(f"/api/v1/reports/{report.json()['id']}/run", json={"file_type": "csv"})
     assert run.status_code in ok, run.text
+    share = client.post(f"/api/v1/reports/{report.json()['id']}/share", json={})
+    assert share.status_code in ok, share.text
     invite = client.post(f"/api/v1/teams/{team_id}/invites", json={"email": f"{MARKER}@acme-ml.dev", "role": "viewer"})
     assert invite.status_code in ok, invite.text
     assert client.put(f"/api/v1/teams/{team_id}/budget", json={"monthly_budget_usd": 12345}).status_code in ok
@@ -154,6 +156,7 @@ def _own_everything(pg_api, client):
         ids = {
             "team_id": team_id,
             "report_id": report.json()["id"],
+            "share_id": share.json()["id"],
             "run_id": run.json()["id"],
             "policy_id": budget.json()["id"],
             "job_id": job.json()["id"],
@@ -197,11 +200,15 @@ def _state(pg_api, team_id):
         budget = db.execute(
             text("SELECT monthly_budget_usd, is_enabled FROM budget_policies WHERE team_id = :t"), {"t": team_id}
         ).all()
+        open_links = db.execute(
+            text("SELECT count(*) FROM report_share_links WHERE team_id = :t AND revoked_at IS NULL"), {"t": team_id}
+        ).scalar()
         job = db.execute(text("SELECT model_name, status FROM jobs WHERE team_id = :t"), {"t": team_id}).all()
     return {
         "counts": counts,
         "team": tuple(team),
         "active_keys": active_keys,
+        "open_links": open_links,
         "budget": [tuple(b) for b in budget],
         "job": [tuple(j) for j in job],
     }

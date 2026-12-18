@@ -4,12 +4,10 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
-import jwt
 from sqlalchemy.orm import Session
 
-from app.auth.cookie_auth import get_token_from_cookie_or_header, is_token_blacklisted
-from app.auth.security import SECRET_KEY
-from app.auth.session_scope import session_allowed
+from app.auth.cookie_auth import get_token_from_cookie_or_header
+from app.auth.sessions import session_user
 from app.core.db import get_db
 from app.core.security import _get_team_api_key_by_value, get_request_id
 from app.models.team_api_key import TeamAPIKey
@@ -48,6 +46,15 @@ def select_session_team(db: Session, user, requested: str | None) -> UUID | None
     return first.team_id if first else None
 
 
+def _session_team(request: Request, db: Session) -> TeamContext | None:
+    """The team of the request's live session, or None."""
+    user = session_user(db, get_token_from_cookie_or_header(request))
+    if user is None:
+        return None
+    team_id = select_session_team(db, user, request.headers.get("X-Team-Id"))
+    return TeamContext(team_id=team_id) if team_id else None
+
+
 async def verify_team_api_key_or_session(
     request: Request,
     db: Session = Depends(get_db),
@@ -72,31 +79,10 @@ async def verify_team_api_key_or_session(
             pass  # Fall through to session
 
     # 2. Try session cookie
-    token = get_token_from_cookie_or_header(request)
-    if token and not is_token_blacklisted(token):
-        try:
-            payload = jwt.decode(
-                token,
-                SECRET_KEY,
-                algorithms=["HS256"],
-                options={"require": ["exp", "sub"]},
-            )
-            email = payload.get("sub")
-            if email:
-                from app.crud import user as crud_user
-
-                user = crud_user.get_by_email(db, email=email)
-                # A token issued before deactivation stays valid until it expires.
-                if user and user.is_active and session_allowed(db, payload, user):
-                    team_id = select_session_team(db, user, request.headers.get("X-Team-Id"))
-                    if team_id:
-                        ctx = TeamContext(team_id=team_id)
-                        request.state.tenant_id = ctx.team_id
-                        return ctx
-        except HTTPException:
-            raise  # a team the user is not a member of, or a malformed X-Team-Id
-        except Exception:
-            pass
+    ctx = _session_team(request, db)
+    if ctx:
+        request.state.tenant_id = ctx.team_id
+        return ctx
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -127,28 +113,9 @@ async def get_team_api_key_or_session_optional(
         except Exception:
             pass
 
-    token = get_token_from_cookie_or_header(request)
-    if token and not is_token_blacklisted(token):
-        try:
-            payload = jwt.decode(
-                token,
-                SECRET_KEY,
-                algorithms=["HS256"],
-                options={"require": ["exp", "sub"]},
-            )
-            email = payload.get("sub")
-            if email:
-                from app.crud import user as crud_user
-
-                user = crud_user.get_by_email(db, email=email)
-                if user and user.is_active and session_allowed(db, payload, user):
-                    team_id = select_session_team(db, user, request.headers.get("X-Team-Id"))
-                    if team_id:
-                        return TeamContext(team_id=team_id)
-        except HTTPException:
-            raise  # a team the user is not a member of, or a malformed X-Team-Id
-        except Exception:
-            pass
+    ctx = _session_team(request, db)
+    if ctx:
+        return ctx
 
     if settings.ENV in ("production", "staging"):
         raise HTTPException(

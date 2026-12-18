@@ -44,6 +44,17 @@ class RecommendationEngine:
     OFF_PEAK_DISCOUNT = 0.10  # assumed discount from moving work off-peak
     DAYS_PER_MONTH = 30
 
+    # All the rules need. A team can have many thousands of jobs, and whole Job objects take far longer to load
+    JOB_COLUMNS = (
+        Job.job_id,
+        Job.model_name,
+        Job.provider,
+        Job.gpu_type,
+        Job.start_time,
+        Job.end_time,
+        Team.name.label("team_name"),
+    )
+
     def __init__(self, db: Session):
         """
         Initialize the recommendation engine.
@@ -270,7 +281,7 @@ class RecommendationEngine:
         try:
             # Query for completed jobs with runtime calculation
             stmt = (
-                select(Job, Team.name)
+                select(*self.JOB_COLUMNS)
                 .join(Team, Job.team_id == Team.id)
                 .where(
                     func.date(Job.start_time) >= start_date,
@@ -285,11 +296,8 @@ class RecommendationEngine:
 
             results = self.db.execute(stmt).all()
 
-            for row in results:
-                job = row[0]
-                team_name = row[1]
-                if not hasattr(job, "start_time") or not hasattr(job, "end_time"):
-                    continue
+            for job in results:
+                team_name = job.team_name
                 runtime_delta = job.end_time - job.start_time
                 runtime_hours = runtime_delta.total_seconds() / 3600
 
@@ -383,7 +391,7 @@ class RecommendationEngine:
         try:
             # Query for jobs that started during business hours
             stmt = (
-                select(Job, Team.name)
+                select(*self.JOB_COLUMNS)
                 .join(Team, Job.team_id == Team.id)
                 .where(
                     func.date(Job.start_time) >= start_date,
@@ -398,13 +406,10 @@ class RecommendationEngine:
             results = self.db.execute(stmt).all()
 
             # Group by team to avoid too many individual recommendations
-            team_business_hours_jobs: Dict[str, List[Job]] = {}
+            team_business_hours_jobs: Dict[str, list] = {}
 
-            for row in results:
-                job = row[0]
-                team_name = row[1]
-                if not hasattr(job, "start_time"):
-                    continue
+            for job in results:
+                team_name = job.team_name
                 job_start_time = job.start_time.time()
                 job_weekday = job.start_time.weekday()  # 0=Monday, 6=Sunday
 

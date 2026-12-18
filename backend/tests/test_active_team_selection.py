@@ -10,7 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.auth.security import create_access_token, get_password_hash
+from app.auth.security import get_password_hash
+from app.auth.sessions import open_session
 from app.core.db import get_db
 from app.main import app
 from app.models.cost import CostSnapshot
@@ -49,7 +50,7 @@ def two_teams(db_session: Session):
             CostSnapshot(team_id=team.id, date=date(2026, 12, 1), provider="aws", gpu_type=f"gpu-{name}", cost_usd=1)
         )
     db_session.commit()
-    headers = {"Authorization": f"Bearer {create_access_token({'sub': user.email})}"}
+    headers = {"Authorization": f"Bearer {open_session(user)}"}
     return {name: str(team.id) for name, team in teams.items()}, headers
 
 

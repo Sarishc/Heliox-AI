@@ -9,7 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.auth.security import create_access_token, get_password_hash
+from app.auth.security import get_password_hash
+from app.auth.sessions import open_session
 from app.core.db import get_db
 from app.main import app
 from app.models.audit_log import AuditLog
@@ -49,7 +50,7 @@ def team(db_session: Session):
         member = TeamMember(team_id=team_obj.id, user_id=user.id, role=role)
         db_session.add(member)
         db_session.flush()
-        token = create_access_token({"sub": user.email})
+        token = open_session(user)
         people[name] = {
             "member_id": str(member.id),
             "user_id": str(user.id),

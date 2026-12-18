@@ -9,6 +9,7 @@ from typing import Any, List, Optional
 from rich.console import Console
 from rich.syntax import Syntax
 from rich.table import Table
+from rich.text import Text
 from rich import box
 
 # Heliox brand palette
@@ -44,8 +45,8 @@ def print_table(
     for h in headers:
         t.add_column(h, overflow="fold")
     for row in rows:
-        str_row = [str(cell) for cell in row]
-        t.add_row(*str_row)
+        # Only Text carries styles: a name from the API may contain [brackets] of its own
+        t.add_row(*(cell if isinstance(cell, Text) else Text(str(cell)) for cell in row))
     console.print(t)
 
 
@@ -54,7 +55,7 @@ def print_success(msg: str) -> None:
 
 
 def print_error(msg: str, exit_code: int = 1) -> None:
-    err_console.print(f"[bold red]✗[/bold red] {msg}")
+    err_console.print("[bold red]✗[/bold red]", Text(msg))
     sys.exit(exit_code)
 
 

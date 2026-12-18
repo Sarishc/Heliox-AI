@@ -255,9 +255,6 @@ config:
   ## Set to "true" to require HTTPS-only auth cookie
   authCookieSecure: "true"
 
-  ## Auth cookie lifetime in seconds (default: 7 days)
-  authCookieMaxAge: "604800"
-
   ## Rate limiting window in seconds
   rateLimitWindowSeconds: "60"
   ## Max requests per window per user/IP

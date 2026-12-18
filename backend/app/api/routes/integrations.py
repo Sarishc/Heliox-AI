@@ -75,7 +75,7 @@ async def test_aws_credentials(
         logger.error(f"AWS credential test failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Credential test failed: {str(e)}",
+            detail="Credential test failed because of an unexpected error",
         )
 
 
@@ -647,7 +647,7 @@ async def test_gcp_credentials(
         logger.error(f"GCP credential test failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Credential test failed: {str(e)}",
+            detail="Credential test failed because of an unexpected error",
         )
 
 
@@ -693,7 +693,7 @@ async def test_azure_credentials(
         logger.error(f"Azure credential test failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Credential test failed: {str(e)}",
+            detail="Credential test failed because of an unexpected error",
         )
 
 

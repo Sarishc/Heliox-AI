@@ -14,7 +14,7 @@ To enable "Continue with Google" login, you need to configure Google OAuth crede
 6. Name: e.g. `Heliox Dev`
 7. **Authorized redirect URIs** — add:
    - Local: `http://localhost:8000/api/v1/auth/google/callback`
-   - Production: `https://your-api-domain.com/api/v1/auth/google/callback`
+   - Production: `https://your-heliox-domain.com/api/v1/auth/google/callback`. Use the address people open Heliox on, not a separate API domain: the sign-in cookies belong to that host.
 8. Click **Create** and copy the **Client ID** and **Client Secret**
 
 ## 2. Configure Backend
@@ -27,6 +27,8 @@ GOOGLE_CLIENT_SECRET=your-client-secret
 GOOGLE_REDIRECT_URI=http://localhost:8000/api/v1/auth/google/callback
 FRONTEND_URL=http://localhost:3000
 ```
+
+In production, set `GOOGLE_REDIRECT_URI` to the production address above. With Google sign-in on, the API refuses to start if it is missing, not HTTPS, or localhost.
 
 ## 3. Restart Backend
 

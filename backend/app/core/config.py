@@ -238,10 +238,6 @@ class Settings(BaseSettings):
 
     # Auth cookie settings
     AUTH_COOKIE_NAME: str = Field(default="heliox_session", description="Name of the httpOnly auth cookie")
-    AUTH_COOKIE_MAX_AGE: int = Field(
-        default=60 * 60 * 24 * 7,  # 7 days in seconds
-        description="Auth cookie max age in seconds",
-    )
     AUTH_COOKIE_SECURE: bool = Field(default=False, description="Set Secure flag (True in production over HTTPS)")
 
     # Observability

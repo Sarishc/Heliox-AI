@@ -7,7 +7,6 @@ escape), and anonymous traffic is keyed by the trusted client address.
 """
 
 import time
-from datetime import timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -15,9 +14,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.auth import cookie_auth
-from app.auth.security import create_access_token
+from app.auth import sessions
 from app.core import client_ip, rate_limit
+from app.models.user import User
 from fake_redis import FakeRedis
 
 LIMIT = 5
@@ -28,7 +27,7 @@ NEXT_PROXY = "10.0.0.5"
 def env(monkeypatch):
     redis = FakeRedis()
     monkeypatch.setattr(rate_limit, "require_redis", lambda: redis)
-    monkeypatch.setattr(cookie_auth, "require_redis", lambda: redis)
+    monkeypatch.setattr(sessions, "require_redis", lambda: redis)
     monkeypatch.setattr(rate_limit, "RATE_LIMIT_MAX_REQUESTS", LIMIT)
     # Pin the clock to the middle of a window so a burst of requests cannot straddle a
     # window boundary and reset the counter (a flake seen in CI).
@@ -50,8 +49,8 @@ def env(monkeypatch):
     return redis, client
 
 
-def _token(email, minutes=30):
-    return create_access_token(data={"sub": email}, expires_delta=timedelta(minutes=minutes))
+def _token(email):
+    return sessions.open_session(User(email=email, hashed_password="x"))
 
 
 def _cookie(token):
@@ -125,7 +124,7 @@ def test_trusted_proxy_forwarded_anonymous_clients_are_separate(env):
     assert proxy.get("/api/v1/thing", headers={"X-Forwarded-For": "203.0.113.21"}).status_code == 200
 
 
-@pytest.mark.parametrize("kind", ["junk", "expired", "wrong-secret", "revoked"])
+@pytest.mark.parametrize("kind", ["junk", "wrong-secret", "signed-out"])
 def test_unusable_sessions_fall_back_to_client_address(env, kind):
     redis, client = env
     c = client("198.51.100.80")
@@ -133,14 +132,12 @@ def test_unusable_sessions_fall_back_to_client_address(env, kind):
     def token():
         if kind == "junk":
             return uuid4().hex
-        if kind == "expired":
-            return _token(f"{uuid4().hex}@example.com", minutes=-5)
         if kind == "wrong-secret":
             import jwt
 
             return jwt.encode({"sub": f"{uuid4().hex}@example.com", "exp": 9999999999}, "not-the-secret", "HS256")
         tok = _token(f"{uuid4().hex}@example.com")
-        cookie_auth.blacklist_token(tok)
+        sessions.close_session(tok)
         return tok
 
     codes = []

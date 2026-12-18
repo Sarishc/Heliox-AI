@@ -5,6 +5,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
+import pytest
+
 BACKEND = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("mypy_ratchet", BACKEND / "scripts" / "mypy_ratchet.py")
 ratchet = importlib.util.module_from_spec(_spec)
@@ -47,3 +49,30 @@ def test_fewer_errors_are_reported_so_the_baseline_can_go_down():
 def test_the_committed_baseline_is_a_map_of_files_to_counts():
     baseline = json.loads((BACKEND / "mypy-baseline.json").read_text())
     assert baseline and all(path.startswith("app/") and isinstance(n, int) and n > 0 for path, n in baseline.items())
+
+
+def _fake_mypy(monkeypatch, stdout: str, returncode: int):
+    result = ratchet.subprocess.CompletedProcess(args=[], returncode=returncode, stdout=stdout, stderr="")
+    monkeypatch.setattr(ratchet.subprocess, "run", lambda *a, **k: result)
+
+
+def test_mypy_errors_that_name_no_file_and_line_fail_the_run(monkeypatch):
+    _fake_mypy(
+        monkeypatch,
+        "pyproject.toml: error: bad setting\nFound 1 error in 1 file (errors prevented further checking)\n",
+        1,
+    )
+    with pytest.raises(SystemExit, match="1 errors but 0"):
+        ratchet.run_mypy()
+
+
+def test_errors_without_a_summary_fail_the_run(monkeypatch):
+    _fake_mypy(monkeypatch, "app/a.py: error: Source file found twice\n", 1)
+    with pytest.raises(SystemExit):
+        ratchet.run_mypy()
+
+
+def test_a_normal_run_is_counted(monkeypatch):
+    _fake_mypy(monkeypatch, MYPY_OUTPUT, 1)
+    counts, _ = ratchet.run_mypy()
+    assert sum(counts.values()) == 3

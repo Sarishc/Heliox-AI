@@ -25,6 +25,7 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parent.parent
 BASELINE = BACKEND / "mypy-baseline.json"
 ERROR_LINE = re.compile(r"^(?P<path>[^:\s]+\.py):\d+: error: ")
+SUMMARY = re.compile(r"^Found (?P<total>\d+) errors? in ")
 
 
 def count_errors(output: str) -> Counter[str]:
@@ -45,7 +46,14 @@ def run_mypy() -> tuple[Counter[str], str]:
     if result.returncode not in (0, 1):
         sys.stderr.write(result.stdout + result.stderr)
         raise SystemExit(f"mypy did not run (exit {result.returncode})")
-    return count_errors(result.stdout), result.stdout
+    counts = count_errors(result.stdout)
+    # mypy's own total must match what was counted, or some errors had no file and line
+    summary = next((m for m in map(SUMMARY.match, result.stdout.splitlines()) if m), None)
+    expected = int(summary.group("total")) if summary else -1
+    if result.returncode == 1 and expected != sum(counts.values()):
+        sys.stderr.write(result.stdout + result.stderr)
+        raise SystemExit(f"mypy reported {expected} errors but {sum(counts.values())} could be matched to a file")
+    return counts, result.stdout
 
 
 def compare(current: Counter[str], baseline: dict[str, int]) -> tuple[list[str], list[str]]:

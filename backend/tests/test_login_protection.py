@@ -199,9 +199,9 @@ def test_redis_error_mid_request_does_not_allow_login(env):
 
 
 def test_login_sets_session_cookie_and_logout_revokes_it(env, monkeypatch):
-    from app.auth import cookie_auth
+    from app.auth import sessions
 
-    monkeypatch.setattr(cookie_auth, "require_redis", lambda: env.redis)
+    monkeypatch.setattr(sessions, "require_redis", lambda: env.redis)
     a = env.user("cookie-a")
     client = TestClient(app, client=("198.51.100.20", 50000), raise_server_exceptions=False)
     resp = client.post(LOGIN, data={"username": a, "password": env.passwords[a]})
@@ -209,9 +209,9 @@ def test_login_sets_session_cookie_and_logout_revokes_it(env, monkeypatch):
     cookie = resp.cookies.get(client_ip.get_settings().AUTH_COOKIE_NAME)
     assert cookie and "httponly" in resp.headers["set-cookie"].lower()
 
-    from app.auth.cookie_auth import is_token_blacklisted
+    from app.auth.sessions import live_claims
 
-    assert not is_token_blacklisted(cookie)
+    assert live_claims(cookie)
     out = client.post("/api/v1/auth/logout")
     assert out.status_code == 200
-    assert is_token_blacklisted(cookie)
+    assert live_claims(cookie) is None

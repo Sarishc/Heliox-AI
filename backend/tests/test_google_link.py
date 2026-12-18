@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from app.core import cache
-from app.core.security import create_access_token
+from app.auth.sessions import open_session
 from app.models.audit_log import AuditLog
 from app.models.oauth_identity import OAuthIdentity
 from app.models.team_member import TeamMember
@@ -55,12 +55,12 @@ def redis(environment, monkeypatch):  # noqa: F811
 
 
 def _auth(user):
-    return {"Authorization": f"Bearer {create_access_token({'sub': user.email})}"}
+    return {"Authorization": f"Bearer {open_session(user)}"}
 
 
 def _begin(client, user, password=PASSWORD):
     """Start linking; returns the response, with the browser's transaction cookie kept by `client`."""
-    client.cookies.set(COOKIE, create_access_token({"sub": user.email}))  # the callback needs the session
+    client.cookies.set(COOKIE, open_session(user))  # the callback needs the session
     return client.post(f"{LINK}/start", headers=_auth(user), json={"password": password})
 
 
@@ -266,7 +266,7 @@ def test_cookie_sessions_need_the_csrf_token_to_change_a_link(client, member, mo
 
     monkeypatch.setattr(get_settings(), "CSRF_PROTECTION_ENABLED", True)
     user, _ = member
-    client.cookies.set(COOKIE, create_access_token({"sub": user.email}))
+    client.cookies.set(COOKIE, open_session(user))
     for call in (client.delete(LINK), client.post(f"{LINK}/start", json={"password": PASSWORD})):
         assert call.status_code == 403 and "CSRF" in call.text
 
@@ -282,7 +282,7 @@ def test_the_session_must_still_be_the_one_that_started(client, db_session, memb
     if now_signed_in == "a colleague":
         colleague = _user(db_session, email="colleague@example.com")
         _member(db_session, colleague, team)
-        client.cookies.set(COOKIE, create_access_token({"sub": colleague.email}))
+        client.cookies.set(COOKIE, open_session(colleague))
     before = _snapshot(db_session)
     assert _result(_callback(client, state, sub="g-10", email="x@example.com")) == "session_changed"
     assert _snapshot(db_session) == before

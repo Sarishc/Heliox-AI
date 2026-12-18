@@ -172,9 +172,9 @@ async def request_logging_middleware(request: Request, call_next):
 
     path = request.url.path
     set_request_route(request.method, path)
-    from app.core.metrics import METRICS_EXCLUDED_PATHS
+    from app.core import metrics
 
-    record_metrics = path not in METRICS_EXCLUDED_PATHS
+    record_metrics = metrics.should_record_metrics(path)
 
     if record_metrics:
         logger.debug(
@@ -186,16 +186,9 @@ async def request_logging_middleware(request: Request, call_next):
             },
         )
 
-    # Prometheus: increment in-flight for non-excluded paths
-    path_template = None
+    in_flight = metrics.IN_FLIGHT_REQUESTS.labels(method=metrics.method_label(request.method))
     if record_metrics:
-        from app.core.metrics import (
-            IN_FLIGHT_REQUESTS,
-            normalize_path,
-        )
-
-        path_template = normalize_path(path)
-        IN_FLIGHT_REQUESTS.labels(method=request.method, path_template=path_template).inc()
+        in_flight.inc()
 
     try:
         response = await call_next(request)
@@ -209,33 +202,17 @@ async def request_logging_middleware(request: Request, call_next):
         elapsed_sec = elapsed_ms / 1000.0
 
         # Prometheus metrics (always record for API paths, including 5xx from exceptions)
-        if record_metrics and path_template is not None:
-            from app.core.metrics import (
-                IN_FLIGHT_REQUESTS,
-                REQUEST_COUNT,
-                REQUEST_LATENCY,
-                ERROR_COUNT,
-                get_status_class,
-                normalize_path,
-            )
-
-            pt = path_template or normalize_path(path)
-            IN_FLIGHT_REQUESTS.labels(method=request.method, path_template=pt).dec()
-            status_class = get_status_class(status_code)
-            REQUEST_COUNT.labels(
-                method=request.method,
-                path_template=pt,
-                status_class=status_class,
-            ).inc()
-            REQUEST_LATENCY.labels(
-                method=request.method,
-                path_template=pt,
-            ).observe(elapsed_sec)
+        if record_metrics:
+            in_flight.dec()
+            labels = {
+                "method": metrics.method_label(request.method),
+                "path_template": metrics.path_label(request.scope),
+            }
+            status_class = metrics.get_status_class(status_code)
+            metrics.REQUEST_COUNT.labels(**labels, status_class=status_class).inc()
+            metrics.REQUEST_LATENCY.labels(**labels).observe(elapsed_sec)
             if status_class == "5xx":
-                ERROR_COUNT.labels(
-                    method=request.method,
-                    path_template=pt,
-                ).inc()
+                metrics.ERROR_COUNT.labels(**labels).inc()
 
         if elapsed_ms > SLOW_QUERY_THRESHOLD_MS:
             logger.warning(

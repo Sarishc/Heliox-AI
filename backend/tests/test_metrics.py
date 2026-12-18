@@ -1,6 +1,11 @@
 """Tests for Prometheus metrics endpoint and middleware."""
 
+import os
 import re
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from fastapi.testclient import TestClient
@@ -76,14 +81,89 @@ def test_health_paths_excluded_from_metrics(client: TestClient):
     assert should_record_metrics("/api/v1/billing/plans")
 
 
-def test_path_normalization(client: TestClient):
-    """Path normalization collapses UUIDs and IDs."""
-    from app.core.metrics import normalize_path
+def _recorded(client: TestClient) -> str:
+    return client.get("/metrics").text
 
-    assert normalize_path("/api/v1/teams/550e8400-e29b-41d4-a716-446655440000") == "/api/v1/teams/{id}"
-    assert normalize_path("/api/v1/jobs/12345") == "/api/v1/jobs/{id}"
-    assert normalize_path("/api/v1/recommendations") == "/api/v1/recommendations"
-    assert normalize_path("/api/v1/teams/abc-123/resource") == "/api/v1/teams/abc-123/resource"
+
+def test_a_path_is_recorded_as_its_pattern(client: TestClient):
+    team = "550e8400-e29b-41d4-a716-446655440000"
+    client.get(f"/api/v1/teams/{team}/api-keys")
+    assert 'path_template="/api/v1/teams/{team_id}/api-keys"' in _recorded(client)
+    assert team not in _recorded(client)
+
+
+def test_made_up_addresses_and_methods_add_no_labels(client: TestClient):
+    """Every label value stays in memory, and whoever calls chooses the address."""
+    client.get("/api/v1/made-up")
+    client.request("MADEUP", "/api/v1/made-up")
+    before = _recorded(client).count("\n")
+    for number in range(20):
+        client.get(f"/api/v1/made-up-{number}")
+        client.request(f"MADEUP{number}", "/api/v1/made-up")
+    text = _recorded(client)
+    assert "made-up" not in text and "MADEUP" not in text
+    assert text.count("\n") == before
+
+
+_ONE_PROCESS = """
+import os, sys
+from app.core import metrics
+metrics.REQUEST_COUNT.labels("GET", "/x", "2xx").inc(int(sys.argv[1]))
+metrics.IN_FLIGHT_REQUESTS.labels("GET").inc()
+print(metrics.get_metrics()[0].decode())
+"""
+
+
+def _process(folder, amount: int, code: str = _ONE_PROCESS) -> str:
+    env = {**os.environ, "PROMETHEUS_MULTIPROC_DIR": str(folder)}
+    done = subprocess.run(
+        [sys.executable, "-c", code, str(amount)],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def test_processes_add_up_their_numbers(tmp_path):
+    """The image runs five API processes; a scrape reaches one and must report all."""
+    folder = tmp_path / "not-there-yet"
+    _process(folder, 3)
+    text = _process(folder, 4)
+    assert 'heliox_http_requests_total{method="GET",path_template="/x",status_class="2xx"} 7.0' in text
+    # The first process has ended, so its request is not in flight any more
+    assert 'heliox_http_requests_in_flight{method="GET"} 1.0' in text
+
+
+def test_a_reused_process_number_starts_without_requests_in_flight(tmp_path):
+    code = """
+import os, sys
+from pathlib import Path
+folder = Path(os.environ["PROMETHEUS_MULTIPROC_DIR"])
+left_behind = folder / f"gauge_livesum_{os.getpid()}.db"
+left_behind.write_bytes(next(folder.glob("gauge_livesum_*.db")).read_bytes())
+from app.core import metrics
+metrics.IN_FLIGHT_REQUESTS.labels("GET").inc()
+print(metrics.get_metrics()[0].decode())
+"""
+    _process(tmp_path, 1)
+    assert 'heliox_http_requests_in_flight{method="GET"} 1.0' in _process(tmp_path, 1, code)
+
+
+def test_an_unusable_folder_does_not_stop_the_api(tmp_path):
+    file = tmp_path / "file"
+    file.write_text("")
+    text = _process(file / "folder", 2)
+    assert 'heliox_http_requests_total{method="GET",path_template="/x",status_class="2xx"} 2.0' in text
+
+
+def test_alert_rules_use_metrics_that_exist(client: TestClient):
+    rules = (Path(__file__).parents[2] / "ops/prometheus/heliox-alerts.yml").read_text()
+    exposed = _recorded(client)
+    for name in set(re.findall(r"\bheliox_http_\w+", rules)):
+        assert re.sub("_(bucket|count)$", "", name) in exposed, name
+    assert 'le="0.5"' in rules and 'le="0.5"' in exposed
 
 
 def test_metrics_no_sensitive_data(client: TestClient):

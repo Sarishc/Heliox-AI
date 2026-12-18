@@ -64,7 +64,7 @@ def private_request_metrics(monkeypatch):
         ),
         "ERROR_COUNT": Counter("heliox_http_errors_total", "Total 5xx errors", labels, registry=registry),
         "IN_FLIGHT_REQUESTS": Gauge(
-            "heliox_http_requests_in_flight", "Requests being processed", labels, registry=registry
+            "heliox_http_requests_in_flight", "Requests being processed", ["method"], registry=registry
         ),
     }
     for name, replacement in replacements.items():

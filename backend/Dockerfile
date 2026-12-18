@@ -67,6 +67,9 @@ COPY --chown=appuser:appuser . .
 COPY scripts/docker-entrypoint-beat.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint-beat.sh
 
+# The API processes add up their metrics through files in this folder (app/core/metrics.py)
+ENV PROMETHEUS_MULTIPROC_DIR=/tmp/heliox-metrics
+
 # Switch to non-root user
 USER appuser
 

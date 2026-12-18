@@ -1,0 +1,67 @@
+# What we promise, over 30 days:
+#   - 99.5% of requests don't fail on our side (a 5xx answer)
+#   - 95% of requests answer within half a second
+#
+# severity "page" wakes someone up; "ticket" can wait for working hours.
+# How to load, route and test these rules: docs/OBSERVABILITY.md
+groups:
+  - name: heliox
+    rules:
+      - record: heliox:errors:ratio_rate5m
+        expr: sum(rate(heliox_http_requests_total{status_class="5xx"}[5m])) / sum(rate(heliox_http_requests_total[5m]))
+      - record: heliox:errors:ratio_rate30m
+        expr: sum(rate(heliox_http_requests_total{status_class="5xx"}[30m])) / sum(rate(heliox_http_requests_total[30m]))
+      - record: heliox:errors:ratio_rate1h
+        expr: sum(rate(heliox_http_requests_total{status_class="5xx"}[1h])) / sum(rate(heliox_http_requests_total[1h]))
+      - record: heliox:errors:ratio_rate6h
+        expr: sum(rate(heliox_http_requests_total{status_class="5xx"}[6h])) / sum(rate(heliox_http_requests_total[6h]))
+      # The assistant waits for a language model, so it isn't held to half a second
+      - record: heliox:slow:ratio_rate15m
+        expr: >-
+          1 -
+          sum(rate(heliox_http_request_duration_seconds_bucket{le="0.5", path_template!~".*/assistant.*"}[15m]))
+          /
+          sum(rate(heliox_http_request_duration_seconds_count{path_template!~".*/assistant.*"}[15m]))
+
+      - alert: HelioxApiDown
+        expr: up{job="heliox-api"} == 0 or absent(up{job="heliox-api"})
+        for: 3m
+        labels: {severity: page}
+        annotations:
+          summary: The API doesn't answer
+          action: Look at the API containers and their logs, then at /ready for the database and Redis.
+
+      # 14.4 times the allowed error rate uses up 2% of a month's allowance in an hour. The short window
+      # ends the alert soon after a fix, and ten failures are needed so that one bad request on a quiet
+      # night wakes nobody.
+      - alert: HelioxManyRequestsFail
+        expr: >-
+          heliox:errors:ratio_rate1h > 14.4 * 0.005
+          and heliox:errors:ratio_rate5m > 14.4 * 0.005
+          and sum(increase(heliox_http_requests_total{status_class="5xx"}[1h])) > 10
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: '{{ $value | humanizePercentage }} of requests fail'
+          action: Group heliox_http_errors_total by path_template to see where, then look in Sentry. Was something just deployed?
+
+      - alert: HelioxSomeRequestsFail
+        expr: >-
+          heliox:errors:ratio_rate6h > 6 * 0.005
+          and heliox:errors:ratio_rate30m > 6 * 0.005
+          and sum(increase(heliox_http_requests_total{status_class="5xx"}[6h])) > 10
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: '{{ $value | humanizePercentage }} of requests failed over six hours'
+          action: Group heliox_http_errors_total by path_template to see where, then look in Sentry.
+
+      - alert: HelioxSlow
+        expr: >-
+          heliox:slow:ratio_rate15m > 0.05
+          and sum(increase(heliox_http_request_duration_seconds_count{path_template!~".*/assistant.*"}[15m])) > 50
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: '{{ $value | humanizePercentage }} of requests take more than half a second'
+          action: Look for "SLOW REQUEST" in the API logs, then at the database's load.

@@ -1,11 +1,36 @@
-"""Prometheus metrics for request latency, error rate, and throughput."""
+"""Prometheus metrics for request latency, error rate, and throughput.
 
-from prometheus_client import (
+The API runs several processes, and a scrape reaches only one of them. With PROMETHEUS_MULTIPROC_DIR
+set (the Docker image sets it), they share their numbers through files there, and /metrics adds them up.
+"""
+
+import logging
+import os
+from pathlib import Path
+from typing import Any, Mapping
+
+_MULTIPROC_DIR = os.environ.get("PROMETHEUS_MULTIPROC_DIR")
+if _MULTIPROC_DIR:
+    # prometheus_client reads the variable when it is imported, and needs the folder to exist
+    try:
+        os.makedirs(_MULTIPROC_DIR, exist_ok=True)
+        if not os.access(_MULTIPROC_DIR, os.W_OK):
+            raise PermissionError(f"can't write to {_MULTIPROC_DIR}")
+        # After a container restarts, a process can get the number of an earlier one; its requests are gone
+        Path(_MULTIPROC_DIR, f"gauge_livesum_{os.getpid()}.db").unlink(missing_ok=True)
+    except OSError as error:
+        logging.getLogger(__name__).warning("Metrics cover one process only: %s", error)
+        del os.environ["PROMETHEUS_MULTIPROC_DIR"]
+        _MULTIPROC_DIR = None
+
+from prometheus_client import (  # noqa: E402
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
     Counter,
     Gauge,
     Histogram,
     generate_latest,
-    CONTENT_TYPE_LATEST,
+    multiprocess,
 )
 
 # Paths excluded from metrics (health probes, metrics endpoint - avoid noise)
@@ -13,6 +38,7 @@ METRICS_EXCLUDED_PATHS = frozenset(
     {
         "/health",
         "/health/db",
+        "/api/v1/health",
         "/liveness",
         "/readiness",
         "/ready",
@@ -47,7 +73,8 @@ ERROR_COUNT = Counter(
 IN_FLIGHT_REQUESTS = Gauge(
     "heliox_http_requests_in_flight",
     "Number of HTTP requests currently being processed",
-    ["method", "path_template"],
+    ["method"],
+    multiprocess_mode="livesum",
 )
 
 
@@ -62,29 +89,24 @@ def get_status_class(status_code: int) -> str:
     return "5xx"
 
 
-def normalize_path(path: str) -> str:
+NO_ROUTE = "(no route)"
+_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+
+
+def method_label(method: str) -> str:
+    return method if method in _METHODS else "OTHER"
+
+
+def path_label(scope: Mapping[str, Any]) -> str:
+    """The address pattern of a handled request, such as /api/v1/teams/{team_id}.
+
+    Never the address itself: each new label value stays in memory, and callers choose the address.
+    A request that no route took, or that was refused before routing, counts under one name.
     """
-    Normalize path for metrics (collapse UUIDs, IDs, tokens).
-    Keeps label cardinality low and avoids sensitive path segments.
-    """
-    parts = path.split("/")
-    normalized = []
-    for p in parts:
-        if not p:
-            continue
-        # Collapse UUIDs (36 chars, 4 hyphens)
-        if len(p) == 36 and p.count("-") == 4:
-            normalized.append("{id}")
-        # Collapse numeric IDs
-        elif p.isdigit():
-            normalized.append("{id}")
-        # Collapse long alphanumeric tokens (e.g. share tokens, API keys)
-        elif len(p) > 20 and p.replace("-", "").replace("_", "").isalnum():
-            normalized.append("{token}")
-        # Keep known path segments (api, v1, teams, etc.)
-        else:
-            normalized.append(p)
-    return "/" + "/".join(normalized) if normalized else path
+    if scope.get("route") is None:
+        return NO_ROUTE
+    names = {str(value): name for name, value in scope.get("path_params", {}).items()}
+    return "/".join(f"{{{names[part]}}}" if part in names else part for part in scope["path"].split("/"))
 
 
 def should_record_metrics(path: str) -> bool:
@@ -92,6 +114,23 @@ def should_record_metrics(path: str) -> bool:
     return path not in METRICS_EXCLUDED_PATHS
 
 
+def _forget_ended_processes(folder: str) -> None:
+    """Requests that a process never finished are not in flight any more."""
+    for file in Path(folder).glob("gauge_live*_*.db"):
+        pid = int(file.stem.rsplit("_", 1)[1])
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            multiprocess.mark_process_dead(pid, folder)
+        except PermissionError:
+            pass  # it runs, as someone else
+
+
 def get_metrics() -> tuple[bytes, str]:
-    """Return Prometheus metrics output."""
-    return generate_latest(), CONTENT_TYPE_LATEST
+    """Return Prometheus metrics output, for all API processes."""
+    if not _MULTIPROC_DIR:
+        return generate_latest(), CONTENT_TYPE_LATEST
+    _forget_ended_processes(_MULTIPROC_DIR)
+    registry = CollectorRegistry()
+    multiprocess.MultiProcessCollector(registry, path=_MULTIPROC_DIR)
+    return generate_latest(registry), CONTENT_TYPE_LATEST

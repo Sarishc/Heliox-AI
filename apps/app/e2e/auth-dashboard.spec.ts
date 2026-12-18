@@ -41,7 +41,7 @@ test.describe("Auth and Dashboard E2E", () => {
     expect(hasCharts || hasContent).toBeTruthy();
 
     // 5. Logout - click user avatar (gradient circle) then Log out
-    await page.getByRole("button", { name: "U", exact: true }).click();
+    await page.getByRole("button", { name: "Account" }).click();
     await page.getByRole("button", { name: "Log out", exact: true }).click();
     await expect(page).toHaveURL(/\/login/, { timeout: 5000 });
   });

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 import httpx
@@ -61,44 +62,9 @@ class HelioxClient:
                 _error("Connection failed on retry.")
 
         if resp.status_code == 401:
-            _error("Session expired. Run `heliox auth login` to re-authenticate.")
-
-        if resp.status_code == 403:
-            try:
-                body = resp.json()
-            except Exception:
-                body = {}
-            if isinstance(body, dict):
-                err = body.get("error") or (body.get("detail", {}) or {}).get("error", "")
-                if err == "demo_mode":
-                    _error(
-                        "This action is disabled in the demo. "
-                        "Sign up at https://app.heliox.ai/signup"
-                    )
-                if err == "plan_required":
-                    plan = body.get("required_plan", "higher")
-                    _error(
-                        f"This feature requires the {plan} plan. "
-                        "Run `heliox billing upgrade` to upgrade."
-                    )
-            _error(f"Permission denied: {resp.text}")
-
-        if resp.status_code >= 500:
-            try:
-                msg = resp.json().get("detail", resp.text)
-            except Exception:
-                msg = resp.text
-            _error(
-                f"Heliox API error: {msg}. "
-                "If this persists, check https://status.heliox.ai"
-            )
-
+            _error("Not signed in, or the API key was revoked. Run `heliox auth login`.")
         if resp.status_code >= 400:
-            try:
-                detail = resp.json().get("detail", resp.text)
-            except Exception:
-                detail = resp.text
-            raise APIError(str(detail), resp.status_code)
+            _error(_message(resp))
 
         if resp.status_code == 204:
             return {}
@@ -107,45 +73,34 @@ class HelioxClient:
 
     # ── Auth ──────────────────────────────────────────────────────────────────
 
-    def login(self, email: str, password: str) -> tuple[dict, dict]:
-        """POST /auth/login using OAuth2 form data. Returns (body, cookies)."""
-        url = f"{self._base}/auth/login"
+    def login(self, email: str, password: str) -> None:
+        """POST /auth/login. The session cookie stays on this client."""
         try:
-            resp = self._client.post(url, data={"username": email, "password": password})
-        except httpx.ConnectError:
-            base = self._base.replace("/api/v1", "")
-            _error(f"Cannot connect to {base}.")
-        if resp.status_code == 401:
-            raise APIError("Incorrect email or password.", 401)
-        if resp.status_code == 429:
-            raise APIError("Too many login attempts. Try again later.", 429)
-        if resp.status_code >= 400:
-            try:
-                detail = resp.json().get("detail", resp.text)
-                if isinstance(detail, dict):
-                    detail = detail.get("message", str(detail))
-            except Exception:
-                detail = resp.text
-            raise APIError(str(detail), resp.status_code)
-        return resp.json(), dict(resp.cookies)
-
-    def create_api_key(self, team_id: str, cookies: dict) -> str:
-        """POST /teams/{team_id}/api-keys with session cookie. Returns raw key."""
-        session_client = httpx.Client(
-            headers={"Accept": "application/json"},
-            cookies=cookies,
-            timeout=30.0,
-        )
-        try:
-            resp = session_client.post(
-                f"{self._base}/teams/{team_id}/api-keys",
-                json={"name": "CLI", "expires_days": 365},
+            resp = self._client.post(
+                f"{self._base}/auth/login", data={"username": email, "password": password}
             )
-            if resp.status_code >= 400:
-                raise APIError(f"Failed to create API key: {resp.text}", resp.status_code)
-            return resp.json()["api_key"]
-        finally:
-            session_client.close()
+        except httpx.TransportError:
+            _error(f"Cannot connect to {self._base.removesuffix('/api/v1')}.")
+        if resp.status_code >= 400:
+            raise APIError(_message(resp), resp.status_code)
+
+    def create_api_key(self, team_id: str, name: str, earlier_id: str) -> dict:
+        """A full-access key for this computer, in place of the one it made before, if still active."""
+        path = f"{self._base}/teams/{team_id}/api-keys"
+        # Set by the server, and required for changes made with a session cookie
+        headers = {"X-CSRF-Token": self._client.cookies.get("heliox_csrf", "")}
+        listed = self._client.get(path)
+        if listed.status_code >= 400:
+            raise APIError(_message(listed), listed.status_code)
+        # By id, never by name: a colleague on the same computer has a key with the same name
+        if any(k["id"] == earlier_id and k["is_active"] for k in listed.json()):
+            path += f"/{earlier_id}/rotate"
+        resp = self._client.post(
+            path, json={"key_name": name, "team_id": team_id, "scope": "full"}, headers=headers
+        )
+        if resp.status_code >= 400:
+            raise APIError(_message(resp), resp.status_code)
+        return resp.json()
 
     def whoami(self) -> dict:
         return self._request("GET", "/me")
@@ -153,22 +108,14 @@ class HelioxClient:
     def get_team(self, team_id: str) -> dict:
         return self._request("GET", f"/teams/{team_id}")
 
-    def list_team_api_keys(self, team_id: str) -> list:
-        return self._request("GET", f"/teams/{team_id}/api-keys")
-
     # ── Costs ─────────────────────────────────────────────────────────────────
 
-    def get_cost_summary(self, days: int = 30) -> dict:
-        return self._request("GET", "/costs/kpis", params={"days": days})
-
-    def get_costs_by_model(self, days: int = 30, limit: int = 10) -> list:
-        return self._request("GET", "/costs/top-models", params={"days": days, "limit": limit})
-
-    def get_costs_by_team(self, days: int = 30) -> list:
-        return self._request("GET", "/costs/top-teams", params={"days": days})
+    def get_resources(self, days: int = 30) -> dict:
+        """Spend per provider and GPU type, with the total and the period before."""
+        return self._request("GET", "/costs/resources", params=_period(days))
 
     def get_cost_history(self, days: int = 90) -> list:
-        return self._request("GET", "/costs/", params={"days": days, "limit": days * 6})
+        return self._request("GET", "/costs/", params=_period(days))
 
     # ── Jobs ──────────────────────────────────────────────────────────────────
 
@@ -176,39 +123,36 @@ class HelioxClient:
         params: dict[str, Any] = {"limit": limit}
         if status:
             params["status"] = status
-        result = self._request("GET", "/jobs/", params=params)
-        return result.get("jobs", result) if isinstance(result, dict) else result
+        return self._request("GET", "/jobs/", params=params)["jobs"]
 
     def get_job(self, job_id: str) -> dict:
         return self._request("GET", f"/jobs/{job_id}")
-
-    def list_top_jobs(self, by: str = "cost", limit: int = 10) -> list:
-        params = {"limit": limit, "sort_by": by}
-        result = self._request("GET", "/jobs/", params=params)
-        return result.get("jobs", result) if isinstance(result, dict) else result
 
     # ── Budgets ───────────────────────────────────────────────────────────────
 
     def list_budgets(self) -> list:
         return self._request("GET", "/budgets")
 
-    def create_budget(self, project: str, amount: float, alert_threshold: float = 80.0) -> dict:
-        return self._request("POST", "/budgets", json={
-            "project": project,
+    def set_budget(self, project: str, environment: str, amount: float, threshold: float) -> dict:
+        """Create the budget, or change it when the project already has one."""
+        body = {
             "monthly_budget_usd": amount,
-            "alert_thresholds": [alert_threshold, 100.0],
-        })
+            "alert_thresholds": sorted({threshold / 100, 1.0}),
+            "is_enabled": True,
+        }
+        for b in self.list_budgets():
+            if b["environment"] == environment and b["project"] == project.lower().strip():
+                return self._request("PUT", f"/budgets/{b['id']}", json=body)
+        body.update(project=project, environment=environment)
+        return self._request("POST", "/budgets", json=body)
 
     def get_budget_status(self) -> list:
         return self._request("GET", "/budgets/status")
 
     # ── Anomalies ─────────────────────────────────────────────────────────────
 
-    def list_anomalies(self, status: Optional[str] = "active") -> dict:
-        params: dict[str, Any] = {}
-        if status and status != "all":
-            params["status"] = status
-        return self._request("GET", "/anomalies", params=params)
+    def list_anomalies(self, days: int = 30) -> dict:
+        return self._request("GET", "/anomalies", params={"lookback_days": days})
 
     # ── Integrations ──────────────────────────────────────────────────────────
 
@@ -232,23 +176,38 @@ class HelioxClient:
             params["model_name"] = model_name
         return self._request("GET", "/inference/summary", params=params)
 
-    def get_inference_top(self, days: int = 7, limit: int = 10) -> dict:
-        return self._request(
-            "GET", "/inference/cost-per-request",
-            params={"days": days, "limit": limit},
-        )
+    def get_inference_top(self, days: int = 7) -> dict:
+        return self._request("GET", "/inference/cost-per-request", params={"days": days})
 
-    # ── Plan / Billing ────────────────────────────────────────────────────────
 
-    def get_plan(self) -> dict:
-        return self._request("GET", "/billing/plan")
+
+def _period(days: int) -> dict[str, str]:
+    """The last `days` days, today included. The API counts days in UTC."""
+    today = datetime.now(timezone.utc).date()
+    return {"start_date": str(today - timedelta(days=days - 1)), "end_date": str(today)}
+
+
+def _message(resp: httpx.Response) -> str:
+    """What the API said went wrong, in its own words."""
+    try:
+        body = resp.json()
+    except ValueError:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    text = body.get("message") or body.get("detail") or f"The Heliox API answered {resp.status_code}."
+    details = body.get("details")
+    if isinstance(details, list):  # a refused value: say which one and why
+        text += " " + "; ".join(f"{d['loc'][-1]}: {d['msg']}" for d in details if d.get("loc"))
+    return str(text)
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 def _error(msg: str) -> None:
     from rich.console import Console
-    Console(stderr=True).print(f"[bold red]✗[/bold red] {msg}")
+    from rich.text import Text
+    Console(stderr=True).print("[bold red]✗[/bold red]", Text(msg))
     sys.exit(1)
 
 

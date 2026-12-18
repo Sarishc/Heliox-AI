@@ -15,6 +15,7 @@ from app.auth.deps import get_current_user_optional
 from app.core.tenant import require_team_access
 from app.auth.rbac import require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
+from app.core.audit import record_change
 from app.core.db import get_db
 from app.core.plan_enforcement import require_plan_for_team
 from app.core.plans import PlanTier
@@ -61,7 +62,8 @@ class SamlConfigRequest(BaseModel):
     idp_sso_url: str = Field(..., min_length=1, max_length=1024)
     idp_x509_cert: str = Field(..., min_length=1)
     enabled: bool = True
-    default_role: str = Field(default="viewer", pattern="^(owner|admin|viewer)$")
+    # Never owner: whoever controls the IdP would own the team. Owners are made by owners.
+    default_role: str = Field(default="viewer", pattern="^(admin|viewer)$")
 
 
 class SamlConfigResponse(BaseModel):
@@ -105,9 +107,8 @@ async def get_sso_settings(
 
     settings = get_settings()
     google_oauth_configured = bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
-    saml_config = (
-        db.query(TeamSamlConfig).filter(TeamSamlConfig.team_id == team.id, TeamSamlConfig.enabled == True).first()
-    )
+    # Configured, even if switched off: the settings page must not offer a blank form over it
+    saml_config = db.query(TeamSamlConfig).filter(TeamSamlConfig.team_id == team.id).first()
     return SSOSettingsResponse(
         team_id=str(team.id),
         sso_enabled=team.sso_enabled,
@@ -156,6 +157,16 @@ async def update_sso_settings(
     team.allowed_email_domains = request_data.allowed_email_domains
 
     db.commit()
+    record_change(
+        db,
+        auth_ctx,
+        "sso_settings_changed",
+        {
+            "sso_enabled": request_data.sso_enabled,
+            "domains_enforced": request_data.sso_enforce_domain,
+            "domains": request_data.allowed_email_domains or [],
+        },
+    )
     db.refresh(team)
 
     logger.info(
@@ -168,9 +179,8 @@ async def update_sso_settings(
 
     settings = get_settings()
     google_oauth_configured = bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
-    saml_config = (
-        db.query(TeamSamlConfig).filter(TeamSamlConfig.team_id == team.id, TeamSamlConfig.enabled == True).first()
-    )
+    # Configured, even if switched off: the settings page must not offer a blank form over it
+    saml_config = db.query(TeamSamlConfig).filter(TeamSamlConfig.team_id == team.id).first()
     return SSOSettingsResponse(
         team_id=str(team.id),
         sso_enabled=team.sso_enabled,
@@ -236,7 +246,7 @@ async def update_saml_config(
         saml_config.enabled = request_data.enabled
         saml_config.default_role = request_data.default_role
     else:
-        from datetime import datetime
+        from datetime import datetime, timezone
         from uuid import uuid4
 
         saml_config = TeamSamlConfig(
@@ -247,14 +257,24 @@ async def update_saml_config(
             idp_x509_cert=cert,
             enabled=request_data.enabled,
             default_role=request_data.default_role,
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
         )
         db.add(saml_config)
 
     # Enable SSO on team when SAML is configured
     team.sso_enabled = True
     db.commit()
+    record_change(
+        db,
+        auth_ctx,
+        "saml_settings_changed",
+        {
+            "idp_entity_id": request_data.idp_entity_id,
+            "enabled": request_data.enabled,
+            "default_role": request_data.default_role,
+        },
+    )
     db.refresh(saml_config)
 
     logger.info(f"SAML config updated for team {team.id}, enabled={request_data.enabled}")
@@ -280,3 +300,4 @@ async def delete_saml_config(
         raise HTTPException(status_code=404, detail="Team not found")
     db.query(TeamSamlConfig).filter(TeamSamlConfig.team_id == team.id).delete()
     db.commit()
+    record_change(db, auth_ctx, "saml_settings_removed")

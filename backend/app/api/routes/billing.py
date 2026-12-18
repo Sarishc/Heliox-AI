@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any, Optional, Union
+from uuid import UUID
 
 import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -20,6 +21,7 @@ from app.billing.stripe_client import (
     create_stripe_customer,
     create_checkout_session,
     create_customer_portal_session,
+    get_price_id_for_plan,
     sync_subscription_from_stripe,
     handle_subscription_deleted,
     update_team_entitlements,
@@ -28,6 +30,7 @@ from app.billing.plans import get_plan_entitlements, get_plan_info
 from app.core.plan_enforcement import get_plan_features
 from app.core.plans import billing_plan_to_tier
 from app.integrations.models import IntegrationConnection
+from app.models.team import Team
 from app.models.team_member import TeamMember
 
 router = APIRouter()
@@ -57,6 +60,63 @@ def _require_stripe() -> None:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=("Billing is not configured on this instance. " "Contact your administrator to set up Stripe."),
         )
+
+
+def _payment_provider_failed(error: stripe.StripeError) -> HTTPException:
+    """502 for a Stripe call that failed. Stripe's own message can quote our key, so it is neither sent nor logged."""
+    logger.error(
+        "Stripe call failed: %s (status %s, code %s, request %s)",
+        type(error).__name__,
+        error.http_status,
+        error.code,
+        error.request_id,
+    )
+    return HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail="The payment provider didn't accept the request. Nothing was charged. Please try again later.",
+    )
+
+
+def _page_url(url: str) -> str:
+    """Stripe only accepts full addresses; a path means a page of the web app."""
+    return f"{settings.FRONTEND_URL.rstrip('/')}{url}" if url.startswith("/") else url
+
+
+def _start_checkout(
+    db: Session, *, team_id: UUID, plan: BillingPlan, success_url: str, cancel_url: str
+) -> "CreateCheckoutSessionResponse":
+    """Open a Stripe Checkout for the team, creating its Stripe customer the first time."""
+    if not get_price_id_for_plan(plan):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"The {plan.value} plan can't be bought online yet.",
+        )
+
+    subscription = db.query(TeamSubscription).filter(TeamSubscription.team_id == team_id).first()
+    try:
+        if not subscription:
+            team = db.query(Team).filter(Team.id == team_id).first()
+            if not team:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
+            subscription = TeamSubscription(
+                team_id=team_id,
+                stripe_customer_id=create_stripe_customer(team_id=team_id, team_name=team.name),
+                plan=BillingPlan.FREE,
+            )
+            db.add(subscription)
+            db.commit()
+            db.refresh(subscription)
+
+        checkout_url = create_checkout_session(
+            team_id=team_id,
+            plan=plan,
+            stripe_customer_id=subscription.stripe_customer_id,
+            success_url=_page_url(success_url),
+            cancel_url=_page_url(cancel_url),
+        )
+    except stripe.StripeError as error:
+        raise _payment_provider_failed(error)
+    return CreateCheckoutSessionResponse(checkout_url=checkout_url)
 
 
 # Pydantic schemas
@@ -145,48 +205,13 @@ async def create_checkout_session_endpoint(
             detail="Cannot create checkout session for free plan",
         )
 
-    # Get or create subscription record
-    subscription = db.query(TeamSubscription).filter(TeamSubscription.team_id == auth_ctx.team_id).first()
-
-    if not subscription:
-        # Create Stripe customer
-        from app.models.team import Team
-
-        team = db.query(Team).filter(Team.id == auth_ctx.team_id).first()
-
-        if not team:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
-
-        stripe_customer_id = create_stripe_customer(team_id=auth_ctx.team_id, team_name=team.name)
-
-        # Create subscription record
-        subscription = TeamSubscription(
-            team_id=auth_ctx.team_id,
-            stripe_customer_id=stripe_customer_id,
-            plan=BillingPlan.FREE,
-        )
-        db.add(subscription)
-        db.commit()
-        db.refresh(subscription)
-
-    # Create checkout session
-    try:
-        checkout_url = create_checkout_session(
-            team_id=auth_ctx.team_id,
-            plan=plan,
-            stripe_customer_id=subscription.stripe_customer_id,
-            success_url=request_data.success_url,
-            cancel_url=request_data.cancel_url,
-        )
-
-        return CreateCheckoutSessionResponse(checkout_url=checkout_url)
-
-    except Exception as e:
-        logger.error(f"Failed to create checkout session: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to create checkout session: {str(e)}",
-        )
+    return _start_checkout(
+        db,
+        team_id=auth_ctx.team_id,
+        plan=plan,
+        success_url=request_data.success_url,
+        cancel_url=request_data.cancel_url,
+    )
 
 
 @router.post("/create-portal-session", response_model=CreatePortalSessionResponse)
@@ -225,12 +250,8 @@ async def create_portal_session_endpoint(
 
         return CreatePortalSessionResponse(portal_url=portal_url)
 
-    except Exception as e:
-        logger.error(f"Failed to create portal session: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to create portal session: {str(e)}",
-        )
+    except stripe.StripeError as error:
+        raise _payment_provider_failed(error)
 
 
 @router.get("/subscription", response_model=SubscriptionResponse)
@@ -358,7 +379,7 @@ async def get_plan_details(
 
             portal_url = create_customer_portal_session(
                 stripe_customer_id=sub.stripe_customer_id,
-                return_url="/billing",
+                return_url=_page_url("/billing"),
             )
         except Exception:
             pass
@@ -408,42 +429,13 @@ async def upgrade_to_growth(
     """
     _require_stripe()
 
-    sub = db.query(TeamSubscription).filter(TeamSubscription.team_id == auth_ctx.team_id).first()
-
-    if not sub:
-        from app.models.team import Team as TeamModel
-
-        team = db.query(TeamModel).filter(TeamModel.id == auth_ctx.team_id).first()
-        if not team:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
-        stripe_customer_id = create_stripe_customer(
-            team_id=auth_ctx.team_id,
-            team_name=team.name,
-        )
-        sub = TeamSubscription(
-            team_id=auth_ctx.team_id,
-            stripe_customer_id=stripe_customer_id,
-            plan=BillingPlan.FREE,
-        )
-        db.add(sub)
-        db.commit()
-        db.refresh(sub)
-
-    try:
-        checkout_url = create_checkout_session(
-            team_id=auth_ctx.team_id,
-            plan=BillingPlan.GROWTH,
-            stripe_customer_id=sub.stripe_customer_id,
-            success_url=success_url,
-            cancel_url=cancel_url,
-        )
-        return CreateCheckoutSessionResponse(checkout_url=checkout_url)
-    except Exception as e:
-        logger.error("Failed to create upgrade checkout session: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to start upgrade: {str(e)}",
-        )
+    return _start_checkout(
+        db,
+        team_id=auth_ctx.team_id,
+        plan=BillingPlan.GROWTH,
+        success_url=success_url,
+        cancel_url=cancel_url,
+    )
 
 
 @router.post("/webhook")

@@ -12,13 +12,18 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import select
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models.cost import CostSnapshot
 
 logger = logging.getLogger(__name__)
+
+
+def _reason(error: Exception) -> str:
+    """Why a record was refused, for the caller. A database error names SQL and values: those stay in the log."""
+    return "the database could not store this record" if isinstance(error, SQLAlchemyError) else str(error)
 
 
 class CostDataRecord(BaseModel):
@@ -208,7 +213,9 @@ class CostIngestionService:
 
         # Execute the upsert
         try:
-            self.db.execute(stmt)
+            # A refused row must not cancel the other rows of this upload, which share the transaction
+            with self.db.begin_nested():
+                self.db.execute(stmt)
         except OperationalError:
             # SQLite fallback (no ON CONFLICT with PG insert)
             if existing:
@@ -441,7 +448,7 @@ class CostIngestionService:
 
                 except Exception as e:
                     result.failed += 1
-                    error_msg = f"Record {idx}: {str(e)}"
+                    error_msg = f"Record {idx}: {_reason(e)}"
                     result.errors.append(error_msg)
                     logger.error(f"Failed to process record {idx}: {e}")
                     continue
@@ -518,7 +525,7 @@ class CostIngestionService:
 
                 except Exception as e:
                     result.failed += 1
-                    error_msg = f"Record {idx}: {str(e)}"
+                    error_msg = f"Record {idx}: {_reason(e)}"
                     result.errors.append(error_msg)
                     logger.error(f"Failed to process record {idx}: {e}")
                     continue
@@ -591,7 +598,8 @@ class CostIngestionService:
                     result.updated += 1
             except Exception as e:
                 result.failed += 1
-                result.errors.append(f"Record {idx}: {str(e)}")
+                logger.error(f"Failed to process record {idx}: {e}")
+                result.errors.append(f"Record {idx}: {_reason(e)}")
                 continue
 
         if result.failed == 0:

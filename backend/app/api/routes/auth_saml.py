@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.auth.sessions import set_session_cookie
 from app.core.db import get_db
 from app.models.team import Team
 from app.models.team_saml_config import TeamSamlConfig
@@ -129,16 +130,7 @@ async def saml_acs(
     dashboard_url = f"{frontend_url.rstrip('/')}/"
 
     response = RedirectResponse(url=dashboard_url, status_code=302)
-    secure = settings.ENV in ("production", "staging")
-    response.set_cookie(
-        key=settings.AUTH_COOKIE_NAME,
-        value=session_token,
-        max_age=settings.AUTH_COOKIE_MAX_AGE,
-        httponly=True,
-        secure=secure,
-        samesite="lax",  # as at password login; Google's redirect back must carry the session to link
-        path="/",
-    )
+    set_session_cookie(response, session_token)
     _forget_browser(response)
     return response
 

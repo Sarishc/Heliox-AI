@@ -61,13 +61,15 @@ export function SystemStatus() {
   const view = VIEW[status];
   return (
     <div
-      role="status"
       className="rounded-sm px-2.5 py-2"
       style={{ background: view.background, border: `1px solid ${view.border}` }}
     >
       <div className="mb-0.5 flex items-center gap-2">
         <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: view.dot }} />
-        <p className="text-[11px] font-semibold text-foreground">{view.label}</p>
+        {/* Only the result is announced: the time below changes every minute */}
+        <p role="status" className="text-[11px] font-semibold text-foreground">
+          {view.label}
+        </p>
       </div>
       {checkedAt && (
         <p className="pl-[14px] text-[10px]" style={{ color: "var(--heliox-text-muted)" }}>

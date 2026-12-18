@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadError } from "@/components/ui/LoadError";
 import { useEffect, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 import Link from "next/link";
@@ -91,6 +92,7 @@ export default function SpendTrendChart({ startDate, endDate }: SpendTrendChartP
   const [data, setData] = useState<DailySpend[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,15 +110,12 @@ export default function SpendTrendChart({ startDate, endDate }: SpendTrendChartP
 
       try {
         const { fetchJson } = await import("@/lib/api");
-        const snapshots = await fetchJson<
+        const spend = await fetchJson<
           Array<{ date: string; cost_usd: number }>
-        >(`/api/v1/costs/?start_date=${startDate}&end_date=${endDate}`);
+        >(`/api/v1/costs/daily?start_date=${startDate}&end_date=${endDate}`);
         if (cancelled) return;
 
-        const byDate: Record<string, number> = {};
-        for (const s of snapshots) {
-          byDate[s.date] = (byDate[s.date] || 0) + Number(s.cost_usd);
-        }
+        const byDate = Object.fromEntries(spend.map((s) => [s.date, s.cost_usd]));
         const days = eachDayOfInterval({
           start: parseISO(startDate),
           end: parseISO(endDate),
@@ -140,21 +139,19 @@ export default function SpendTrendChart({ startDate, endDate }: SpendTrendChartP
     return () => {
       cancelled = true;
     };
-  }, [startDate, endDate]);
+  }, [startDate, endDate, attempt]);
 
   if (loading) return <ChartSkeleton />;
   if (error) {
     return (
-      <p role="alert" className="py-12 text-center text-sm text-rose-600">
-        Could not load daily spend: {error}
-      </p>
+      <LoadError what="Daily spend" reason={error} onRetry={() => setAttempt((n) => n + 1)} />
     );
   }
   if (data.length === 0) {
     return (
       <div className="py-12 text-center text-sm" style={{ color: "var(--heliox-text-muted)" }}>
         <p>No spend recorded in this period.</p>
-        <Link href="/settings/integrations" className="font-semibold hover:underline" style={{ color: "#6366f1" }}>
+        <Link href="/settings/integrations" className="font-semibold hover:underline" style={{ color: "var(--brand-text)" }}>
           Connect data →
         </Link>
       </div>

@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.auth.deps import get_current_active_user
+from app.auth.deps import get_current_active_user, get_current_user_optional
 from app.core.db import get_db
 from app.main import app
 from app.models.cost import CostSnapshot
@@ -53,6 +53,7 @@ class World:
         db.commit()
         self.current = None
         app.dependency_overrides[get_current_active_user] = lambda: self.current
+        app.dependency_overrides[get_current_user_optional] = lambda: self.current
 
     def _user(self, email):
         user = User(email=email, full_name=email.split("@")[0], hashed_password="x", is_active=True)
@@ -88,6 +89,7 @@ def client(db_session: Session):
     finally:
         app.dependency_overrides.pop(get_db, None)
         app.dependency_overrides.pop(get_current_active_user, None)
+        app.dependency_overrides.pop(get_current_user_optional, None)
 
 
 @pytest.fixture

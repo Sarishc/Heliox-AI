@@ -65,7 +65,7 @@ function ResetPasswordForm() {
               <input id="reset-password" className="auth-input" type="password" autoComplete="new-password" autoFocus
                 placeholder="Create a strong password" value={password} onChange={(event) => setPassword(event.target.value)}
                 onBlur={() => setTouched(true)} aria-invalid={Boolean(passwordError)} />
-              <div className="mt-2 grid grid-cols-4 gap-1" aria-label={`Password strength ${strength} of 4`}>
+              <div className="mt-2 grid grid-cols-4 gap-1" role="img" aria-label={`Password strength ${strength} of 4`}>
                 {[0, 1, 2, 3].map((part) => <span key={part} className={`h-1 rounded-full ${part < strength ? "bg-violet-500" : "bg-slate-800"}`} />)}
               </div>
             </AuthField>

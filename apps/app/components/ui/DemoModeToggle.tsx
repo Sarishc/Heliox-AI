@@ -63,6 +63,7 @@ export function DemoModeToggle() {
               </div>
             </div>
             <button
+              aria-label="Hide this message"
               onClick={() => setShowBanner(false)}
               className="p-1 rounded hover:bg-white/20 transition-colors"
             >

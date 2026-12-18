@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertCircle, Loader2, ShieldAlert, Info } from "lucide-react";
+import { LoadError } from "@/components/ui/LoadError";
 import { fetchJson } from "@/lib/api";
 import { isDemoMode } from "@/lib/demoData";
 import MetricExplainDrawer from "@/components/ui/MetricExplainDrawer";
@@ -99,6 +100,7 @@ export default function AnomalyCard() {
   const [data, setData] = useState<AnomalyResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const load = async () => {
@@ -123,7 +125,7 @@ export default function AnomalyCard() {
       }
     };
     load();
-  }, []);
+  }, [attempt]);
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
@@ -155,12 +157,7 @@ export default function AnomalyCard() {
       )}
 
       {error && (
-        <div className="bg-rose-50 border border-rose-200 rounded-lg p-4 text-sm text-rose-700">
-          <div className="flex items-start gap-2">
-            <AlertCircle className="w-4 h-4" />
-            <span>{error}</span>
-          </div>
-        </div>
+        <LoadError className="" what="Anomalies" reason={error} onRetry={() => setAttempt((n) => n + 1)} />
       )}
 
       {!loading && !error && data && (

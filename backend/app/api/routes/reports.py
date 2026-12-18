@@ -2,7 +2,7 @@
 
 import hashlib
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
@@ -24,6 +24,7 @@ from app.schemas.reporting import (
     ReportRunCreate,
     ReportRunResponse,
     ReportShareCreate,
+    ReportShareLinkResponse,
     ReportShareResponse,
     SavedReportCreate,
     SavedReportResponse,
@@ -194,7 +195,7 @@ def create_share_link(
         team_id=team_id,
         report_id=report.id,
         token_hash=_hash_token(token),
-        expires_at=datetime.utcnow() + timedelta(days=expires_in_days),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=expires_in_days),
     )
     db.add(share)
     db.commit()
@@ -210,3 +211,48 @@ def create_share_link(
         created_at=share.created_at,
         share_url=share_url,
     )
+
+
+def _active_share_links(db: Session, *, report_id: UUID, team_id: UUID):
+    return db.query(ReportShareLink).filter(
+        ReportShareLink.report_id == report_id,
+        ReportShareLink.team_id == team_id,
+        ReportShareLink.revoked_at.is_(None),
+    )
+
+
+@router.get("/{report_id}/share", response_model=list[ReportShareLinkResponse])
+def list_share_links(
+    report_id: UUID,
+    db: Session = Depends(get_db),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
+) -> Any:
+    """Links that still open this report. Their addresses are shown once, at creation, and not stored."""
+    team_id = get_effective_team_id(auth_ctx)
+    if not db.query(SavedReport.id).filter(SavedReport.id == report_id, SavedReport.team_id == team_id).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+    return (
+        _active_share_links(db, report_id=report_id, team_id=team_id)
+        .filter(ReportShareLink.expires_at > datetime.now(timezone.utc))
+        .order_by(ReportShareLink.created_at.desc())
+        .all()
+    )
+
+
+@router.delete("/{report_id}/share/{share_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_share_link(
+    report_id: UUID,
+    share_id: UUID,
+    db: Session = Depends(get_db),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
+) -> None:
+    """Stop a share link from opening the report."""
+    link = (
+        _active_share_links(db, report_id=report_id, team_id=get_effective_team_id(auth_ctx))
+        .filter(ReportShareLink.id == share_id)
+        .first()
+    )
+    if not link:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Share link not found")
+    link.revoked_at = datetime.now(timezone.utc)
+    db.commit()

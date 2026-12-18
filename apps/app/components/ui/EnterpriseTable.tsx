@@ -131,6 +131,7 @@ export function EnterpriseTable<T extends Record<string, any>>({
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-heliox-text-muted" />
             <input
               type="text"
+              aria-label={searchPlaceholder}
               placeholder={searchPlaceholder}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -244,6 +245,7 @@ export function EnterpriseTable<T extends Record<string, any>>({
             </div>
             <div className="flex items-center gap-1">
               <button
+                aria-label="First page"
                 onClick={() => setCurrentPage(1)}
                 disabled={currentPage === 1}
                 className="p-1.5 rounded hover:bg-heliox-card-hover disabled:opacity-40 disabled:cursor-not-allowed"
@@ -251,6 +253,7 @@ export function EnterpriseTable<T extends Record<string, any>>({
                 <ChevronsLeft className="w-4 h-4" />
               </button>
               <button
+                aria-label="Previous page"
                 onClick={() => setCurrentPage(currentPage - 1)}
                 disabled={currentPage === 1}
                 className="p-1.5 rounded hover:bg-heliox-card-hover disabled:opacity-40 disabled:cursor-not-allowed"
@@ -258,6 +261,7 @@ export function EnterpriseTable<T extends Record<string, any>>({
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <button
+                aria-label="Next page"
                 onClick={() => setCurrentPage(currentPage + 1)}
                 disabled={currentPage === totalPages}
                 className="p-1.5 rounded hover:bg-heliox-card-hover disabled:opacity-40 disabled:cursor-not-allowed"
@@ -265,6 +269,7 @@ export function EnterpriseTable<T extends Record<string, any>>({
                 <ChevronRight className="w-4 h-4" />
               </button>
               <button
+                aria-label="Last page"
                 onClick={() => setCurrentPage(totalPages)}
                 disabled={currentPage === totalPages}
                 className="p-1.5 rounded hover:bg-heliox-card-hover disabled:opacity-40 disabled:cursor-not-allowed"

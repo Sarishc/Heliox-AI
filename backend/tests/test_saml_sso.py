@@ -129,6 +129,38 @@ def test_saml_config_sensitive_fields_not_exposed(client: TestClient, team_with_
         assert "idp_sso_url" in data
 
 
+def test_saml_can_not_be_set_to_make_new_members_owners(client: TestClient, team_with_saml) -> None:
+    """HLX-097: whoever controls the IdP could otherwise make a second account of theirs owner."""
+    from app.auth.sessions import open_session
+
+    team, owner, _ = team_with_saml
+    resp = client.put(
+        "/api/v1/teams/sso/saml",
+        headers={"Authorization": f"Bearer {open_session(owner)}", "X-Team-Id": str(team.id)},
+        json={
+            "idp_entity_id": "http://test.okta.com",
+            "idp_sso_url": "https://test.okta.com/sso",
+            "idp_x509_cert": "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
+            "default_role": "owner",
+        },
+    )
+    assert resp.status_code == 422
+    assert "default_role" in resp.text
+
+
+def test_an_owner_default_saved_earlier_provisions_an_admin(db_session: Session, team_with_saml) -> None:
+    from app.auth.saml import _get_or_create_user_saml
+
+    team, _, config = team_with_saml
+    config.default_role = "owner"
+    db_session.commit()
+
+    user = _get_or_create_user_saml(db_session, team.id, "new@saml.com", "New", "new@saml.com", config)
+
+    member = db_session.query(TeamMember).filter_by(user_id=user.id, team_id=team.id).one()
+    assert member.role == TeamRole.ADMIN
+
+
 # A team's own IdP signs people in to that team only
 
 
@@ -235,7 +267,7 @@ def test_members_and_new_people_still_sign_in(db_session, team_with_saml, viewer
 
 
 def test_only_a_signed_in_owner_can_change_the_idp(client, db_session, team_with_saml, monkeypatch) -> None:
-    from app.core.security import create_access_token
+    from app.auth.sessions import open_session
 
     monkeypatch.setattr("app.api.routes.team_sso.require_plan_for_team", lambda *a, **k: None)
     team, owner, _ = team_with_saml
@@ -249,7 +281,7 @@ def test_only_a_signed_in_owner_can_change_the_idp(client, db_session, team_with
     }
 
     def session(user):
-        return {"Authorization": f"Bearer {create_access_token({'sub': user.email})}", "X-Team-Id": str(team.id)}
+        return {"Authorization": f"Bearer {open_session(user)}", "X-Team-Id": str(team.id)}
 
     url = "/api/v1/teams/sso/saml"
     for headers in ({"X-API-Key": "test-key"}, session(admin)):
@@ -257,6 +289,20 @@ def test_only_a_signed_in_owner_can_change_the_idp(client, db_session, team_with
         assert client.delete(url, headers=headers).status_code == 403
     assert client.put(url, headers=session(owner), json=body).status_code == 200
     assert client.delete(url, headers=session(owner)).status_code == 204
+
+
+def test_a_switched_off_config_still_counts_as_configured(client, db_session, team_with_saml) -> None:
+    """Or the settings page would offer a blank form over it."""
+    from app.auth.sessions import open_session
+
+    team, owner, config = team_with_saml
+    config.enabled = False
+    db_session.commit()
+    headers = {"Authorization": f"Bearer {open_session(owner)}", "X-Team-Id": str(team.id)}
+    assert client.get("/api/v1/teams/sso/settings", headers=headers).json()["saml_configured"] is True
+    db_session.delete(config)
+    db_session.commit()
+    assert client.get("/api/v1/teams/sso/settings", headers=headers).json()["saml_configured"] is False
 
 
 def test_the_login_error_is_encoded_not_written_into_a_page(client) -> None:
@@ -302,7 +348,7 @@ def test_a_saml_session_ends_when_the_account_joins_another_team(
 ) -> None:
     from datetime import datetime, timedelta, timezone
 
-    from app.core.security import create_access_token
+    from app.auth.sessions import open_session
     from app.models.team_invite import TeamInvite, hash_invite_token
 
     team, _, config = team_with_saml
@@ -323,7 +369,7 @@ def test_a_saml_session_ends_when_the_account_joins_another_team(
     )
     db_session.commit()
     # The person proves the address by other means (a password reset), then accepts
-    own_session = create_access_token({"sub": email})
+    own_session = open_session(user)
     accepted = client.post("/api/v1/invite/invite/accept", headers=_bearer(own_session), json={"email": email})
     assert accepted.status_code == 200, accepted.text
 
@@ -347,24 +393,15 @@ def test_a_saml_session_ends_when_the_account_joins_another_team(
 
 
 def test_exchanging_a_session_neither_extends_nor_widens_it(client, db_session, team_with_saml) -> None:
-    from datetime import timedelta
-
-    import jwt
-
-    from app.auth.security import SECRET_KEY, create_access_token
-    from app.auth.session_scope import ONLY_TEAM_CLAIM
+    from app.auth.sessions import open_session
     from app.core.config import get_settings
 
     team, _, _ = team_with_saml
     user = _user(db_session, "exchange@saml.com", team)
-    token = create_access_token({"sub": user.email, ONLY_TEAM_CLAIM: str(team.id)}, timedelta(minutes=5))
+    token = open_session(user, only_team=team.id)
     response = client.post("/api/v1/auth/set-session", json={"token": token})
     assert response.status_code == 200
-    before, after = (
-        jwt.decode(t, SECRET_KEY, algorithms=["HS256"])
-        for t in (token, response.cookies[get_settings().AUTH_COOKIE_NAME])
-    )
-    assert after["exp"] <= before["exp"] + 1 and after[ONLY_TEAM_CLAIM] == str(team.id)
+    assert response.cookies[get_settings().AUTH_COOKIE_NAME] == token
 
 
 def test_a_platform_admin_is_not_signed_in_by_a_teams_idp(db_session, team_with_saml) -> None:

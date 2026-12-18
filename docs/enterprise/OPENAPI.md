@@ -6,8 +6,7 @@ Heliox exposes OpenAPI 3.0 documentation at runtime:
 
 | URL | Description |
 |-----|-------------|
-| `/docs` | Swagger UI (interactive) |
-| `/redoc` | ReDoc (read-only) |
+| `/docs` | Reference for customers: the calls an API key can make, with examples (`/redoc` leads there too) |
 | `/openapi.json` | Raw OpenAPI JSON schema |
 
 ## Exporting OpenAPI Schema

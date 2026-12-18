@@ -1,4 +1,6 @@
-:root {
+:root,
+:root .auth-shell {
+  /* The sign-in pages are always dark */
   color-scheme: dark;
 
   --ops-canvas: #0f1419;
@@ -8,12 +10,17 @@
   --ops-border-muted: #222b36;
   --ops-text: #e6edf3;
   --ops-text-secondary: #a9b4c0;
-  --ops-text-muted: #758293;
+  --ops-text-muted: #8e9aa9;
   --ops-brand: #6366f1;
   --ops-healthy: #3fb950;
   --ops-warning: #d29922;
   --ops-critical: #f85149;
   --ops-info: #58a6ff;
+
+  --brand-text: #a5b4fc;
+  --success-text: #56d364;
+  --warning-text: #e3b341;
+  --danger-text: #ff9b94;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -66,7 +73,11 @@
   --ops-border-muted: #dde3ea;
   --ops-text: #17202a;
   --ops-text-secondary: #465363;
-  --ops-text-muted: #677587;
+  --ops-text-muted: #566375;
+  --brand-text: #4338ca;
+  --success-text: #0b6b35;
+  --warning-text: #7d4e00;
+  --danger-text: #b42318;
   --sidebar: #ffffff;
 }
 
@@ -153,7 +164,7 @@ td[align="right"] {
 .ops-sample-badge {
   border: 1px solid color-mix(in srgb, var(--ops-warning) 55%, transparent);
   border-radius: var(--radius-sm);
-  color: var(--ops-warning);
+  color: var(--warning-text);
   font-family: var(--font-data);
   font-size: 10px;
   letter-spacing: 0.04em;
@@ -180,6 +191,7 @@ table tbody tr:hover {
 }
 
 .bg-slate-100,
+.bg-slate-200,
 .bg-gray-100 {
   background-color: var(--ops-elevated) !important;
 }
@@ -192,6 +204,7 @@ table tbody tr:hover {
 
 .text-slate-900,
 .text-slate-800,
+.text-slate-700,
 .text-gray-900,
 .text-gray-800,
 .text-gray-700 {
@@ -204,6 +217,179 @@ table tbody tr:hover {
 .text-gray-600,
 .text-gray-500 {
   color: var(--ops-text-secondary) !important;
+}
+
+/* Readable on every surface of either theme. Classes with a fixed shade follow along. */
+.text-blue-600,
+.text-blue-700,
+.text-blue-800,
+.text-blue-900,
+.text-brand-600,
+.text-brand-700,
+.text-brand-800,
+.text-brand-900,
+.text-indigo-600,
+.text-indigo-700,
+.text-indigo-800,
+.text-indigo-900,
+.text-info-600,
+.text-info-700,
+.text-info-800,
+.text-info-900 {
+  color: var(--brand-text) !important;
+}
+
+.bg-blue-50,
+.bg-blue-100,
+.bg-brand-50,
+.bg-brand-100,
+.bg-indigo-50,
+.bg-indigo-100,
+.bg-info-50,
+.bg-info-100 {
+  background-color: color-mix(in srgb, var(--brand-text) 12%, var(--ops-panel)) !important;
+}
+
+.border-blue-200,
+.border-blue-300,
+.border-brand-200,
+.border-brand-300,
+.border-indigo-200,
+.border-indigo-300,
+.border-info-200,
+.border-info-300 {
+  border-color: color-mix(in srgb, var(--brand-text) 35%, var(--ops-panel)) !important;
+}
+
+.text-green-600,
+.text-green-700,
+.text-green-800,
+.text-green-900,
+.text-emerald-600,
+.text-emerald-700,
+.text-emerald-800,
+.text-emerald-900,
+.text-success-600,
+.text-success-700,
+.text-success-800,
+.text-success-900 {
+  color: var(--success-text) !important;
+}
+
+.bg-green-50,
+.bg-green-100,
+.bg-emerald-50,
+.bg-emerald-100,
+.bg-success-50,
+.bg-success-100 {
+  background-color: color-mix(in srgb, var(--success-text) 12%, var(--ops-panel)) !important;
+}
+
+.border-green-200,
+.border-green-300,
+.border-emerald-200,
+.border-emerald-300,
+.border-success-200,
+.border-success-300 {
+  border-color: color-mix(in srgb, var(--success-text) 35%, var(--ops-panel)) !important;
+}
+
+.text-red-600,
+.text-red-700,
+.text-red-800,
+.text-red-900,
+.text-rose-600,
+.text-rose-700,
+.text-rose-800,
+.text-rose-900,
+.text-danger-600,
+.text-danger-700,
+.text-danger-800,
+.text-danger-900 {
+  color: var(--danger-text) !important;
+}
+
+.bg-red-50,
+.bg-red-100,
+.bg-rose-50,
+.bg-rose-100,
+.bg-danger-50,
+.bg-danger-100 {
+  background-color: color-mix(in srgb, var(--danger-text) 12%, var(--ops-panel)) !important;
+}
+
+.border-red-200,
+.border-red-300,
+.border-rose-200,
+.border-rose-300,
+.border-danger-200,
+.border-danger-300 {
+  border-color: color-mix(in srgb, var(--danger-text) 35%, var(--ops-panel)) !important;
+}
+
+.text-amber-600,
+.text-amber-700,
+.text-amber-800,
+.text-amber-900,
+.text-yellow-600,
+.text-yellow-700,
+.text-yellow-800,
+.text-yellow-900,
+.text-warning-600,
+.text-warning-700,
+.text-warning-800,
+.text-warning-900 {
+  color: var(--warning-text) !important;
+}
+
+.bg-amber-50,
+.bg-amber-100,
+.bg-yellow-50,
+.bg-yellow-100,
+.bg-warning-50,
+.bg-warning-100 {
+  background-color: color-mix(in srgb, var(--warning-text) 12%, var(--ops-panel)) !important;
+}
+
+.border-amber-200,
+.border-amber-300,
+.border-yellow-200,
+.border-yellow-300,
+.border-warning-200,
+.border-warning-300 {
+  border-color: color-mix(in srgb, var(--warning-text) 35%, var(--ops-panel)) !important;
+}
+
+/* Hover states follow the theme too */
+.hover\:bg-blue-50:hover {
+  background-color: color-mix(in srgb, var(--brand-text) 12%, var(--ops-panel)) !important;
+}
+
+.hover\:text-blue-600:hover,
+.hover\:text-blue-700:hover {
+  color: color-mix(in srgb, var(--brand-text) 60%, var(--ops-text)) !important;
+}
+
+.hover\:bg-red-50:hover,
+.hover\:bg-danger-50:hover {
+  background-color: color-mix(in srgb, var(--danger-text) 12%, var(--ops-panel)) !important;
+}
+
+.hover\:text-red-600:hover,
+.hover\:text-red-700:hover,
+.hover\:text-danger-600:hover,
+.hover\:text-danger-700:hover {
+  color: color-mix(in srgb, var(--danger-text) 60%, var(--ops-text)) !important;
+}
+
+.hover\:bg-slate-50:hover,
+.hover\:bg-slate-100:hover,
+.hover\:bg-gray-50:hover {
+  background-color: var(--ops-elevated) !important;
+}
+
+.hover\:bg-gray-200:hover {
+  background-color: color-mix(in srgb, var(--ops-elevated) 85%, var(--ops-text)) !important;
 }
 
 .space-y-8 > :not(:last-child) {

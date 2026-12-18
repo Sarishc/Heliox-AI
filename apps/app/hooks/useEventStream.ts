@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchApi } from "@/lib/api";
 
 export type EventSeverity = "high" | "medium" | "low" | "info";
 
@@ -110,7 +111,9 @@ export function useEventStream({
 
       es.onerror = () => {
         setConnected(false);
-        // EventSource auto-reconnects; just update the connected state
+        // EventSource reconnects by itself unless the server refused it. The session may be over then:
+        // this request opens the sign-in page if so.
+        if (es.readyState === EventSource.CLOSED) fetchApi("/api/v1/me").catch(() => {});
       };
 
       // Handle all event types via a generic message listener

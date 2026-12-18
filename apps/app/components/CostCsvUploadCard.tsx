@@ -66,9 +66,10 @@ export default function CostCsvUploadCard() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <input
               type="file"
+              className="min-w-0 max-w-full"
               accept=".csv,text/csv"
               aria-label="Cost CSV file"
               disabled={busy}

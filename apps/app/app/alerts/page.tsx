@@ -4,6 +4,7 @@ import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import AnomalyCard from "@/components/AnomalyCard";
 import SlackWebhookCard from "@/components/SlackWebhookCard";
 import EmailAlertsCard from "@/components/EmailAlertsCard";
+import TestAlertCard from "@/components/TestAlertCard";
 import BudgetEventsList from "@/components/BudgetEventsList";
 
 function AlertsContent() {
@@ -24,6 +25,7 @@ function AlertsContent() {
         <div className="space-y-6">
           <SlackWebhookCard />
           <EmailAlertsCard />
+          <TestAlertCard />
         </div>
       </div>
 

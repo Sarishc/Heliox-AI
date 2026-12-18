@@ -6,6 +6,7 @@ import { useSessionActivity } from "@/hooks/useSessionActivity";
 import { fetchApi } from "@/lib/api";
 import { safeReturnPath } from "@/lib/return-path";
 import { goToLogin, markSignedIn, takeReturnPath } from "@/lib/session";
+import { forgetTeam, teamFromCookies } from "@/lib/team";
 
 interface MeResponse {
   team_id: string;
@@ -41,6 +42,12 @@ export function TeamGuard({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         if (response.status === 401) {
           goToLogin();
+          return;
+        }
+        if (response.status === 403 && teamFromCookies(document.cookie)) {
+          // Removed from the chosen team, or signed in as someone else: back to their first team
+          forgetTeam();
+          window.location.reload();
           return;
         }
         if (!response.ok) throw new Error(response.statusText);

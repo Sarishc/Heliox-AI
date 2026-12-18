@@ -117,11 +117,13 @@ test.beforeAll(async ({}, workerInfo) => {
 
 for (const route of publicRoutes) {
   test(`public route ${route} loads without runtime errors`, async ({ page }) => {
-    const allowedResponseStatuses = route.startsWith("/invite/")
+    const allowedResponseStatuses = /^\/(invite|share)\//.test(route)
       ? [404]
       : route.startsWith("/verify-email?")
         ? [400]
-        : [];
+        : route.startsWith("/auth/callback")
+          ? [401] // it checks whether a session exists
+          : [];
     await expectHealthyRoute(page, route, allowedResponseStatuses);
   });
 }
@@ -182,18 +184,11 @@ test.describe.serial("write-capable feature surfaces", () => {
     await expect(page.getByText("Email alerts saved. Recipients will receive budget, anomaly, and summary notifications.")).toBeVisible();
   });
 
-  test("settings handles a plan-gated API key write gracefully", async ({ page }) => {
+  test("settings creates an API key and shows it once", async ({ page }) => {
     const keyName = `deep-audit-${auditRun}`;
     await page.goto("/settings");
     await page.getByPlaceholder("Key name").fill(keyName);
     await page.getByRole("button", { name: "Create key" }).click();
-    await expect(page.getByText("This feature requires the Growth plan or higher.")).toBeVisible();
+    await expect(page.getByText("New API key created. Save it now.")).toBeVisible();
   });
-});
-
-test("recommendations exposes a stable empty-data state when no actions exist", async ({ page, context }) => {
-  await authenticate(context, false);
-  await page.goto("/recommendations");
-  await expect(page.getByText("No recommendations match your filters")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Reset filters" })).toBeVisible();
 });

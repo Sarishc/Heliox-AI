@@ -35,11 +35,12 @@ def client(db_session, monkeypatch):
     monkeypatch.setattr(AssistantQueryService, "handle", _fail)
     monkeypatch.setattr(ForecastingService, "forecast_usage", _fail)
     monkeypatch.setattr(ForecastingService, "forecast_spend", _fail)
+    monkeypatch.setattr(billing, "get_price_id_for_plan", lambda plan: "price_test")
     monkeypatch.setattr(billing, "create_checkout_session", _fail)
     monkeypatch.setattr(billing, "create_customer_portal_session", _fail)
     monkeypatch.setattr(billing, "_require_stripe", lambda: None)
     app.dependency_overrides[get_db] = lambda: db_session
-    yield TestClient(app, headers={"X-API-Key": plain})
+    yield TestClient(app, headers={"X-API-Key": plain}, raise_server_exceptions=False)
     app.dependency_overrides.clear()
 
 

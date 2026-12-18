@@ -664,7 +664,7 @@ def import_cost_csv(
         logger.error(f"Error during CSV import: {e} (file: {file.filename})", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error importing CSV: {str(e)}",
+            detail="Error importing CSV",
         )
 
 

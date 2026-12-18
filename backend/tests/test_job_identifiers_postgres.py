@@ -246,6 +246,32 @@ async def test_ingest_jobs_reports_inserts_then_updates_and_leaves_other_tenants
     assert len(rows) == 2
 
 
+async def test_mock_import_never_puts_jobs_in_a_customer_team_with_the_same_name(db, pg_url):
+    """HLX-054: names are per owner, so the dev mock import only reuses teams it made itself."""
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+    from app.services.job_ingestion import JobIngestionService
+
+    owner = User(email=f"owner-{uuid.uuid4().hex[:8]}@acme-ml.dev", hashed_password="x")
+    customer = Team(name="ml-research")  # the same name as a mock team
+    db.add_all([owner, customer])
+    db.flush()
+    db.add(TeamMember(team_id=customer.id, user_id=owner.id, role=TeamRole.OWNER))
+    db.commit()
+
+    eng = create_async_engine(_async_url(pg_url))
+    try:
+        async with AsyncSession(eng, expire_on_commit=False) as session:
+            result = await JobIngestionService(session).ingest_jobs()
+    finally:
+        await eng.dispose()
+
+    assert result["errors"] == []
+    assert db.query(Job).filter(Job.team_id == customer.id).count() == 0
+    mock = db.query(Team).filter(Team.name == "ml-research", Team.id != customer.id).all()
+    assert len(mock) == 1 and db.query(Job).filter(Job.team_id == mock[0].id).count() > 0
+
+
 # ── Jobs API on PostgreSQL ─────────────────────────────────────────────────────
 
 

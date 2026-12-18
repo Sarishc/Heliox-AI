@@ -48,10 +48,10 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.slack_tasks.send_daily_summary_task",
         "schedule": crontab(hour=settings.DAILY_SUMMARY_HOUR or 9, minute=0),
     },
-    # Weekly report every Monday at 9 AM UTC
+    # Weekly report: checked every hour, sent to the teams that chose this day and hour (HLX-094)
     "weekly-report": {
         "task": "app.tasks.slack_tasks.send_weekly_report_task",
-        "schedule": crontab(hour=9, minute=0, day_of_week=1),
+        "schedule": crontab(minute=0),
     },
     # Check burn rate every hour (8 AM - 8 PM)
     "check-burn-rate": {

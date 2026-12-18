@@ -81,11 +81,7 @@ def register(
     user = crud_user.create(db, obj_in=user_in)
     # Create default team and add user as owner (required for dashboard access)
     base = (user_in.full_name or user_in.email.split("@")[0]).strip() or "My"
-    team_name = f"{base}'s Team"
-    existing_team = db.query(Team).filter(Team.name == team_name).first()
-    if existing_team:
-        team_name = f"{team_name} ({user_in.email.split('@')[0]})"
-    team = Team(name=team_name)
+    team = Team(name=f"{base}'s Team")  # names are per owner (HLX-054): no check against other customers
     db.add(team)
     db.flush()
     membership = TeamMember(
@@ -198,10 +194,7 @@ def login(
     membership = db.query(TeamMember).filter(TeamMember.user_id == user.id).first()
     if not membership:
         base = (user.full_name or user.email.split("@")[0] or "My").strip()
-        team_name = f"{base}'s Team"
-        if db.query(Team).filter(Team.name == team_name).first():
-            team_name = f"{team_name} ({user.email.split('@')[0]})"
-        team = Team(name=team_name)
+        team = Team(name=f"{base}'s Team")
         db.add(team)
         db.flush()
         db.add(TeamMember(team_id=team.id, user_id=user.id, role=TeamRole.OWNER))

@@ -121,3 +121,8 @@ def check_db_connection() -> bool:
             extra={"error_type": type(e).__name__},
         )
         return False
+
+
+# Records when each team first reaches an activation step (HLX-078). Imported here so that every
+# process that saves data, the API and the workers alike, has the hooks.
+import app.services.activation  # noqa: E402,F401

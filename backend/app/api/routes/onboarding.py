@@ -23,6 +23,7 @@ from app.models.team_api_key import SCOPE_FULL, SCOPE_INGEST, TeamAPIKey
 from app.models.team_member import TeamMember, TeamRole
 from app.integrations.models import IntegrationConnection
 from app.services.webhook_secrets import is_webhook_configured
+from app.services.team_names import check_team_name
 from app.schemas.onboarding import (
     OnboardingRequest,
     OnboardingResponse,
@@ -143,18 +144,9 @@ def onboarding_welcome(
         # Lock the team row so two concurrent submissions (a double-click, a retry) cannot both
         # pass the "no key yet" check below and mint two keys.
         team = db.query(Team).filter(Team.id == membership.team_id).with_for_update().one()
-        other = crud_team.get_by_name(db, name=team_name)
-        if other and other.id != team.id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="That team name is not available",
-            )
+        check_team_name(db, current_user.id, team_name, exclude_team_id=team.id)
     else:
-        if crud_team.get_by_name(db, name=team_name):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="That team name is not available",
-            )
+        check_team_name(db, current_user.id, team_name)
         team = crud_team.create(db, obj_in=TeamCreate(name=team_name, monthly_budget_usd=None))
         crud_team_member.create(
             db,
@@ -189,11 +181,11 @@ def onboarding_welcome(
     try:
         db.commit()
     except IntegrityError:
-        # Team names are unique: another team took this name after the check above.
+        # A concurrent submission saved first (the team row is locked, so this is rare)
         db.rollback()
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="That team name is not available",
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Workspace setup was saved by another request. Reload the page.",
         )
     db.refresh(new_key)
 

@@ -1,11 +1,12 @@
 """Team-scoped Slack webhook and email alert management."""
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_active_user
@@ -245,3 +246,90 @@ def delete_email_alerts(
         settings.email_recipients = None
         db.commit()
         _record(db, current_user, team_id, "email_alerts_disabled")
+
+
+# --- Weekly report schedule (HLX-094) ----------------------------------------------------------
+
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+class WeeklyReportSchedule(BaseModel):
+    team_id: UUID
+    enabled: bool = True
+    weekday: int = Field(0, ge=0, le=6, description="0 = Monday ... 6 = Sunday")
+    hour_utc: int = Field(9, ge=0, le=23, description="Hour of the day, UTC")
+
+
+class WeeklyReportScheduleResponse(WeeklyReportSchedule):
+    next_send_at: datetime | None = Field(
+        None,
+        description="When the next report is due (UTC); null when it is off. It goes out only if Slack or email is set up.",
+    )
+    channels_ready: bool = Field(..., description="Slack or email is set up, so the report has somewhere to go")
+
+
+def _next_send(weekday: int, hour: int, now: datetime) -> datetime:
+    """The first ``weekday`` at ``hour``:00 UTC after ``now``. At that hour's start the report goes out."""
+    candidate = now.replace(hour=hour, minute=0, second=0, microsecond=0) + timedelta(
+        days=(weekday - now.weekday()) % 7
+    )
+    return candidate if candidate > now else candidate + timedelta(days=7)
+
+
+def _schedule_response(db: Session, team_id: UUID, settings: AlertSettings | None) -> WeeklyReportScheduleResponse:
+    enabled = True if settings is None else bool(settings.weekly_report_enabled)
+    weekday = 0 if settings is None or settings.weekly_report_weekday is None else settings.weekly_report_weekday
+    hour = 9 if settings is None or settings.weekly_report_hour is None else settings.weekly_report_hour
+    slack = bool(settings and settings.enable_slack and settings.slack_webhook_encrypted)
+    email = bool(settings and settings.enable_email and (settings.email_recipients or "").strip())
+    now = datetime.now(timezone.utc)
+    return WeeklyReportScheduleResponse(
+        team_id=team_id,
+        enabled=enabled,
+        weekday=weekday,
+        hour_utc=hour,
+        next_send_at=_next_send(weekday, hour, now) if enabled else None,
+        channels_ready=slack or email,
+    )
+
+
+@router.get("/weekly-report", response_model=WeeklyReportScheduleResponse, summary="When the weekly report is sent")
+def get_weekly_report_schedule(
+    team_id: UUID = Query(...),
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_active_user),
+) -> Any:
+    """The team's weekly report day and hour, in UTC (owner/admin only). Default: on, Monday 09:00 UTC."""
+    require_team_access(db, user=current_user, team_id=team_id, allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN])
+    settings = db.query(AlertSettings).filter(AlertSettings.team_id == team_id).first()
+    return _schedule_response(db, team_id, settings)
+
+
+@router.put(
+    "/weekly-report", response_model=WeeklyReportScheduleResponse, summary="Choose when the weekly report is sent"
+)
+def set_weekly_report_schedule(
+    payload: WeeklyReportSchedule,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_active_user),
+) -> Any:
+    """Switch the weekly report on or off and choose its day and hour, in UTC (owner/admin only)."""
+    require_team_access(db, user=current_user, team_id=payload.team_id, allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN])
+    settings = db.query(AlertSettings).filter(AlertSettings.team_id == payload.team_id).first()
+    if not settings:
+        # Saving a schedule must not switch on a channel: a new row has none configured
+        settings = AlertSettings(team_id=payload.team_id, enable_slack=False, enable_email=False)
+        db.add(settings)
+    settings.weekly_report_enabled = payload.enabled
+    settings.weekly_report_weekday = payload.weekday
+    settings.weekly_report_hour = payload.hour_utc
+    db.commit()
+    db.refresh(settings)
+    _record(
+        db,
+        current_user,
+        payload.team_id,
+        "weekly_report_schedule_set",
+        {"enabled": payload.enabled, "weekday": WEEKDAYS[payload.weekday], "hour_utc": payload.hour_utc},
+    )
+    return _schedule_response(db, payload.team_id, settings)

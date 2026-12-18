@@ -15,6 +15,7 @@ from app.core.tenant import require_team_access
 from app.crud import team as crud_team
 from app.crud import team_member as crud_team_member
 from app.crud import user as crud_user
+from app.services.team_names import check_team_name, team_owner_ids
 from app.models.user import User
 from app.schemas.team import Team, TeamCreate, TeamUpdate, TeamBudgetUpdate
 from app.schemas.team_member import (
@@ -78,12 +79,7 @@ def create_team(
     """
     Create new team.
     """
-    team = crud_team.get_by_name(db, name=team_in.name)
-    if team:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Team with this name already exists",
-        )
+    check_team_name(db, current_user.id, team_in.name)
     team = crud_team.create(db, obj_in=team_in)
     # Add creator as owner
     membership = crud_team_member.create(
@@ -138,6 +134,9 @@ def update_team(
     team = crud_team.get(db, id=team_id)
     if not team:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
+    if team_in.name is not None and team_in.name.strip().casefold() != team.name.casefold():
+        for owner_id in team_owner_ids(db, team_id):
+            check_team_name(db, owner_id, team_in.name, exclude_team_id=team_id)
     team = crud_team.update(db, db_obj=team, obj_in=team_in)
     return team
 

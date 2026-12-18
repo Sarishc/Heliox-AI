@@ -79,7 +79,7 @@ class Job(Base, UUIDMixin, TimestampMixin):
     )
 
     # Relationships
-    team: Mapped["Team"] = relationship("Team", back_populates="jobs", lazy="selectin")
+    team: Mapped["Team"] = relationship("Team", back_populates="jobs", lazy="select")
 
     # Indexes for common queries
     __table_args__ = (

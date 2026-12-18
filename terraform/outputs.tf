@@ -22,6 +22,11 @@ output "alb_dns_name" {
   value       = module.alb.alb_dns_name
 }
 
+output "alb_zone_id" {
+  description = "Hosted zone ID of the Application Load Balancer, for a Route 53 alias record"
+  value       = module.alb.alb_zone_id
+}
+
 output "application_url" {
   description = "URL to access the Heliox application"
   value       = "https://${var.domain_name}"
@@ -31,6 +36,11 @@ output "database_endpoint" {
   description = "RDS Postgres endpoint"
   value       = module.rds.db_endpoint
   sensitive   = true
+}
+
+output "rds_security_group_id" {
+  description = "ID of the database's security group"
+  value       = module.rds.security_group_id
 }
 
 output "database_name" {
@@ -90,8 +100,9 @@ output "deployment_instructions" {
     Heliox has been deployed successfully!
     
     Next steps:
-    1. Point your DNS (${var.domain_name}) to: ${module.alb.alb_dns_name}
-    2. Access the application at: https://${var.domain_name}
+    1. Point a hostname for the API, covered by your ACM certificate, to: ${module.alb.alb_dns_name}
+    2. Deploy the web app (apps/app, not part of this configuration) at https://${var.domain_name}
+       with API_PROXY_TARGET set to https://<that API hostname>. It passes /api on to the API.
     3. View logs: aws logs tail ${module.cloudwatch.log_group_name} --follow
     4. Run migrations: 
        aws ecs execute-command --cluster ${module.ecs.cluster_name} \

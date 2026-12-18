@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 SKIPPED = {"skipped": True, "reason": "already running"}
 
 
-def _try_lock(key: str):
+def try_lock(key: str):
     """Return (connection holding the lock or None, whether this run may proceed)."""
     if engine.dialect.name != "postgresql":
         return None, True
@@ -61,7 +61,7 @@ def single_run(name: str) -> Callable:
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             job_args = [arg for arg in args if not isinstance(arg, Task)]  # bind=True passes the task itself
             key = f"{name}:{job_args!r}:{sorted(kwargs.items())!r}"
-            connection, may_run = _try_lock(key)
+            connection, may_run = try_lock(key)
             if not may_run:
                 logger.warning("single_run: %s is already running, skipping this run", name)
                 return dict(SKIPPED)

@@ -62,7 +62,8 @@ class SamlConfigRequest(BaseModel):
     idp_sso_url: str = Field(..., min_length=1, max_length=1024)
     idp_x509_cert: str = Field(..., min_length=1)
     enabled: bool = True
-    default_role: str = Field(default="viewer", pattern="^(owner|admin|viewer)$")
+    # Never owner: whoever controls the IdP would own the team. Owners are made by owners.
+    default_role: str = Field(default="viewer", pattern="^(admin|viewer)$")
 
 
 class SamlConfigResponse(BaseModel):
@@ -245,7 +246,7 @@ async def update_saml_config(
         saml_config.enabled = request_data.enabled
         saml_config.default_role = request_data.default_role
     else:
-        from datetime import datetime
+        from datetime import datetime, timezone
         from uuid import uuid4
 
         saml_config = TeamSamlConfig(
@@ -256,8 +257,8 @@ async def update_saml_config(
             idp_x509_cert=cert,
             enabled=request_data.enabled,
             default_role=request_data.default_role,
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
         )
         db.add(saml_config)
 

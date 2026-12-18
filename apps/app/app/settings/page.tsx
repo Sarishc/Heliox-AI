@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import ActivityLog from "@/components/ActivityLog";
 import { useEffect, useRef, useState } from "react";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
@@ -27,27 +28,6 @@ interface TeamResponse {
   monthly_budget_usd?: number | null;
 }
 
-interface TeamInvite {
-  id: string;
-  team_id: string;
-  email: string;
-  role: string;
-  invited_by_user_id: string | null;
-  expires_at: string;
-  accepted_at: string | null;
-  created_at: string;
-}
-
-interface TeamInviteCreateResponse {
-  id: string;
-  team_id: string;
-  email: string;
-  role: string;
-  expires_at: string;
-  invite_link: string;
-  created_at: string;
-}
-
 const RUNWAY_EXPAND_FLAG = "heliox_runway_expand_after_budget";
 
 export default function SettingsPage() {
@@ -56,7 +36,6 @@ export default function SettingsPage() {
   // What owners and admins manage; null until it is loaded
   const [managed, setManaged] = useState<{
     keys: TeamApiKey[];
-    invites: TeamInvite[];
     budget: number | null;
   } | null>(null);
   const [managedFailure, setManagedFailure] = useState<{ reason: string | null } | null>(null);
@@ -66,9 +45,6 @@ export default function SettingsPage() {
   const [newKeyScope, setNewKeyScope] = useState<"ingest" | "full">("ingest");
   const [newKey, setNewKey] = useState<{ id: string; api_key: string } | null>(null);
   const [budgetInput, setBudgetInput] = useState("");
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"viewer" | "admin">("viewer");
-  const [createdInviteLink, setCreatedInviteLink] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -93,12 +69,11 @@ export default function SettingsPage() {
     let cancelled = false;
     Promise.all([
       fetchJson<TeamApiKey[]>(`/api/v1/teams/${teamId}/api-keys`),
-      fetchJson<TeamInvite[]>(`/api/v1/teams/${teamId}/invites`),
       fetchJson<TeamResponse>(`/api/v1/teams/${teamId}`),
     ])
-      .then(([keys, invites, team]) => {
+      .then(([keys, team]) => {
         if (cancelled) return;
-        setManaged({ keys, invites, budget: team.monthly_budget_usd ?? null });
+        setManaged({ keys, budget: team.monthly_budget_usd ?? null });
         setManagedFailure(null);
       })
       .catch((err) => {
@@ -155,34 +130,6 @@ export default function SettingsPage() {
     });
   };
 
-  const createInvite = () =>
-    change("The invite wasn't created.", async () => {
-      const result = await fetchJson<TeamInviteCreateResponse>(`/api/v1/teams/${teamId}/invites`, {
-        method: "POST",
-        body: JSON.stringify({ email: inviteEmail.trim().toLowerCase(), role: inviteRole }),
-      });
-      setCreatedInviteLink(result.invite_link);
-      setInviteEmail("");
-      return "Invite created. Copy the link and share it with your teammate.";
-    });
-
-  const revokeInvite = (invite: TeamInvite) =>
-    change("The invite wasn't revoked.", async () => {
-      await fetchJson(`/api/v1/teams/${teamId}/invites/${invite.id}`, { method: "DELETE" });
-      return `The invite for ${invite.email} is revoked.`;
-    });
-
-  const copyInviteLink = async (link: string) => {
-    setErrorMessage(null);
-    setInfoMessage(null);
-    try {
-      await navigator.clipboard.writeText(link);
-      setInfoMessage("Invite link copied.");
-    } catch {
-      setErrorMessage("The link couldn't be copied. Select it and copy it yourself.");
-    }
-  };
-
   const updateBudget = () => {
     const monthly = Number(budgetInput);
     if (!Number.isFinite(monthly) || monthly <= 0) {
@@ -217,7 +164,7 @@ export default function SettingsPage() {
         ) : (
           managedFailure && (
             <LoadError
-              what="Your budget, API keys and invites"
+              what="Your budget and API keys"
               reason={managedFailure.reason}
               onRetry={() => setVersion((n) => n + 1)}
             />
@@ -233,7 +180,7 @@ export default function SettingsPage() {
             </div>
             {!canManage && (
               <p className="mt-3 text-sm text-gray-500">
-                Owners and admins manage the team&apos;s budget, API keys and invites.
+                Owners and admins manage the team&apos;s budget, API keys and members.
               </p>
             )}
           </section>
@@ -330,72 +277,11 @@ export default function SettingsPage() {
             </section>
 
             <section className="bg-white border border-gray-200 rounded-lg p-6">
-              <h2 className="text-lg font-semibold text-gray-900">Team Invites</h2>
-              <p className="text-sm text-gray-500 mt-1">
-                Invite teammates by email. They receive a link to join your team.
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2 items-center">
-                <input
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="teammate@company.com"
-                  aria-label="Teammate's email"
-                  className="border border-gray-300 rounded-md px-3 py-2 text-sm"
-                  type="email"
-                />
-                <select
-                  value={inviteRole}
-                  onChange={(e) => setInviteRole(e.target.value as "viewer" | "admin")}
-                  aria-label="Teammate's role"
-                  className="border border-gray-300 rounded-md px-3 py-2 text-sm"
-                >
-                  <option value="viewer">Viewer</option>
-                  <option value="admin">Admin</option>
-                </select>
-                <button
-                  onClick={createInvite}
-                  disabled={!inviteEmail.trim()}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm disabled:opacity-50"
-                >
-                  Create invite
-                </button>
-              </div>
-              {createdInviteLink && (
-                <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-md text-sm">
-                  <p className="font-medium text-amber-800">Invite link (share with your teammate):</p>
-                  <div className="mt-2 flex gap-2 items-center">
-                    <code className="flex-1 break-all text-amber-900">{createdInviteLink}</code>
-                    <button
-                      onClick={() => copyInviteLink(createdInviteLink)}
-                      className="px-2 py-1 bg-amber-100 text-amber-800 rounded text-xs whitespace-nowrap"
-                    >
-                      Copy
-                    </button>
-                  </div>
-                </div>
-              )}
-              <div className="mt-4 space-y-2">
-                <p className="text-sm font-medium text-gray-700">Pending invites</p>
-                {managed.invites.length === 0 && <p className="text-sm text-gray-500">No pending invites.</p>}
-                {managed.invites.map((invite) => (
-                  <div
-                    key={invite.id}
-                    className="flex items-center justify-between border border-gray-200 rounded-md px-3 py-2 text-sm"
-                  >
-                    <div>
-                      <span className="font-medium text-gray-900">{invite.email}</span>
-                      <span className="text-gray-500 ml-2">({invite.role})</span>
-                    </div>
-                    <button
-                      onClick={() => revokeInvite(invite)}
-                      aria-label={`Revoke the invite for ${invite.email}`}
-                      className="text-red-600 hover:text-red-700"
-                    >
-                      Revoke
-                    </button>
-                  </div>
-                ))}
-              </div>
+              <h2 className="text-lg font-semibold text-gray-900">Team Members</h2>
+              <p className="text-sm text-gray-500 mt-1">Invite teammates, change their roles or remove them.</p>
+              <Link href="/settings/members" className="mt-4 inline-block text-sm text-blue-600 hover:text-blue-700">
+                Manage team members
+              </Link>
             </section>
           </>
         )}

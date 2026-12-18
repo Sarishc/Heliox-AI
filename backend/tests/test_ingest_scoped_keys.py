@@ -184,7 +184,7 @@ def test_full_key_still_reads(client, db_session):
     assert resp.status_code == 200, resp.text
 
 
-def test_ingest_key_denied_outside_a_request(db_session):
+def test_ingest_key_denied_outside_a_request(client, db_session):
     """With no request route recorded (Celery, scripts), an ingest key is refused."""
     _, team = _owner_team(db_session)
     key = _add_key(db_session, team, "ingest")

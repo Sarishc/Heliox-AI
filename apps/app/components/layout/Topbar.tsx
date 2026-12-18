@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { Search, ChevronDown, Moon, Sun, Menu, LogOut, Clock3 } from "lucide-react";
 import { fetchJson } from "@/lib/api";
+import { markSignedOut } from "@/lib/session";
 import { chooseTeam, forgetTeam, teamFromCookies } from "@/lib/team";
 import { chooseTheme, isLightTheme } from "@/lib/theme";
 import { Button } from "../ui/Button";
@@ -78,6 +79,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
     } catch {
       // ignore
     }
+    markSignedOut();
     forgetTeam();
     window.location.href = "/login";
   };

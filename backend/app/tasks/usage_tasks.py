@@ -1,7 +1,7 @@
 """Celery tasks for usage metering and billing."""
 
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict
 
 from sqlalchemy import func
@@ -43,7 +43,7 @@ def rollup_daily_usage(date_str: str = None) -> Dict:
             target_date = datetime.strptime(date_str, "%Y-%m-%d").date()
         else:
             # Default to yesterday (gives a full day of data)
-            target_date = (datetime.utcnow() - timedelta(days=1)).date()
+            target_date = (datetime.now(timezone.utc) - timedelta(days=1)).date()
 
         logger.info(f"Starting daily usage rollup for {target_date}")
 
@@ -88,7 +88,7 @@ def rollup_daily_usage(date_str: str = None) -> Dict:
             if existing_rollup:
                 # Update existing rollup
                 existing_rollup.total_quantity = total_quantity
-                existing_rollup.updated_at = datetime.utcnow()
+                existing_rollup.updated_at = datetime.now(timezone.utc)
                 rollups_updated += 1
             else:
                 # Create new rollup
@@ -141,7 +141,7 @@ def cleanup_old_usage_events(retention_days: int = 30) -> Dict:
 
     try:
         # Calculate cutoff date
-        cutoff_date = datetime.utcnow() - timedelta(days=retention_days)
+        cutoff_date = datetime.now(timezone.utc) - timedelta(days=retention_days)
 
         logger.info(f"Starting cleanup of usage events older than {cutoff_date}")
 
@@ -187,7 +187,7 @@ def cleanup_old_daily_rollups(retention_months: int = 12) -> Dict:
     try:
         # Calculate cutoff date (in months)
         retention_days = retention_months * 30  # Approximate
-        cutoff_date = (datetime.utcnow() - timedelta(days=retention_days)).date()
+        cutoff_date = (datetime.now(timezone.utc) - timedelta(days=retention_days)).date()
 
         logger.info(f"Starting cleanup of daily rollups older than {cutoff_date}")
 
@@ -256,7 +256,7 @@ def snapshot_daily_seats() -> Dict:
         logger.info(f"Daily seats snapshot completed: {teams_processed} teams, " f"{total_seats} total seats")
 
         return {
-            "snapshot_date": datetime.utcnow().date().isoformat(),
+            "snapshot_date": datetime.now(timezone.utc).date().isoformat(),
             "teams_processed": teams_processed,
             "total_seats": total_seats,
         }
@@ -288,7 +288,7 @@ def export_stripe_metering_task(date_str: str = None) -> Dict:
         if date_str:
             export_date = datetime.strptime(date_str, "%Y-%m-%d").date()
         else:
-            export_date = (datetime.utcnow() - timedelta(days=1)).date()
+            export_date = (datetime.now(timezone.utc) - timedelta(days=1)).date()
 
         logger.info(f"Starting Stripe metering export for {export_date}")
         result = export_usage_to_stripe(db, export_date, dry_run=False)

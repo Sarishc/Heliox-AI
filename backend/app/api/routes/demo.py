@@ -572,7 +572,7 @@ def seed_demo_data(
         logger.error("Demo seed failed: %s", exc, exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Demo seed failed: {exc}",
+            detail="Demo seed failed",
         )
 
     # Optional: LoadTest key

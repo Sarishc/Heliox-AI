@@ -17,12 +17,14 @@ const protectedRoutes = [
   "/onboarding",
   "/optimization",
   "/reconciliation",
+  "/settings/ingestion-errors",
   "/recommendations",
   "/reports",
   "/roi",
   "/settings",
   "/settings/authentication",
   "/settings/integrations",
+  "/settings/members",
 ];
 
 const publicRoutes = [

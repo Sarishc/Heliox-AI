@@ -1,7 +1,6 @@
 """API routes for integrations."""
 
 import logging
-from datetime import datetime
 from typing import Any, Dict, List, Union
 from uuid import UUID
 
@@ -76,7 +75,7 @@ async def test_aws_credentials(
         logger.error(f"AWS credential test failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Credential test failed: {str(e)}",
+            detail="Credential test failed because of an unexpected error",
         )
 
 
@@ -150,24 +149,10 @@ async def connect_aws(
     logger.info(f"Created AWS integration connection {connection.id} for team {auth_ctx.team_id}")
     record_change(db, auth_ctx, "integration_added", {"provider": connection.provider.value, "name": connection.name})
 
-    # Trigger initial sync
-    from app.tasks.integration_tasks import run_integration_sync
-    from app.integrations.models import IntegrationSyncRun
-    from datetime import datetime
+    # If it can't be queued, the scheduler tries again
+    from app.tasks.integration_tasks import queue_sync
 
-    sync_run = IntegrationSyncRun(
-        connection_id=connection.id,
-        started_at=datetime.utcnow(),
-        status=SyncStatus.RUNNING,
-        triggered_by="initial",
-    )
-
-    db.add(sync_run)
-    db.commit()
-    db.refresh(sync_run)
-
-    # Trigger async sync
-    run_integration_sync.delay(str(connection.id), str(sync_run.id))
+    queue_sync(db, connection, "initial")
 
     # Return response with masked config
     decrypted_config = encryption.decrypt_config(connection.config_encrypted)
@@ -416,22 +401,14 @@ async def trigger_sync(
             detail=f"Integration provider '{connection.provider}' is not available",
         )
 
-    # Create sync run
-    sync_run = IntegrationSyncRun(
-        connection_id=connection.id,
-        started_at=datetime.utcnow(),
-        status=SyncStatus.RUNNING,
-        triggered_by="manual",
-    )
+    from app.tasks.integration_tasks import queue_sync
 
-    db.add(sync_run)
-    db.commit()
-    db.refresh(sync_run)
-
-    # Trigger async Celery task
-    from app.tasks.integration_tasks import run_integration_sync
-
-    run_integration_sync.delay(str(connection.id), str(sync_run.id))
+    sync_run = queue_sync(db, connection, "manual")
+    if sync_run.status == SyncStatus.FAILED:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The sync couldn't be started. Try again in a few minutes.",
+        )
 
     logger.info(f"Triggered sync for connection {connection.id}, run {sync_run.id}")
 
@@ -652,7 +629,7 @@ async def test_gcp_credentials(
         logger.error(f"GCP credential test failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Credential test failed: {str(e)}",
+            detail="Credential test failed because of an unexpected error",
         )
 
 
@@ -698,7 +675,7 @@ async def test_azure_credentials(
         logger.error(f"Azure credential test failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Credential test failed: {str(e)}",
+            detail="Credential test failed because of an unexpected error",
         )
 
 
@@ -763,20 +740,10 @@ async def connect_azure(
     logger.info(f"Created Azure integration connection {connection.id} for team {auth_ctx.team_id}")
     record_change(db, auth_ctx, "integration_added", {"provider": connection.provider.value, "name": connection.name})
 
-    sync_run = IntegrationSyncRun(
-        connection_id=connection.id,
-        started_at=datetime.utcnow(),
-        status=SyncStatus.RUNNING,
-        triggered_by="initial",
-    )
+    # If it can't be queued, the scheduler tries again
+    from app.tasks.integration_tasks import queue_sync
 
-    db.add(sync_run)
-    db.commit()
-    db.refresh(sync_run)
-
-    from app.tasks.integration_tasks import run_integration_sync
-
-    run_integration_sync.delay(str(connection.id), str(sync_run.id))
+    queue_sync(db, connection, "initial")
 
     decrypted_config = encryption.decrypt_config(connection.config_encrypted)
     safe_config = integration.get_display_config(decrypted_config)
@@ -870,24 +837,10 @@ async def connect_gcp(
     logger.info(f"Created GCP integration connection {connection.id} for team {auth_ctx.team_id}")
     record_change(db, auth_ctx, "integration_added", {"provider": connection.provider.value, "name": connection.name})
 
-    # Trigger initial sync
-    from app.tasks.integration_tasks import run_integration_sync
-    from app.integrations.models import IntegrationSyncRun
-    from datetime import datetime
+    # If it can't be queued, the scheduler tries again
+    from app.tasks.integration_tasks import queue_sync
 
-    sync_run = IntegrationSyncRun(
-        connection_id=connection.id,
-        started_at=datetime.utcnow(),
-        status=SyncStatus.RUNNING,
-        triggered_by="initial",
-    )
-
-    db.add(sync_run)
-    db.commit()
-    db.refresh(sync_run)
-
-    # Trigger async sync
-    run_integration_sync.delay(str(connection.id), str(sync_run.id))
+    queue_sync(db, connection, "initial")
 
     # Return response with masked config
     decrypted_config = encryption.decrypt_config(connection.config_encrypted)

@@ -1,9 +1,10 @@
 """Onboarding endpoints for self-serve setup."""
 
+from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -34,10 +35,21 @@ router = APIRouter()
 
 
 def _data_received(db: Session, team_id) -> dict:
-    """When the team's first and latest cost/usage rows arrived, and how many cost days exist."""
+    """
+    When the team's first and latest cost/usage rows arrived, and how many cost days exist.
+
+    A large team has hundreds of thousands of usage rows, so only those of its first day and last week are
+    read. The agent reports the current day, so these are the first and the latest to arrive.
+    """
+    usage = db.query(func.min(UsageSnapshot.date), func.max(UsageSnapshot.date))
+    first_day, last_day = usage.filter(UsageSnapshot.team_id == team_id).one()
+    arrived = [(CostSnapshot, CostSnapshot.team_id == team_id)]
+    if first_day is not None:
+        edges = or_(UsageSnapshot.date == first_day, UsageSnapshot.date > last_day - timedelta(days=7))
+        arrived.append((UsageSnapshot, and_(UsageSnapshot.team_id == team_id, edges)))
     first, last = None, None
-    for model in (CostSnapshot, UsageSnapshot):
-        lo, hi = db.query(func.min(model.created_at), func.max(model.updated_at)).filter(model.team_id == team_id).one()
+    for model, rows in arrived:
+        lo, hi = db.query(func.min(model.created_at), func.max(model.updated_at)).filter(rows).one()
         if lo is not None and (first is None or lo < first):
             first = lo
         if hi is not None and (last is None or hi > last):

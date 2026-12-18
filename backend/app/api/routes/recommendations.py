@@ -104,12 +104,12 @@ def get_recommendations(
             detail="end_date must be >= start_date",
         )
 
-    # Check if date range is too large (limit to 90 days for performance)
+    # A year at most, leap years included
     days_diff = (end_date - start_date).days
-    if days_diff > 90:
+    if days_diff > 366:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Date range cannot exceed 90 days",
+            detail="Date range cannot exceed one year",
         )
 
     try:

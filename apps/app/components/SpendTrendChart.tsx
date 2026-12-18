@@ -108,15 +108,12 @@ export default function SpendTrendChart({ startDate, endDate }: SpendTrendChartP
 
       try {
         const { fetchJson } = await import("@/lib/api");
-        const snapshots = await fetchJson<
+        const spend = await fetchJson<
           Array<{ date: string; cost_usd: number }>
-        >(`/api/v1/costs/?start_date=${startDate}&end_date=${endDate}`);
+        >(`/api/v1/costs/daily?start_date=${startDate}&end_date=${endDate}`);
         if (cancelled) return;
 
-        const byDate: Record<string, number> = {};
-        for (const s of snapshots) {
-          byDate[s.date] = (byDate[s.date] || 0) + Number(s.cost_usd);
-        }
+        const byDate = Object.fromEntries(spend.map((s) => [s.date, s.cost_usd]));
         const days = eachDayOfInterval({
           start: parseISO(startDate),
           end: parseISO(endDate),

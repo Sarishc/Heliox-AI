@@ -36,10 +36,11 @@ from typing import Any, AsyncGenerator, Optional
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.core.db import get_db
+from app.core.db import SessionLocal, get_db
 from app.core.events import (
     MAX_CONNS_PER_TEAM,
     acquire_conn_slot,
@@ -60,7 +61,7 @@ RECONNECT_MS = 5000
 # ── Auth: accepts X-API-Key header OR JWT session cookie ─────────────────────
 
 
-async def _resolve_team_id(
+def _resolve_team_id(
     request: Request,
     db: Session = Depends(get_db),
 ) -> UUID:
@@ -78,44 +79,28 @@ async def _resolve_team_id(
         if api_key:
             return get_effective_team_id(api_key)
 
-    # 2. Try JWT session cookie (browser EventSource)
-    from app.auth.cookie_auth import (
-        get_token_from_cookie_or_header,
-        is_token_blacklisted,
-    )
-    from app.auth.security import SECRET_KEY
-    from app.auth.session_scope import session_allowed
-    from app.crud import user as crud_user
-    import jwt
-    from jwt import PyJWTError as JWTError
+    # 2. Try the session cookie (browser EventSource)
+    from app.auth.team_resolution import _session_team
 
-    token = get_token_from_cookie_or_header(request)
-    if token and not is_token_blacklisted(token):
-        try:
-            payload = jwt.decode(
-                token,
-                SECRET_KEY,
-                algorithms=["HS256"],
-                options={"require": ["exp", "sub"]},
-            )
-            email = payload.get("sub")
-            if email:
-                user = crud_user.get_by_email(db, email=email)
-                if user and user.is_active and session_allowed(db, payload, user):
-                    from app.auth.team_resolution import select_session_team
-
-                    team_id = select_session_team(db, user, request.headers.get("X-Team-Id"))
-                    if team_id:
-                        return team_id
-        except HTTPException:
-            raise  # a team the user is not a member of, or a malformed X-Team-Id
-        except (JWTError, Exception):
-            pass
+    ctx = _session_team(request, db)
+    if ctx:
+        return ctx.team_id
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Authentication required. Provide X-API-Key header or a valid session.",
     )
+
+
+def _still_allowed(request: Request, team_id: UUID) -> bool:
+    """Whether the caller could open this stream again now: not signed out, idle, disabled, moved or revoked."""
+    db = SessionLocal()
+    try:
+        return _resolve_team_id(request, db) == team_id
+    except HTTPException:
+        return False  # also when Redis is down: the browser reconnects once it is back
+    finally:
+        db.close()
 
 
 # ── SSE stream helpers ────────────────────────────────────────────────────────
@@ -291,6 +276,9 @@ async def event_stream(
                     break
                 # Every ping renews the lease; if it lapsed and the team filled up meanwhile, stop
                 if chunk.startswith("id: ping-") and acquire_conn_slot(team_id_str, conn_id) is False:
+                    break
+                # Checked at every ping and before every event, so nothing is sent after the session ends
+                if chunk.startswith("id: ") and not await run_in_threadpool(_still_allowed, request, team_id):
                     break
                 yield chunk
         finally:

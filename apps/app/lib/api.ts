@@ -5,6 +5,7 @@
  * Uses httpOnly cookies for auth - no token storage in localStorage.
  */
 
+import { goToLogin } from "@/lib/session";
 import { isDemoMode } from "./demo-mode";
 
 // ── Demo block modal integration ─────────────────────────────────────────────
@@ -87,17 +88,6 @@ function getCsrfToken(): string | null {
 }
 
 /**
- * Redirect to login on 401 (expired/missing session).
- */
-function redirectToLogin(): void {
-  if (typeof window === "undefined") return;
-  const current = window.location.pathname;
-  if (current !== "/login" && current !== "/signup") {
-    window.location.href = `/login?redirect=${encodeURIComponent(current)}`;
-  }
-}
-
-/**
  * Fetch from API with credentials (cookies), retry logic, and error handling.
  *
  * - credentials: 'include' sends httpOnly auth cookie (no tokens in localStorage)
@@ -137,7 +127,7 @@ export async function fetchApi(
     if (response.status === 401 && !skipAuthRedirect) {
       // Don't redirect in demo mode — let components handle 401 gracefully
       if (!isDemoMode()) {
-        redirectToLogin();
+        goToLogin();
         throw new Error("Session expired. Redirecting to login.");
       }
       throw new Error("Demo mode: API not available.");

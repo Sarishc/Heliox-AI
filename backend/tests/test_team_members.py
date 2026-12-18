@@ -9,7 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.auth.security import create_access_token, get_password_hash
+from app.auth.security import get_password_hash
+from app.auth.sessions import open_session
 from app.core.db import get_db
 from app.main import app
 from app.models.audit_log import AuditLog
@@ -49,7 +50,7 @@ def team(db_session: Session):
         member = TeamMember(team_id=team_obj.id, user_id=user.id, role=role)
         db_session.add(member)
         db_session.flush()
-        token = create_access_token({"sub": user.email})
+        token = open_session(user)
         people[name] = {
             "member_id": str(member.id),
             "user_id": str(user.id),
@@ -114,13 +115,6 @@ def test_an_admin_cannot_touch_the_owner_role(client, db_session, team):
         f"/api/v1/teams/{team_id}/members/{p['admin']['member_id']}", json={"role": "owner"}, headers=admin
     )
     assert promote_self.status_code == 403
-    new_user = db_session.query(User).filter_by(email="other@example.com").one()
-    add_owner = client.post(
-        f"/api/v1/teams/{team_id}/members",
-        json={"team_id": team_id, "user_id": str(new_user.id), "role": "owner"},
-        headers=admin,
-    )
-    assert add_owner.status_code == 403
     assert _members(db_session, team_id) == {
         "owner@example.com": TeamRole.OWNER,
         "admin@example.com": TeamRole.ADMIN,
@@ -154,3 +148,51 @@ def test_an_admin_may_manage_other_admins_and_viewers(client, db_session, team):
     assert demoted.status_code == 200, demoted.text
     assert client.delete(f"/api/v1/teams/{team_id}/members/{p['admin']['member_id']}", headers=admin).status_code == 204
     assert _members(db_session, team_id) == {"owner@example.com": TeamRole.OWNER, "viewer@example.com": TeamRole.ADMIN}
+
+
+def test_nobody_is_added_to_a_team_without_accepting_an_invite(client, db_session, team):
+    """HLX-097: knowing someone's user id is not enough, even for the owner."""
+    team_id, p = team
+    before = _members(db_session, team_id)
+
+    added = client.post(
+        f"/api/v1/teams/{team_id}/members",
+        json={"team_id": team_id, "user_id": p["other"]["user_id"], "role": "viewer"},
+        headers=p["owner"]["auth"],
+    )
+
+    assert added.status_code == 405
+    assert _members(db_session, team_id) == before
+
+
+def _invite(client, team_id, who, email, role):
+    return client.post(f"/api/v1/teams/{team_id}/invites", json={"email": email, "role": role}, headers=who["auth"])
+
+
+def test_an_existing_user_joins_by_accepting_an_invite(client, db_session, team):
+    team_id, p = team
+    invite = _invite(client, team_id, p["admin"], "other@example.com", "viewer")
+    assert invite.status_code == 201, invite.text
+    assert "other@example.com" not in _members(db_session, team_id)
+    token = invite.json()["invite_link"].rsplit("/", 1)[1]
+
+    not_them = client.post(
+        f"/api/v1/invite/{token}/accept", json={"email": "other@example.com"}, headers=p["viewer"]["auth"]
+    )
+    assert not_them.status_code == 400
+    accepted = client.post(
+        f"/api/v1/invite/{token}/accept", json={"email": "other@example.com"}, headers=p["other"]["auth"]
+    )
+
+    assert accepted.status_code == 200, accepted.text
+    assert _members(db_session, team_id)["other@example.com"] == TeamRole.VIEWER
+
+
+def test_only_an_owner_can_invite_an_owner(client, db_session, team):
+    """Otherwise an admin could make themselves owner by inviting a second address of their own."""
+    team_id, p = team
+    refused = _invite(client, team_id, p["admin"], "admin+second@example.com", "owner")
+    assert refused.status_code == 403
+    assert "owner" in refused.json()["message"].lower()
+    assert _invite(client, team_id, p["admin"], "colleague@example.com", "admin").status_code == 201
+    assert _invite(client, team_id, p["owner"], "cofounder@example.com", "owner").status_code == 201

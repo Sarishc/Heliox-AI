@@ -23,6 +23,7 @@ import {
   ChevronDown,
   PiggyBank,
   Scale,
+  FileWarning,
   KeyRound,
   Gauge,
   X,
@@ -70,6 +71,7 @@ const navigationSections: NavSection[] = [
     defaultOpen: true,
     items: [
       { label: "Integrations", href: "/settings/integrations", icon: <Blocks     className="h-[15px] w-[15px]" /> },
+      { label: "Ingestion Errors", href: "/settings/ingestion-errors", icon: <FileWarning className="h-[15px] w-[15px]" /> },
       { label: "Sign-in & SSO", href: "/settings/authentication", icon: <KeyRound className="h-[15px] w-[15px]" /> },
       { label: "Billing",      href: "/billing",               icon: <CreditCard  className="h-[15px] w-[15px]" /> },
       { label: "Usage",        href: "/billing/usage",         icon: <Gauge       className="h-[15px] w-[15px]" /> },

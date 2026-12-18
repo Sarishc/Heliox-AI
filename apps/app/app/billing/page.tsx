@@ -59,8 +59,8 @@ interface Subscription {
   stripe_subscription_id: string | null;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
-  limits: any;
-  features: any;
+  limits: PricingPlan["limits"];
+  features: PricingPlan["features"];
 }
 
 /** The server has no payment provider, or no price for the plan. Any other 503 is a passing outage. */
@@ -95,7 +95,7 @@ function BillingContent() {
       ]);
       setPlans(plansData);
       setSubscription(subData);
-    } catch (err: any) {
+    } catch (err) {
       setLoadFailure({ reason: reasonOf(err) });
     } finally {
       setLoading(false);
@@ -121,11 +121,11 @@ function BillingContent() {
       );
 
       window.location.href = response.checkout_url;
-    } catch (err: any) {
+    } catch (err) {
       if (cannotSellOnline(err)) {
         setBillingUnavailable(true);
       } else {
-        setError(err.message || "Failed to start checkout");
+        setError(reasonOf(err) || "Failed to start checkout");
       }
       setUpgrading(null);
     }
@@ -147,9 +147,9 @@ function BillingContent() {
 
       // Same tab: a tab opened after the request is blocked as a popup. Stripe links back here.
       window.location.href = response.portal_url;
-    } catch (err: any) {
+    } catch (err) {
       if (cannotSellOnline(err)) setBillingUnavailable(true);
-      else setError(err.message || "Failed to open customer portal");
+      else setError(reasonOf(err) || "Failed to open customer portal");
     }
   }
 

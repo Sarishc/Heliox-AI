@@ -17,6 +17,9 @@ import {
   Filter,
 } from "lucide-react";
 
+/** One field of a row, by column key. */
+const cell = (row: object, key: string): unknown => (row as Record<string, unknown>)[key];
+
 export interface EnterpriseColumn<T> {
   key: string;
   label: string;
@@ -27,7 +30,7 @@ export interface EnterpriseColumn<T> {
   className?: string;
 }
 
-interface EnterpriseTableProps<T extends Record<string, any>> {
+interface EnterpriseTableProps<T extends object> {
   data: T[];
   columns: EnterpriseColumn<T>[];
   searchable?: boolean;
@@ -40,7 +43,7 @@ interface EnterpriseTableProps<T extends Record<string, any>> {
   tags?: string[];
 }
 
-export function EnterpriseTable<T extends Record<string, any>>({
+export function EnterpriseTable<T extends object>({
   data,
   columns,
   searchable = true,
@@ -73,8 +76,8 @@ export function EnterpriseTable<T extends Record<string, any>>({
     if (!sortKey) return filteredData;
 
     return [...filteredData].sort((a, b) => {
-      const aVal = a[sortKey];
-      const bVal = b[sortKey];
+      const aVal = cell(a, sortKey);
+      const bVal = cell(b, sortKey);
 
       if (aVal === bVal) return 0;
 
@@ -104,10 +107,6 @@ export function EnterpriseTable<T extends Record<string, any>>({
     }
   };
 
-  // Reset to page 1 when search changes
-  useMemo(() => {
-    setCurrentPage(1);
-  }, [search]);
 
   const paddingClass = dense ? "py-1.5 px-2.5" : "py-2 px-3";
 
@@ -134,7 +133,10 @@ export function EnterpriseTable<T extends Record<string, any>>({
               aria-label={searchPlaceholder}
               placeholder={searchPlaceholder}
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1); // a new search starts on page 1
+              }}
               className="
                 w-full pl-10 pr-4 py-2 
                 bg-heliox-bg border border-heliox-border rounded-lg
@@ -227,7 +229,7 @@ export function EnterpriseTable<T extends Record<string, any>>({
                       >
                         {column.render
                           ? column.render(item)
-                          : String(item[column.key] ?? "-")}
+                          : String(cell(item, column.key) ?? "-")}
                       </td>
                     ))}
                   </tr>

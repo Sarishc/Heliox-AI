@@ -13,7 +13,16 @@ interface SharedReportResponse {
     end_date: string;
     sections: string[];
   };
-  data: Record<string, any>;
+  data: SharedReportData;
+}
+
+/** The sections a shared report can hold; each is present only when the report includes it. */
+interface SharedReportData {
+  overview_kpis?: Record<string, string | number | null>;
+  daily_spend?: { date: string; spend_usd: number }[];
+  top_models?: { model_name: string; total_cost_usd: number }[];
+  top_recommendations?: { title: string; type: string; estimated_savings_usd: number }[];
+  [section: string]: unknown;
 }
 
 export default function SharedReportPage({ params }: { params: Promise<{ token: string }> }) {
@@ -89,7 +98,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-lg font-semibold text-slate-900">Daily Spend</h2>
             <div className="mt-4 space-y-2 text-sm text-slate-600">
-              {report.data.daily_spend.map((row: any) => (
+              {report.data.daily_spend.map((row) => (
                 <div key={row.date} className="flex justify-between">
                   <span>{row.date}</span>
                   <span>${row.spend_usd}</span>
@@ -103,7 +112,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-lg font-semibold text-slate-900">Top Models</h2>
             <div className="mt-4 space-y-2 text-sm text-slate-600">
-              {report.data.top_models.map((row: any) => (
+              {report.data.top_models.map((row) => (
                 <div key={row.model_name} className="flex justify-between">
                   <span>{row.model_name}</span>
                   <span>${row.total_cost_usd}</span>
@@ -117,7 +126,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-lg font-semibold text-slate-900">Top Recommendations</h2>
             <div className="mt-4 space-y-3 text-sm text-slate-600">
-              {report.data.top_recommendations.map((row: any) => (
+              {report.data.top_recommendations.map((row) => (
                 <div key={row.title} className="rounded-lg border border-slate-200 p-3">
                   <p className="font-medium text-slate-800">{row.title}</p>
                   <p className="text-xs text-slate-500">

@@ -23,20 +23,17 @@ export function TeamGuard({ children }: { children: React.ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   const [signedIn, setSignedIn] = useState(false);
   useSessionActivity(signedIn);
+  // Public pages need no session check
+  const isPublic = PUBLIC_PATHS.some((p) => pathname?.startsWith(p));
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (PUBLIC_PATHS.some((p) => pathname?.startsWith(p))) {
-      setReady(true);
-      return;
-    }
+    if (typeof window === "undefined" || isPublic) return;
 
     // NOTE: demo mode (heliox_demo_mode localStorage flag) only controls which
     // DATA is displayed (demo data vs real data). It does NOT bypass authentication.
     // All protected routes must still pass the /api/v1/me check regardless of demo mode.
 
     let cancelled = false;
-    setFailed(false);
     fetchApi("/api/v1/me", { skipAuthRedirect: true })
       .then(async (response) => {
         if (cancelled) return;
@@ -64,6 +61,7 @@ export function TeamGuard({ children }: { children: React.ReactNode }) {
           return;
         }
         setSignedIn(true);
+        setFailed(false);
         setReady(true);
       })
       .catch(() => {
@@ -73,20 +71,23 @@ export function TeamGuard({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [pathname, attempt]);
+  }, [pathname, isPublic, attempt]);
 
-  if (!ready && failed) {
+  if (!isPublic && !ready && failed) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center" role="alert">
         <p>We couldn&apos;t reach Heliox. Check your connection and try again.</p>
-        <button type="button" className="auth-primary px-5" onClick={() => setAttempt((n) => n + 1)}>
+        <button type="button" className="auth-primary px-5" onClick={() => {
+            setFailed(false);
+            setAttempt((n) => n + 1);
+          }}>
           Try again
         </button>
       </div>
     );
   }
 
-  if (!ready) {
+  if (!isPublic && !ready) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600" />

@@ -14,11 +14,12 @@ from __future__ import annotations
 
 import logging
 import statistics
+from collections.abc import Collection
 from contextlib import nullcontext
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import event, insert, update
+from sqlalchemy import Insert, event, insert, update
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
@@ -43,6 +44,7 @@ def _now() -> datetime:
 
 def _ensure_row(conn, team_id: UUID) -> None:
     name = conn.dialect.name
+    stmt: Insert
     if name == "postgresql":
         stmt = postgresql.insert(TeamActivation).values(team_id=team_id).on_conflict_do_nothing()
     elif name == "sqlite":
@@ -154,7 +156,7 @@ def forget_cache() -> None:
     _known.clear()
 
 
-def summary(db: Session, exclude_team_ids: set[UUID] = frozenset()) -> dict:
+def summary(db: Session, exclude_team_ids: Collection[UUID] = frozenset()) -> dict:
     """How many teams reached each step, and the median hours from sign-up to it."""
     rows = [r for r in db.query(TeamActivation).all() if r.team_id not in exclude_team_ids]
     signed = [r for r in rows if r.signed_up_at is not None]

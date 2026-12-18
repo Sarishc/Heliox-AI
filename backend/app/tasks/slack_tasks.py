@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import logging
 from datetime import date, datetime, timedelta, timezone
-from typing import Awaitable, Callable, Optional
+from typing import Any, Callable, Coroutine, Optional
 from uuid import UUID
 
 from redis.exceptions import RedisError
@@ -144,7 +144,7 @@ def _daily_per_anomalies(db: Session, team_id: UUID) -> str:
 def _already_sent(key: str) -> bool:
     try:
         client = get_redis()
-        return client is not None and client.exists(key) > 0
+        return client is not None and bool(client.exists(key))
     except RedisError as e:
         logger.warning(f"Could not check whether an alert was already sent, sending it: {e}")
         return False
@@ -162,7 +162,7 @@ def _mark_sent(key: str) -> None:
 def _run_for_teams(
     task,
     what: str,
-    send: Callable[[Session, UUID], Awaitable[bool]],
+    send: Callable[[Session, UUID], Coroutine[Any, Any, bool]],
     team_ids: Optional[list[str]] = None,
     once_per: Optional[Callable[[Session, UUID], str]] = None,
     **task_kwargs,

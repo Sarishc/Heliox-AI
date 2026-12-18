@@ -17,6 +17,7 @@ const protectedRoutes = [
   "/onboarding",
   "/optimization",
   "/reconciliation",
+  "/settings/ingestion-errors",
   "/recommendations",
   "/reports",
   "/roi",

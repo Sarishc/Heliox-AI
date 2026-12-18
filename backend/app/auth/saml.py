@@ -381,6 +381,8 @@ def _get_or_create_user_saml(
         default_role = TeamRole(saml_config.default_role)
     except ValueError:
         pass
+    if default_role == TeamRole.OWNER:  # saved before owner stopped being an allowed default
+        default_role = TeamRole.ADMIN
 
     user = User(
         email=email,

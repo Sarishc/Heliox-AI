@@ -236,7 +236,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
                 className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
               />
               <p className="text-xs text-gray-500 mt-1">
-                Tag key for mapping costs to Heliox teams (e.g., "Team", "Department")
+                Import only costs with this tag, together with the values below (e.g., "Team")
               </p>
             </div>
 
@@ -252,7 +252,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
                 className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
               />
               <p className="text-xs text-gray-500 mt-1">
-                Comma-separated tag values to filter (leave empty for all values)
+                Comma-separated tag values to import (leave empty to import all costs)
               </p>
             </div>
 

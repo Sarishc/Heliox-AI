@@ -4,7 +4,7 @@ import hashlib
 import json
 import logging
 import secrets
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -413,7 +413,7 @@ def _upsert_saml_identity(
         identity.provider_user_id = _saml_subject(team_id, provider_user_id)
         identity.email = email
         identity.name = name
-        identity.last_login_at = datetime.utcnow()
+        identity.last_login_at = datetime.now(timezone.utc)
     else:
         identity = OAuthIdentity(
             team_id=team_id,
@@ -423,7 +423,7 @@ def _upsert_saml_identity(
             email=email,
             email_verified=True,
             name=name,
-            last_login_at=datetime.utcnow(),
+            last_login_at=datetime.now(timezone.utc),
         )
         db.add(identity)
     db.commit()

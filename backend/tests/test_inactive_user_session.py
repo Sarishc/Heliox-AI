@@ -5,6 +5,9 @@ stays valid until it expires. Every session team-resolution path must check
 User.is_active, or a removed employee keeps reading their team's spend.
 """
 
+import hashlib
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -22,8 +25,42 @@ from app.auth.team_resolution import (
 from app.core.db import get_db
 from app.main import app
 from app.models.team import Team
+from app.models.team_invite import TeamInvite
 from app.models.team_member import TeamMember, TeamRole
 from app.models.user import User
+
+
+def test_inactive_session_gets_401_not_400(client: TestClient, db_session: Session):
+    """The web app signs out on 401; a 400 left a deactivated person on a broken page."""
+    _, token = _member(db_session, active=False)
+    for path in ("/api/v1/alerts/webhook", "/api/v1/alerts/email"):
+        response = client.get(path, headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 401, (path, response.text)
+
+
+def test_inactive_person_cannot_accept_an_invite(client: TestClient, db_session: Session):
+    user, session = _member(db_session, active=False)
+    team = Team(name="Inviting team")
+    db_session.add(team)
+    db_session.flush()
+    token = "invite-token-for-an-inactive-person"
+    db_session.add(
+        TeamInvite(
+            team_id=team.id,
+            email=user.email,
+            role="viewer",
+            token_hash=hashlib.sha256(token.encode()).hexdigest(),
+            expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+        )
+    )
+    db_session.commit()
+    response = client.post(
+        f"/api/v1/invite/{token}/accept",
+        json={"email": user.email, "password": "Another-Passw0rd!"},
+        headers={"Authorization": f"Bearer {session}"},
+    )
+    assert response.status_code in (400, 401), response.text
+    assert db_session.query(TeamMember).filter(TeamMember.team_id == team.id).count() == 0
 
 
 @pytest.fixture

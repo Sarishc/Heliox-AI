@@ -248,7 +248,7 @@ async def update_saml_config(
         saml_config.enabled = request_data.enabled
         saml_config.default_role = request_data.default_role
     else:
-        from datetime import datetime
+        from datetime import datetime, timezone
         from uuid import uuid4
 
         saml_config = TeamSamlConfig(
@@ -259,8 +259,8 @@ async def update_saml_config(
             idp_x509_cert=cert,
             enabled=request_data.enabled,
             default_role=request_data.default_role,
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
         )
         db.add(saml_config)
 

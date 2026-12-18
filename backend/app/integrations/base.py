@@ -2,9 +2,11 @@
 
 import logging
 from abc import ABC, abstractmethod
-from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from enum import Enum
+
+if TYPE_CHECKING:
+    from app.integrations.daily_costs import SyncProgress
 
 logger = logging.getLogger(__name__)
 
@@ -135,9 +137,9 @@ class IntegrationBase(ABC):
         pass
 
     @abstractmethod
-    async def sync(self, team_id: str, last_sync_at: Optional[datetime] = None) -> Dict[str, Any]:
+    async def sync(self, team_id: str, progress: Optional["SyncProgress"] = None) -> Dict[str, Any]:
         """
-        Perform data synchronization.
+        Perform data synchronization. `progress` says what earlier syncs of the connection imported.
 
         Returns:
             { "records_fetched": int, "records_saved": int, "records_skipped": int, "errors": [] }

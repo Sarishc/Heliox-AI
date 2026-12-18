@@ -14,9 +14,8 @@ from app.models.team_api_key import TeamAPIKey
 from app.schemas.assistant import AssistantQueryRequest, AssistantQueryResponse
 from app.services.assistant import AssistantQueryService
 
-logger = logging.getLogger(__name__)
-
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.post(
@@ -34,7 +33,7 @@ def query_assistant(
     try:
         response = service.handle(team_id=team_id, question=payload.question)
     except Exception as exc:
-        logger.error(f"Assistant query failed: {exc}", exc_info=True)
+        logger.error("Assistant query failed: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail="The assistant could not answer this question") from exc
     record_api_usage(db, team_id=team_id, endpoint="assistant_query")
     return response

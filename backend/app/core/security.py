@@ -2,7 +2,7 @@
 
 import logging
 import secrets
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import Depends, Header, HTTPException, status
@@ -149,7 +149,7 @@ def _get_team_api_key_by_value(x_api_key: str, db: Session, request_id: str) -> 
         )
 
     # Update last_used_at
-    api_key.last_used_at = datetime.utcnow()
+    api_key.last_used_at = datetime.now(timezone.utc)
     db.commit()
 
     # Log successful authentication (without sensitive data)

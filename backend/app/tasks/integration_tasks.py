@@ -1,14 +1,18 @@
 """Celery tasks for integration syncs."""
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from functools import partial
 from uuid import UUID
 
 
+from sqlalchemy.orm import Session
+
 from app.celery_app import celery_app
 from app.core.db import get_db
-from app.core.single_run import single_run
-from app.integrations.base import IntegrationProvider, IntegrationStatus, SyncStatus
+from app.core.single_run import single_run, try_lock
+from app.integrations.base import IntegrationProvider, IntegrationStatus, IntegrationSyncError, SyncStatus
+from app.integrations.daily_costs import SyncProgress, imported_until
 from app.integrations.encryption import get_encryption
 from app.integrations.models import IntegrationConnection, IntegrationSyncRun
 from app.integrations.registry import integration_registry
@@ -18,6 +22,45 @@ logger = logging.getLogger(__name__)
 # A run is RUNNING from the moment it is queued, so this covers the wait for a worker as well as the
 # sync itself (at most 5 minutes). Older runs were abandoned and no longer hold up the next sync.
 SYNC_RUN_STALE_AFTER = timedelta(hours=2)
+
+
+class SyncOvertaken(IntegrationSyncError):
+    """Another sync of the connection saved first. Nothing is wrong with the connection."""
+
+
+def _imported_until(metrics: dict) -> datetime:
+    return imported_until(date.fromisoformat(metrics["date_range"]["end"]))
+
+
+def _remembered(db: Session, connection_id: UUID) -> dict | None:
+    """What the connection's latest sync added for the latest days, so that this one can correct it."""
+    recent = IntegrationSyncRun.metrics_json["recent"]
+    latest = (
+        db.query(IntegrationSyncRun.metrics_json)
+        .filter(IntegrationSyncRun.connection_id == connection_id, recent["from"].as_string().isnot(None))
+        .order_by(IntegrationSyncRun.finished_at.desc())
+        .first()
+    )
+    return latest[0]["recent"] if latest else None
+
+
+def _save_progress(
+    db: Session, metrics: dict, *, connection_id: UUID, sync_run_id: UUID, started_from: datetime | None
+) -> None:
+    """Runs in the transaction that saves the costs, and cancels it if another sync got there first."""
+    db.query(IntegrationSyncRun).filter(IntegrationSyncRun.id == sync_run_id).update(
+        {"metrics_json": metrics, "finished_at": datetime.now(timezone.utc)}
+    )
+    moved = (
+        db.query(IntegrationConnection)
+        .filter(
+            IntegrationConnection.id == connection_id,
+            IntegrationConnection.last_successful_sync_at.is_not_distinct_from(started_from),
+        )
+        .update({"last_successful_sync_at": _imported_until(metrics)}, synchronize_session=False)
+    )
+    if not moved:
+        raise SyncOvertaken("Another sync of this connection finished meanwhile", operation="sync")
 
 
 @celery_app.task(bind=True, max_retries=3)
@@ -31,6 +74,8 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
     """
     logger.info(f"Starting integration sync for connection {connection_id}, run {sync_run_id}")
 
+    # Two syncs of one connection at once would both import the same days
+    lock, may_run = try_lock(f"integration-sync:{connection_id}")
     db = next(get_db())
 
     try:
@@ -47,6 +92,17 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
             logger.error(f"Sync run {sync_run_id} not found")
             return
 
+        if sync_run.status != SyncStatus.RUNNING:
+            logger.warning(f"Sync run {sync_run_id} already finished; not running it again")
+            return
+
+        if not may_run:
+            sync_run.status = SyncStatus.FAILED
+            sync_run.error = "Another sync of this connection was already running"
+            sync_run.finished_at = datetime.now(timezone.utc)
+            db.commit()
+            return
+
         # Get integration class
         provider = IntegrationProvider(connection.provider)
         integration_class = integration_registry.get(provider)
@@ -56,7 +112,7 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
             logger.error(error_msg)
             sync_run.status = SyncStatus.FAILED
             sync_run.error = error_msg
-            sync_run.finished_at = datetime.utcnow()
+            sync_run.finished_at = datetime.now(timezone.utc)
             db.commit()
             return
 
@@ -69,23 +125,29 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
         try:
             import asyncio
 
-            metrics = asyncio.run(
-                integration.sync(
-                    team_id=str(connection.team_id),
-                    last_sync_at=connection.last_successful_sync_at,
-                )
+            progress = SyncProgress(
+                last_successful_sync_at=connection.last_successful_sync_at,
+                remembered=_remembered(db, connection.id),
+                save=partial(
+                    _save_progress,
+                    connection_id=connection.id,
+                    sync_run_id=sync_run.id,
+                    started_from=connection.last_successful_sync_at,
+                ),
             )
+            metrics = asyncio.run(integration.sync(team_id=str(connection.team_id), progress=progress))
 
             # Update sync run
             sync_run.status = SyncStatus.SUCCESS
             sync_run.metrics_json = metrics
-            sync_run.finished_at = datetime.utcnow()
+            sync_run.finished_at = datetime.now(timezone.utc)
 
             # Update connection
             connection.status = IntegrationStatus.ACTIVE
-            connection.last_sync_at = datetime.utcnow()
-            connection.last_successful_sync_at = datetime.utcnow()
+            connection.last_sync_at = datetime.now(timezone.utc)
+            connection.last_successful_sync_at = _imported_until(metrics)
             connection.last_error = None
+            db.commit()  # before the metering below, whose own failure rolls this session back
 
             # Record ingestion usage for billing
             records_saved = metrics.get("records_saved", 0) if metrics else 0
@@ -134,12 +196,16 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
             sync_run.status = SyncStatus.FAILED
             sync_run.error = str(sync_error)
             sync_run.error_details = {"error_type": type(sync_error).__name__}
-            sync_run.finished_at = datetime.utcnow()
+            sync_run.finished_at = datetime.now(timezone.utc)
+
+            if isinstance(sync_error, SyncOvertaken):
+                db.commit()
+                return
 
             # Update connection
             connection.status = IntegrationStatus.ERROR
             connection.last_error = str(sync_error)
-            connection.last_sync_at = datetime.utcnow()
+            connection.last_sync_at = datetime.now(timezone.utc)
 
             # SSE: notify team of sync failure
             try:
@@ -170,13 +236,15 @@ def run_integration_sync(self, connection_id: str, sync_run_id: str):
             if sync_run:
                 sync_run.status = SyncStatus.FAILED
                 sync_run.error = f"Critical error: {str(e)}"
-                sync_run.finished_at = datetime.utcnow()
+                sync_run.finished_at = datetime.now(timezone.utc)
                 db.commit()
         except:
             pass
 
     finally:
         db.close()
+        if lock is not None:
+            lock.close()  # ends the transaction, which releases the lock
 
 
 @celery_app.task
@@ -198,14 +266,15 @@ def run_scheduled_syncs():
 
         # Query for connections where:
         # - auto_sync_enabled = True
-        # - status = ACTIVE
+        # - status = ACTIVE or ERROR
         # - last_sync_at is None OR (now - last_sync_at) >= sync_interval_minutes
 
         connections = (
             db.query(IntegrationConnection)
             .filter(
                 IntegrationConnection.auto_sync_enabled == True,
-                IntegrationConnection.status == IntegrationStatus.ACTIVE,
+                # One failure must not end automatic syncs: a connection in error is tried again
+                IntegrationConnection.status.in_([IntegrationStatus.ACTIVE, IntegrationStatus.ERROR]),
                 IntegrationConnection.deleted_at.is_(None),
             )
             .all()

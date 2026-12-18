@@ -37,5 +37,6 @@ class TeamMemberListItem(BaseModel):
     user_id: UUID
     email: str
     full_name: str | None = None
+    is_you: bool = Field(False, description="This member is the signed-in user")
     role: TeamRole
     created_at: datetime

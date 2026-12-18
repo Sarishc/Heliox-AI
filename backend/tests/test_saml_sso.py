@@ -131,12 +131,12 @@ def test_saml_config_sensitive_fields_not_exposed(client: TestClient, team_with_
 
 def test_saml_can_not_be_set_to_make_new_members_owners(client: TestClient, team_with_saml) -> None:
     """HLX-097: whoever controls the IdP could otherwise make a second account of theirs owner."""
-    from app.core.security import create_access_token
+    from app.auth.sessions import open_session
 
     team, owner, _ = team_with_saml
     resp = client.put(
         "/api/v1/teams/sso/saml",
-        headers={"Authorization": f"Bearer {create_access_token({'sub': owner.email})}", "X-Team-Id": str(team.id)},
+        headers={"Authorization": f"Bearer {open_session(owner)}", "X-Team-Id": str(team.id)},
         json={
             "idp_entity_id": "http://test.okta.com",
             "idp_sso_url": "https://test.okta.com/sso",

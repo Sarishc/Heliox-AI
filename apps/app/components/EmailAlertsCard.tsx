@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Mail } from "lucide-react";
+import { LoadError, reasonOf } from "@/components/ui/LoadError";
 import { fetchJson } from "@/lib/api";
 import { isDemoMode } from "@/lib/demoData";
 
@@ -23,6 +24,8 @@ export default function EmailAlertsCard() {
   const [status, setStatus] = useState<EmailAlertsResponse | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailure, setLoadFailure] = useState<{ reason: string | null } | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const load = async () => {
@@ -31,6 +34,7 @@ export default function EmailAlertsCard() {
         setStatus({ team_id: "demo-team", enabled: true, recipient_count: 3, masked_recipients: "a***@acme.com, f***@acme.com, +1 more" });
         return;
       }
+      setLoadFailure(null);
       try {
         const me = await fetchJson<MeResponse>("/api/v1/me");
         setTeamId(me.team_id);
@@ -40,13 +44,14 @@ export default function EmailAlertsCard() {
           );
           setStatus(res);
         }
-      } catch {
+      } catch (err) {
         setTeamId(null);
         setStatus(null);
+        setLoadFailure({ reason: reasonOf(err) });
       }
     };
     load();
-  }, []);
+  }, [attempt]);
 
   const saveEmailAlerts = async () => {
     if (!teamId) return;
@@ -101,6 +106,9 @@ export default function EmailAlertsCard() {
     }
   };
 
+  if (loadFailure) {
+    return <LoadError what="Email alerts" reason={loadFailure.reason} onRetry={() => setAttempt((n) => n + 1)} />;
+  }
   if (!teamId) return null;
 
   return (
@@ -154,7 +162,7 @@ export default function EmailAlertsCard() {
       </div>
 
       {message && <p className="mt-3 text-xs text-emerald-600">{message}</p>}
-      {error && <p className="mt-3 text-xs text-rose-600">{error}</p>}
+      {error && <p role="alert" className="mt-3 text-xs text-rose-600">{error}</p>}
     </div>
   );
 }

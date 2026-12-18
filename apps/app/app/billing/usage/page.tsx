@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { LoadError } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { fetchJson } from "@/lib/api";
 
@@ -95,9 +96,7 @@ function UsageContent() {
       <div>
         <div className="max-w-7xl mx-auto">
           <h1 className="text-3xl font-bold mb-6">Usage & Billing</h1>
-          <div className="bg-red-50 border border-red-200 rounded p-4">
-            <p className="text-red-800">{error}</p>
-          </div>
+          <LoadError what="Your usage" reason={error} onRetry={loadUsage} />
         </div>
       </div>
     );

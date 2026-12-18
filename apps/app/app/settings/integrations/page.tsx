@@ -16,6 +16,7 @@ import {
   ExternalLink,
   Cloud,
 } from "lucide-react";
+import { LoadError, reasonOf } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
@@ -24,7 +25,6 @@ import { Badge } from "@/components/ui/Badge";
 import { Modal, ConfirmDialog } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { fetchJson } from "@/lib/api";
-import { isDemoMode } from "@/lib/demoData";
 
 // Existing forms
 import CostCsvUploadCard from "@/components/CostCsvUploadCard";
@@ -93,6 +93,8 @@ function IntegrationsContent() {
   const [showGCPForm, setShowGCPForm] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
+  const [loadFailure, setLoadFailure] = useState<{ reason: string | null } | null>(null);
+
   const { showSuccess, showError, showInfo } = useToast();
 
   useEffect(() => {
@@ -123,6 +125,7 @@ function IntegrationsContent() {
 
   async function loadData() {
     setLoading(true);
+    setLoadFailure(null);
     try {
       const [availableData, connectionsResponse] = await Promise.all([
         fetchJson<AvailableIntegration[]>("/api/v1/integrations/available"),
@@ -132,26 +135,7 @@ function IntegrationsContent() {
       setConnections(connectionsResponse?.connections ?? []);
       await loadHealth();
     } catch (err: any) {
-      console.error("Failed to load integrations:", err);
-      if (!isDemoMode()) showError("Failed to load", err.message || "Could not load integrations");
-      // Set mock data for demo
-      setAvailable([
-        {
-          provider: "aws_cost_explorer",
-          display_name: "AWS Cost Explorer",
-          description: "Import costs from AWS Cost Explorer API",
-          enabled: true,
-          config_schema: {},
-        },
-        {
-          provider: "gcp_billing_bigquery",
-          display_name: "GCP BigQuery",
-          description: "Import costs from GCP BigQuery billing export",
-          enabled: true,
-          config_schema: {},
-        },
-      ]);
-      setConnections([]);
+      setLoadFailure({ reason: reasonOf(err) });
     } finally {
       setLoading(false);
     }
@@ -199,6 +183,10 @@ function IntegrationsContent() {
         ]}
       />
 
+      {loadFailure ? (
+        <LoadError className="mb-8" what="Your integrations" reason={loadFailure.reason} onRetry={loadData} />
+      ) : (
+      <>
       {/* Available Integrations */}
       <div id="available-integrations" />
       <Card className="mb-8">
@@ -293,6 +281,9 @@ function IntegrationsContent() {
           )}
         </CardContent>
       </Card>
+
+      </>
+      )}
 
       <CostCsvUploadCard />
 

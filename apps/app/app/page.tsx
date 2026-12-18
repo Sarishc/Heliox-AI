@@ -11,6 +11,7 @@ import {
   Zap,
   ArrowRight,
 } from "lucide-react";
+import { LoadError, reasonOf } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { ExecutiveKPIStrip } from "@/components/ui/ExecutiveKPIStrip";
 import { EnterpriseTable, EnterpriseColumn } from "@/components/ui/EnterpriseTable";
@@ -119,6 +120,7 @@ function DashboardContent() {
   const [idleJobs, setIdleJobs] = useState<IdleJobData[]>([]);
   // hasData tracks whether the real API returned any cost records
   const [hasData, setHasData] = useState<boolean | null>(null);
+  const [loadFailure, setLoadFailure] = useState<{ reason: string | null } | null>(null);
 
   useEffect(() => {
     loadDashboardData();
@@ -127,6 +129,7 @@ function DashboardContent() {
 
   const loadDashboardData = async () => {
     setLoading(true);
+    setLoadFailure(null);
     await new Promise((resolve) => setTimeout(resolve, 600));
 
     if (isDemo) {
@@ -149,6 +152,14 @@ function DashboardContent() {
         const teams = teamsData.status === "fulfilled" ? teamsData.value : [];
         const models = modelsData.status === "fulfilled" ? modelsData.value : [];
 
+        // A failed request says nothing about the account: never call it empty
+        const failed = [kpiData, teamsData, modelsData].find((result) => result.status === "rejected");
+        if (failed) {
+          setLoadFailure({ reason: reasonOf(failed.reason) });
+          setLoading(false);
+          return;
+        }
+
         const dataExists = kpis.length > 0 || teams.length > 0 || models.length > 0;
         setHasData(dataExists);
 
@@ -158,9 +169,8 @@ function DashboardContent() {
           setTopModels(models);
           setIdleJobs([]);
         }
-      } catch {
-        // API unavailable — treat as no data
-        setHasData(false);
+      } catch (error) {
+        setLoadFailure({ reason: reasonOf(error) });
       }
     }
 
@@ -357,8 +367,8 @@ function DashboardContent() {
     },
   ];
 
-  // Non-demo user with no integrations / no data yet
-  if (!isDemo && !loading && hasData === false) {
+  // Nothing to show: no data yet, or it couldn't be loaded
+  if (!isDemo && !loading && (loadFailure || hasData === false)) {
     return (
       <div className="space-y-8">
         <div
@@ -386,6 +396,9 @@ function DashboardContent() {
             </h1>
           </div>
         </div>
+        {loadFailure ? (
+          <LoadError what="Your cost overview" reason={loadFailure.reason} onRetry={loadDashboardData} />
+        ) : (
         <div className="text-center py-16">
           <Plug
             className="w-12 h-12 mx-auto mb-4"
@@ -403,6 +416,7 @@ function DashboardContent() {
             Connect cloud provider
           </Link>
         </div>
+        )}
       </div>
     );
   }

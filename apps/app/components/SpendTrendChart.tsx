@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadError } from "@/components/ui/LoadError";
 import { useEffect, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 import Link from "next/link";
@@ -91,6 +92,7 @@ export default function SpendTrendChart({ startDate, endDate }: SpendTrendChartP
   const [data, setData] = useState<DailySpend[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -137,14 +139,12 @@ export default function SpendTrendChart({ startDate, endDate }: SpendTrendChartP
     return () => {
       cancelled = true;
     };
-  }, [startDate, endDate]);
+  }, [startDate, endDate, attempt]);
 
   if (loading) return <ChartSkeleton />;
   if (error) {
     return (
-      <p role="alert" className="py-12 text-center text-sm text-rose-600">
-        Could not load daily spend: {error}
-      </p>
+      <LoadError what="Daily spend" reason={error} onRetry={() => setAttempt((n) => n + 1)} />
     );
   }
   if (data.length === 0) {

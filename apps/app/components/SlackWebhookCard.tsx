@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Slack } from "lucide-react";
+import { LoadError, reasonOf } from "@/components/ui/LoadError";
 import { fetchJson } from "@/lib/api";
 import { isDemoMode } from "@/lib/demoData";
 
@@ -22,6 +23,8 @@ export default function SlackWebhookCard() {
   const [status, setStatus] = useState<WebhookResponse | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailure, setLoadFailure] = useState<{ reason: string | null } | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const load = async () => {
@@ -30,6 +33,7 @@ export default function SlackWebhookCard() {
         setStatus({ team_id: "demo-team", configured: true, masked_webhook_url: "https://hooks.slack.com/services/T***/***/***" });
         return;
       }
+      setLoadFailure(null);
       try {
         const me = await fetchJson<MeResponse>("/api/v1/me");
         setTeamId(me.team_id);
@@ -39,13 +43,14 @@ export default function SlackWebhookCard() {
           );
           setStatus(response);
         }
-      } catch {
+      } catch (err) {
         setTeamId(null);
         setStatus(null);
+        setLoadFailure({ reason: reasonOf(err) });
       }
     };
     load();
-  }, []);
+  }, [attempt]);
 
   const saveWebhook = async () => {
     if (!teamId) return;
@@ -85,6 +90,9 @@ export default function SlackWebhookCard() {
     }
   };
 
+  if (loadFailure) {
+    return <LoadError what="Slack alerts" reason={loadFailure.reason} onRetry={() => setAttempt((n) => n + 1)} />;
+  }
   if (!teamId) return null;
 
   return (
@@ -135,7 +143,7 @@ export default function SlackWebhookCard() {
       </div>
 
       {message && <p className="mt-3 text-xs text-emerald-600">{message}</p>}
-      {error && <p className="mt-3 text-xs text-rose-600">{error}</p>}
+      {error && <p role="alert" className="mt-3 text-xs text-rose-600">{error}</p>}
     </div>
   );
 }

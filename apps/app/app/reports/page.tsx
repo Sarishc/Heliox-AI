@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { format, subDays } from "date-fns";
+import { LoadError, reasonOf } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { errorMessage, fetchApi, fetchJson } from "@/lib/api";
 
@@ -72,6 +73,7 @@ function ReportsContent() {
   // The report whose share links are listed, and those links
   const [sharing, setSharing] = useState<{ report: SavedReport; links: ShareLink[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailure, setLoadFailure] = useState<{ reason: string | null } | null>(null);
 
   /** Runs an action and shows why it failed, if it does. */
   const attempt = async (what: string, action: () => Promise<void>) => {
@@ -85,11 +87,12 @@ function ReportsContent() {
 
   const loadReports = async () => {
     setLoading(true);
+    setLoadFailure(null);
     try {
       const data = await fetchJson<SavedReport[]>("/api/v1/reports");
       setReports(data);
     } catch (err) {
-      setError(`Couldn't load your reports. ${err instanceof Error ? err.message : ""}`.trim());
+      setLoadFailure({ reason: reasonOf(err) });
     } finally {
       setLoading(false);
     }
@@ -415,7 +418,8 @@ function ReportsContent() {
               )}
             </div>
           ))}
-          {!reports.length && !loading && (
+          {loadFailure && <LoadError what="Your reports" reason={loadFailure.reason} onRetry={loadReports} />}
+          {!reports.length && !loading && !loadFailure && (
             <div className="text-sm text-slate-500">No saved reports yet.</div>
           )}
         </div>

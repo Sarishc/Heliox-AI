@@ -190,6 +190,6 @@ test.describe.serial("write-capable feature surfaces", () => {
     await page.goto("/settings");
     await page.getByPlaceholder("Key name").fill(keyName);
     await page.getByRole("button", { name: "Create key" }).click();
-    await expect(page.getByText("New API key created. Save it now.")).toBeVisible();
+    await expect(page.getByText("New API key created. Save it now: it isn't shown again.")).toBeVisible();
   });
 });

@@ -107,9 +107,8 @@ async def get_sso_settings(
 
     settings = get_settings()
     google_oauth_configured = bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
-    saml_config = (
-        db.query(TeamSamlConfig).filter(TeamSamlConfig.team_id == team.id, TeamSamlConfig.enabled == True).first()
-    )
+    # Configured, even if switched off: the settings page must not offer a blank form over it
+    saml_config = db.query(TeamSamlConfig).filter(TeamSamlConfig.team_id == team.id).first()
     return SSOSettingsResponse(
         team_id=str(team.id),
         sso_enabled=team.sso_enabled,
@@ -180,9 +179,8 @@ async def update_sso_settings(
 
     settings = get_settings()
     google_oauth_configured = bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
-    saml_config = (
-        db.query(TeamSamlConfig).filter(TeamSamlConfig.team_id == team.id, TeamSamlConfig.enabled == True).first()
-    )
+    # Configured, even if switched off: the settings page must not offer a blank form over it
+    saml_config = db.query(TeamSamlConfig).filter(TeamSamlConfig.team_id == team.id).first()
     return SSOSettingsResponse(
         team_id=str(team.id),
         sso_enabled=team.sso_enabled,

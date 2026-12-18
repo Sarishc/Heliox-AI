@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadError } from "@/components/ui/LoadError";
 import { useEffect, useState } from "react";
 import {
   PieChart,
@@ -154,6 +155,7 @@ export default function CostByTeamChart({ startDate, endDate }: CostByTeamChartP
   const [data, setData] = useState<TeamCost[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -181,14 +183,12 @@ export default function CostByTeamChart({ startDate, endDate }: CostByTeamChartP
     };
 
     fetchData();
-  }, [startDate, endDate]);
+  }, [startDate, endDate, attempt]);
 
   if (loading) return <ChartSkeleton />;
   if (error) {
     return (
-      <p role="alert" className="py-12 text-center text-sm text-rose-600">
-        Could not load costs: {error}
-      </p>
+      <LoadError what="Costs by team" reason={error} onRetry={() => setAttempt((n) => n + 1)} />
     );
   }
   if (data.length === 0) {

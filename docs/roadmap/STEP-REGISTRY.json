@@ -1431,14 +1431,17 @@
       "depends_on": [
         "HLX-049"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "docs/product-audit/09 updated with fresh evidence",
-      "branch": null,
+      "branch": "docs/product-audit-roadmap",
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "Section 'Re-run 2026-12-18' appended to docs/product-audit/09. Backend suite on main eb52072: 1511 passed, 6 skipped on PostgreSQL 16 (UTC) + Redis, Python 3.11; 11 required checks success on eb52072."
+      ],
+      "review": "independent subagent reviewed the diff against registry and matrix: ids/PRs correct; overclaims found (L3 multi-team, L3 SSO, L5 revocation, L2 citation, L1 rows, deployment wording) and fixed in the doc"
     },
     {
       "id": "HLX-064",

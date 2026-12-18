@@ -160,7 +160,7 @@ the next unblocked step by priority, then by day.
 |---|---|---|---|---|
 | HLX-061 | P1 | Decide the pricing unit and enable Stripe metering in test mode | blocked | Needs owner decision |
 | HLX-062 | P2 | Publish terms, privacy policy and DPA | blocked | Business task |
-| HLX-063 | P0 | Re-run this audit on the new main and update the readiness levels | todo |  |
+| HLX-063 | P0 | Re-run this audit on the new main and update the readiness levels | in_progress | doc on state branch |
 
 ## Day 20
 

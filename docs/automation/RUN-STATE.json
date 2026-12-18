@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-17",
+  "updated": "2026-12-18",
   "baseline_commit": "177ea6a897c2265a5d055956bc32df74354da807",
   "schedule": {
     "status": "ACTIVE",
@@ -16,12 +16,14 @@
     "dst_check": "simulated 2026-12-08..2027-11-08: one working fire per day (17Z in PST, 16Z in PDT)",
     "double_run_guard": "run_claim: the first fire that sees 09 Pacific claims the Pacific date by pushing run_claim before any install; a later fire for the same date stops"
   },
-  "current_step": "HLX-078",
+  "current_step": "HLX-122",
   "last_run": {
-    "date": "2026-12-17",
+    "date": "2026-12-18",
     "kind": "scheduled",
-    "steps_attempted": [],
-    "notes": "No new step started: 10 automation PRs open (>8), 40 steps in_review. No PR merged since 12-16 (only main commit: #93 CI image refresh, CI files only). Required checks green on heads of #40,#67,#72,#80,#81,#82,#90,#91; #75 (stacked on #72) had no CI, so opened CI-only draft PR #107. Branches behind main only by #93 were not merged (no code overlap, checks already green). No test environment installed: no code changed. Next: when PRs merge, move steps to done; otherwise HLX-078/HLX-005 once PR load <=8."
+    "steps_attempted": [
+      "HLX-063"
+    ],
+    "notes": "Recorded #109 (HLX-051) and #110 (HLX-057) as in_review (CI green). HLX-063 re-audit written into docs/product-audit/09 on the state branch (reviewed); not a PR into main, status in_progress. Main eb52072: 1511 passed, 6 skipped. No code step started. State branch PR #24 is closed, and main lacks docs/automation, so the state branch is still used. Next: HLX-122, HLX-090, then merged-PR bookkeeping."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -44,16 +46,8 @@
     "HLX-065": null
   },
   "open_automation_prs": [
-    24,
-    40,
-    67,
-    72,
-    75,
-    80,
-    81,
-    82,
-    90,
-    91
+    109,
+    110
   ],
   "pr_stack": {
     "26": "main",

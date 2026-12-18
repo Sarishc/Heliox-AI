@@ -77,3 +77,75 @@ A level is reached only when every check in it and in the levels below is PASS o
 | Pricing unit decided and metering on | BLOCKED | owner decision (F-33) |
 | Live Stripe keys, tax and invoicing | NOT APPLICABLE until the above pass | — |
 | DPA / security questionnaire answers | BLOCKED | business task |
+
+
+---
+
+# Re-run 2026-12-18 (HLX-063)
+
+Commit `eb52072` (`main`). The tables above are the 2026-12-07 baseline and are kept as written.
+This section re-decides each check with fresh evidence. Evidence kinds:
+
+- **RAN** — this run executed it. Backend suite on `eb52072` against disposable PostgreSQL 16
+  (UTC) and Redis, Python 3.11, CI variables from `CLAUDE.md`: **1511 passed, 6 skipped, 0 failed**
+  (212 s). Required checks on `eb52072` (read via the check-runs API): Build Docker Image, Dependency Scan,
+  E2E Golden Path, Frontend Build, GPU Agent, Integration Tests, Lint, Quickstart Doc Test, Security
+  Scan, Type Check, Unit Tests — all `success`.
+- **MERGED** — the fix is on `main` through the PR named in `STEP-REGISTRY.json` (status `done`), with
+  its own tests, which the suite above ran. This run did not re-exercise the behaviour by hand.
+- **NOT RE-CHECKED** — no new evidence; the baseline result stands.
+
+Nothing here is verified in production: no step is recorded as `deployed`.
+
+## Summary
+
+| Level | 2026-12-07 | 2026-12-18 |
+|---|---|---|
+| L1 Developer-ready | PASS (one caveat) | **PASS** (caveat NOT RE-CHECKED) |
+| L2 Internal demo-ready | FAIL | **PASS on code** (all four checks MERGED; not hand-verified against a running app; L3–L5 rows that moved to PASS or PARTIAL are listed below, the level stays FAIL/BLOCKED because of the other rows) |
+| L3 Private beta | FAIL | **FAIL / BLOCKED** (real cloud account and GPU node still need access) |
+| L4 Public beta | FAIL | **FAIL / BLOCKED** (email delivery and policies) |
+| L5 Production-ready | FAIL / BLOCKED | **FAIL / BLOCKED** (deploy, backups, monitoring) |
+| L6 Commercial launch | FAIL / BLOCKED | **FAIL / BLOCKED** (Stripe re-run, pricing unit, DPA) |
+
+## Checks that changed
+
+| Level | Check | Was | Now | Evidence |
+|---|---|---|---|---|
+| L1 | Fresh clone installs and the backend suite runs; agent and CLI tests | PASS | PASS (suite) | RAN: backend suite 1511 passed on a fresh venv from requirements.txt. Agent/CLI tests not re-run here; CLI asyncio caveat fixed by HLX-044 (#100, MERGED) |
+| L1 | Local run without Docker documented | FAIL (minor) | NOT RE-CHECKED | — |
+| L1 | CI green on `main` | PASS | PASS | RAN: 11 checks `success` on `eb52072` |
+| L1 | Migrations single head | PASS | PASS | RAN: migration tests are in the 1511-pass suite, PostgreSQL |
+| L2 | Signup → onboarding → first data | FAIL | PASS | MERGED: HLX-010 (#28), HLX-049 golden-path e2e (#53); `E2E Golden Path` check `success` on `eb52072` |
+| L2 | No invented numbers for real accounts | FAIL | PASS | MERGED: HLX-012, HLX-013 (#30), HLX-060 (#87), HLX-077 (#74) |
+| L2 | Every main page loads without 4xx/5xx | FAIL | PASS (code) | MERGED: HLX-005 (#27), HLX-006/007/008 (#26; 007 is the share-link 500), HLX-077 (#74) |
+| L2 | Session survives a 1-hour demo | FAIL | PASS (code) | MERGED: HLX-019 (#90): active users stay signed in; an hour idle, or 12 hours after sign-in, ends the session (a demo with a long pause would be signed out) |
+| L3 | SSO cannot be used for account takeover | FAIL | PASS (code), partial | MERGED: HLX-004 (#29, the F-05 hardening port), HLX-118 (#79, SAML applies to one team). HLX-124 (#88) is a sign-in redirect guard. Not covered: HLX-122 (session limited to one team, SAML for two-team members) is `todo`. Each F-05 sub-check was not re-run by hand |
+| L3 | Production refuses unsafe URLs/secrets at boot | FAIL | PASS (code: refuses when ENV=production; no deployment checked) | MERGED: HLX-001 (#25), HLX-002 (#36), HLX-120 (#80) |
+| L3 | Multi-team users see the selected team only | FAIL | PASS (code), explicit-selection path only | MERGED: HLX-022 (#42, `6d135c5`). HLX-122 (a session reaches only the team it was opened for) is still `todo` |
+| L3 | One real cloud account connected and reconciled | BLOCKED | BLOCKED | HLX-039/040/041 need company-owned sandboxes |
+| L3 | Agent verified on a real GPU node | BLOCKED | BLOCKED | HLX-042 needs a GPU host |
+| L4 | RBAC matrix covers every mutating endpoint | FAIL | PASS | MERGED: HLX-024 (#45) |
+| L4 | API tests on PostgreSQL | FAIL | PASS | RAN: suite above ran on PostgreSQL; CI runs it (HLX-016, #39) |
+| L4 | Email verification and reset deliver in production | BLOCKED | BLOCKED | Local outbox exists (HLX-031, #50); production delivery needs a Resend domain |
+| L4 | Privacy policy and terms published | BLOCKED | BLOCKED | HLX-062, owner decision |
+| L5 | Repeatable, approved deploy with rollback | FAIL | FAIL | HLX-003/046 blocked on owner; no deploy run by this automation |
+| L5 | Backups and a tested restore | BLOCKED | BLOCKED | HLX-047 blocked |
+| L5 | Monitoring and alerting | BLOCKED | BLOCKED | HLX-048 blocked |
+| L5 | Session revocation on reset or deactivation | FAIL | PARTIAL (code) | MERGED: HLX-020 (#90, reset revokes sessions), HLX-021 (#35, is_active checked in session paths). Not covered: F-10's open points (no deactivation endpoint; API keys of a deactivated user, HLX-023 owner decision) |
+| L6 | Stripe test-mode flow re-verified on `main` | FAIL | FAIL | `/billing/plan` fix merged (HLX-009, #26); the test-mode run itself (HLX-033) is blocked: this sandbox cannot reach `api.stripe.com` (HTTP 403 from the agent proxy) |
+| L6 | Pricing unit decided, metering on | BLOCKED | BLOCKED | HLX-061, owner decision |
+| L6 | DPA / security questionnaire | BLOCKED | BLOCKED | HLX-062 |
+
+Unchanged rows (tenant isolation, abuse controls, encryption-key storage) keep their baseline results;
+the tenant-isolation sweep is now also a CI test (HLX-025, #44).
+
+## What blocks each level now
+
+- **L3:** a company-owned cloud sandbox per provider and a GPU host (owner access).
+- **L4:** a Resend sending domain; published terms and privacy policy.
+- **L5:** where production runs (HLX-003), then the deploy/rollback runbook, a restore drill and
+  monitoring (HLX-046–048, HLX-058).
+- **L6:** Stripe test-mode re-run (needs network access to Stripe), the pricing unit, the DPA.
+
+Open PRs not yet merged and therefore not counted above: #109 (HLX-051), #110 (HLX-057).

@@ -52,6 +52,7 @@ def run(monkeypatch, anomalies):
 
         monkeypatch.setattr(slack_tasks, sender, send)
         monkeypatch.setattr(slack_tasks, "_team_ids_with_alerts_enabled", lambda db: teams)
+        monkeypatch.setattr(slack_tasks, "_teams_for_weekly_report", lambda db, now: teams)  # HLX-094
         monkeypatch.setattr(task, "retry", retry)
         try:
             task.run(**({"team_ids": only} if only else {}))

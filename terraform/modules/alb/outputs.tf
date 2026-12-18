@@ -21,6 +21,9 @@ output "alb_zone_id" {
 output "target_group_arn" {
   description = "ARN of the target group"
   value       = aws_lb_target_group.api.arn
+
+  # ECS refuses a target group that no listener uses yet
+  depends_on = [aws_lb_listener.https]
 }
 
 output "alb_security_group_id" {

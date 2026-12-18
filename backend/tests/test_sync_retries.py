@@ -14,7 +14,7 @@ from test_cloud_integrations_e2e import AWS_CONFIG
 from test_cloud_sync_imports_once import NOW, _azure, _azure_page, _rows, clock, teams  # noqa: F401 - fixtures
 
 from app.core.db import get_db
-from app.core.security import create_access_token
+from app.auth.sessions import open_session
 from app.integrations.base import IntegrationProvider, IntegrationStatus, IntegrationSyncError, SyncStatus
 from app.integrations.models import IntegrationConnection, IntegrationSyncRun
 from app.integrations.transient import is_transient
@@ -308,7 +308,7 @@ def test_a_manual_sync_says_when_it_could_not_be_queued(db_session, connection, 
         response = TestClient(app).post(
             f"/api/v1/integrations/{connection.id}/sync",
             headers={
-                "Authorization": f"Bearer {create_access_token({'sub': owner.email})}",
+                "Authorization": f"Bearer {open_session(owner)}",
                 "X-Team-Id": str(connection.team_id),
             },
         )

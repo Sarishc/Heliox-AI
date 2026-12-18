@@ -6,6 +6,7 @@ import { Check, Loader2 } from "lucide-react";
 import { AuthField, AuthShell } from "@/components/auth/AuthShell";
 import { fetchJson } from "@/lib/api";
 import { setDemoMode } from "@/lib/demoData";
+import { forgetTeam } from "@/lib/team";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -54,6 +55,7 @@ export default function SignupPage() {
       });
       setDemoMode(false, false);
       setSuccess("Workspace created. Preparing your dashboard…");
+      forgetTeam(); // a choice left by someone else on this browser would be refused during onboarding
       window.setTimeout(() => window.location.assign("/onboarding"), 500);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to create your account.");

@@ -12,6 +12,7 @@ class AuditLogResponse(BaseModel):
     team_id: UUID
     actor_type: str
     actor_id: Optional[str] = None
+    actor_name: Optional[str] = Field(default=None, description="Email address or API key name")
     action: str
     metadata: dict = Field(validation_alias="event_metadata", serialization_alias="metadata")
     created_at: datetime

@@ -16,7 +16,8 @@ from starlette.requests import Request
 
 from app.api.routes.events import _resolve_team_id
 from app.auth.deps import get_current_user_optional
-from app.auth.security import create_access_token, get_password_hash
+from app.auth.security import get_password_hash
+from app.auth.sessions import open_session
 from app.auth.team_resolution import (
     get_team_api_key_or_session_optional,
     verify_team_api_key_or_session,
@@ -85,7 +86,7 @@ def _member(db_session: Session, *, active: bool) -> tuple[User, str]:
     db_session.flush()
     db_session.add(TeamMember(team_id=team.id, user_id=user.id, role=TeamRole.OWNER))
     db_session.commit()
-    return user, create_access_token({"sub": user.email})
+    return user, open_session(user)
 
 
 def _request(token: str) -> Request:
@@ -144,10 +145,10 @@ async def test_optional_resolution_keeps_active_user(db_session: Session):
     assert ctx is not None
 
 
-async def test_event_stream_refuses_inactive_user(db_session: Session):
+def test_event_stream_refuses_inactive_user(db_session: Session):
     _, token = _member(db_session, active=False)
     with pytest.raises(HTTPException) as exc:
-        await _resolve_team_id(_request(token), db_session)
+        _resolve_team_id(_request(token), db_session)
     assert exc.value.status_code == 401
 
 

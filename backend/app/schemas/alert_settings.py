@@ -20,6 +20,22 @@ def _webhook_field(check, value):
         raise PydanticCustomError("webhook_url_not_allowed", str(exc)) from None
 
 
+MAX_EMAIL_RECIPIENTS = 20
+
+
+def _checked_recipients(value: Optional[str]) -> Optional[str]:
+    """Comma-separated addresses, each once. Limited, as anyone's address can be typed here."""
+    if value is None or not value.strip():
+        return value
+    emails = list(dict.fromkeys(email.strip() for email in value.split(",") if email.strip()))
+    for email in emails:
+        if "@" not in email:
+            raise ValueError(f"Invalid email format: {email}")
+    if len(emails) > MAX_EMAIL_RECIPIENTS:
+        raise ValueError(f"At most {MAX_EMAIL_RECIPIENTS} email recipients")
+    return ", ".join(emails)
+
+
 class AlertSettingsBase(BaseModel):
     """Base schema for alert settings."""
 
@@ -36,28 +52,19 @@ class AlertSettingsBase(BaseModel):
         description="Slack webhook URL (stored securely, masked in responses)",
     )
 
-    @field_validator("email_recipients")
-    @classmethod
-    def validate_email_recipients(cls, v: Optional[str]) -> Optional[str]:
-        """Validate email recipients format."""
-        if v is None:
-            return v
-
-        # Basic validation - check for @ symbols
-        emails = [email.strip() for email in v.split(",")]
-        for email in emails:
-            if email and "@" not in email:
-                raise ValueError(f"Invalid email format: {email}")
-
-        return v
-
 
 class AlertSettingsCreate(AlertSettingsBase):
     """Schema for creating alert settings."""
 
     team_id: UUID = Field(..., description="Team ID")
 
-    # Only on request schemas: responses carry the masked value ("***abcd1234")
+    # Only on request schemas: a response carries the masked webhook ("***abcd1234"), and recipients saved
+    # before there was a limit
+    @field_validator("email_recipients")
+    @classmethod
+    def validate_email_recipients(cls, v: Optional[str]) -> Optional[str]:
+        return _checked_recipients(v)
+
     @field_validator("slack_webhook_url")
     @classmethod
     def check_slack_webhook_url(cls, v: Optional[str]) -> Optional[str]:
@@ -87,14 +94,7 @@ class AlertSettingsUpdate(BaseModel):
     @field_validator("email_recipients")
     @classmethod
     def validate_email_recipients(cls, v: Optional[str]) -> Optional[str]:
-        """Validate email recipients format (reuse AlertSettingsBase logic)."""
-        if v is None or not v.strip():
-            return v
-        emails = [e.strip() for e in v.split(",")]
-        for email in emails:
-            if email and "@" not in email:
-                raise ValueError(f"Invalid email format: {email}")
-        return v
+        return _checked_recipients(v)
 
 
 class AlertSettingsResponse(AlertSettingsBase):
@@ -151,15 +151,7 @@ class EmailAlertsRequest(BaseModel):
     @field_validator("email_recipients")
     @classmethod
     def validate_email_recipients(cls, v: Optional[str]) -> Optional[str]:
-        if v is None or not v.strip():
-            return None
-        emails = [e.strip() for e in v.split(",")]
-        for email in emails:
-            if not email:
-                continue
-            if "@" not in email:
-                raise ValueError(f"Invalid email format: {email}")
-        return v
+        return _checked_recipients(v)
 
     @model_validator(mode="after")
     def check_enable_email_recipients(self) -> "EmailAlertsRequest":

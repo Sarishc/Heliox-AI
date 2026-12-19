@@ -92,7 +92,12 @@ def require_team_access(
     """
     Require that a user is a member of the team with an allowed role.
     """
-    membership = db.query(TeamMember).filter(TeamMember.team_id == team_id, TeamMember.user_id == user.id).first()
+    only_team = getattr(user, "session_team", None)
+    membership = (
+        None
+        if only_team is not None and only_team != team_id
+        else db.query(TeamMember).filter(TeamMember.team_id == team_id, TeamMember.user_id == user.id).first()
+    )
     if not membership:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

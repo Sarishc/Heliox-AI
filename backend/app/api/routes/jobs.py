@@ -28,7 +28,11 @@ MUTATING_ROLES = [TeamRole.OWNER, TeamRole.ADMIN]
 
 
 def _member_team_ids(db: Session, user: User) -> List[UUID]:
-    return [m.team_id for m in db.query(TeamMember.team_id).filter(TeamMember.user_id == user.id).all()]
+    query = db.query(TeamMember.team_id).filter(TeamMember.user_id == user.id)
+    only_team = getattr(user, "session_team", None)
+    if only_team is not None:  # a session opened by one team's identity provider reads that team only
+        query = query.filter(TeamMember.team_id == only_team)
+    return [m.team_id for m in query.all()]
 
 
 def readable_team_ids(

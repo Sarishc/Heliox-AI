@@ -199,11 +199,10 @@ def test_another_teams_user_cannot_be_signed_in_by_email(db_session, team_with_s
     assert [m.team_id for m in db_session.query(TeamMember).filter_by(user_id=person.id)] == [other_team.id]
 
 
-def test_a_member_of_several_teams_cannot_use_one_teams_idp(db_session, team_with_saml, other_team) -> None:
+def test_a_member_of_several_teams_can_use_one_teams_idp(db_session, team_with_saml, other_team) -> None:
     team, _, config = team_with_saml
-    _user(db_session, "both@customer.com", team, other_team)
-    with pytest.raises(ValueError, match="several teams"):
-        _sign_in(db_session, team, config, "both@customer.com")
+    both = _user(db_session, "both@customer.com", team, other_team)
+    assert _sign_in(db_session, team, config, "both@customer.com").id == both.id
 
 
 def test_accounts_without_this_team_or_disabled_are_refused(db_session, team_with_saml) -> None:
@@ -343,50 +342,25 @@ def _reaches(client: TestClient, token: str) -> dict:
     }
 
 
-def test_a_saml_session_ends_when_the_account_joins_another_team(
+def test_a_saml_session_stays_one_team_when_the_account_joins_another_team(
     client, db_session, team_with_saml, other_team
 ) -> None:
-    from datetime import datetime, timedelta, timezone
-
-    from app.auth.sessions import open_session
-    from app.models.team_invite import TeamInvite, hash_invite_token
-
     team, _, config = team_with_saml
     email = "later@customer.com"
     idp_session = _saml_session(db_session, team, config, email)
     user = db_session.query(User).filter_by(email=email).one()
     client.cookies.clear()
-    assert client.get("/api/v1/teams/", headers=_bearer(idp_session)).status_code == 200
-
-    db_session.add(
-        TeamInvite(
-            team_id=other_team.id,
-            email=email,
-            role="admin",
-            token_hash=hash_invite_token("invite"),
-            expires_at=datetime.now(timezone.utc) + timedelta(days=1),
-        )
-    )
+    db_session.add(TeamMember(team_id=other_team.id, user_id=user.id, role=TeamRole.ADMIN))
     db_session.commit()
-    # The person proves the address by other means (a password reset), then accepts
-    own_session = open_session(user)
-    accepted = client.post("/api/v1/invite/invite/accept", headers=_bearer(own_session), json={"email": email})
-    assert accepted.status_code == 200, accepted.text
 
-    reached = _reaches(client, idp_session)
-    assert reached["user"] == 401 and reached["team"] == 401
-    assert reached["events"] == 401 and reached["exchange"] == 401
-    assert reached["optional user"] is False
-    from app.auth.team_resolution import get_team_api_key_or_session_optional
+    assert client.get("/api/v1/teams/", headers=_bearer(idp_session)).status_code == 200
+    me = client.get("/api/v1/me", headers=_bearer(idp_session)).json()
+    assert me["team_id"] == str(team.id)
+    other = {**_bearer(idp_session), "X-Team-Id": str(other_team.id)}
+    assert client.get("/api/v1/me", headers=other).status_code == 403
+    assert _saml_session(db_session, team, config, email)  # and signing in again still works
 
-    request = Request({"type": "http", "headers": [(b"authorization", f"Bearer {idp_session}".encode())]})
-    assert asyncio.run(get_team_api_key_or_session_optional(request, db_session)) is None
-    with pytest.raises(ValueError, match="several teams"):
-        _sign_in(db_session, team, config, email)
-    client.cookies.clear()
-    assert client.get("/api/v1/teams/", headers=_bearer(own_session)).status_code == 200
-
-    # Nor does it come back once the account is only in the other team
+    # It ends once the account is no longer in the team it was opened for
     db_session.query(TeamMember).filter_by(user_id=user.id, team_id=team.id).delete()
     db_session.commit()
     assert client.get("/api/v1/teams/", headers=_bearer(idp_session)).status_code == 401

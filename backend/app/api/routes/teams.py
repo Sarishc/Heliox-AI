@@ -53,14 +53,15 @@ def list_teams(
     """
     Retrieve teams.
     """
-    teams = (
+    query = (
         db.query(crud_team.model)
         .join(crud_team_member.model, crud_team_member.model.team_id == crud_team.model.id)
         .filter(crud_team_member.model.user_id == current_user.id)
-        .offset(skip)
-        .limit(limit)
-        .all()
     )
+    only_team = getattr(current_user, "session_team", None)
+    if only_team is not None:  # a session opened by one team's identity provider sees that team only
+        query = query.filter(crud_team.model.id == only_team)
+    teams = query.offset(skip).limit(limit).all()
     return teams
 
 

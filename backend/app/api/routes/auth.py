@@ -4,6 +4,7 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 from typing import Any
+from uuid import UUID
 
 from fastapi import (
     APIRouter,
@@ -19,7 +20,14 @@ from pydantic import BaseModel, EmailStr, field_validator
 from sqlalchemy.orm import Session
 
 from app.auth.cookie_auth import get_token_from_cookie_or_header
-from app.auth.sessions import close_session, open_session, record_activity, session_user, set_session_cookie
+from app.auth.sessions import (
+    close_session,
+    open_session,
+    record_activity,
+    session_user,
+    set_session_cookie,
+    switch_session,
+)
 from app.models.team import Team
 from app.models.team_member import TeamMember, TeamRole
 from app.auth.brute_force import (
@@ -232,6 +240,25 @@ def set_session(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
     set_session_cookie(response, body.token)
     return {"redirect": body.redirect or "/", "message": "Session established"}
+
+
+class SwitchTeamRequest(BaseModel):
+    team_id: UUID
+
+
+@router.post("/switch-team", summary="Open a new session for another of your teams")
+def switch_team(
+    body: SwitchTeamRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> Any:
+    """
+    A session opened through a team's identity provider reaches that team only. This ends it and opens a
+    new one for another team the person belongs to, unless that team needs its own identity provider.
+    """
+    set_session_cookie(response, switch_session(db, get_token_from_cookie_or_header(request), body.team_id))
+    return {"team_id": str(body.team_id), "message": "Session switched"}
 
 
 @router.post("/logout", summary="Invalidate session and clear auth cookie")

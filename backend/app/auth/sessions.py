@@ -20,7 +20,7 @@ from redis.exceptions import RedisError
 from sqlalchemy.orm import Session
 
 from app.auth.security import ALGORITHM, SECRET_KEY
-from app.auth.session_scope import ONLY_TEAM_CLAIM, session_allowed
+from app.auth.session_scope import ONLY_TEAM_CLAIM, claimed_team, session_allowed
 from app.core.cache import require_redis
 from app.core.config import get_settings
 from app.crud import user as crud_user
@@ -48,13 +48,14 @@ def _password_mark(user: User) -> str:
     return hmac.new(SECRET_KEY.encode(), f"session:{user.hashed_password}".encode(), hashlib.sha256).hexdigest()[:32]
 
 
-def open_session(user: User, only_team: Optional[UUID] = None) -> str:
-    """Sign a user in and return the session token. `only_team` limits the session to that team."""
+def open_session(user: User, only_team: Optional[UUID] = None, expires_at: Optional[int] = None) -> str:
+    """Sign a user in and return the session token. `only_team` limits the session to that team. `expires_at`
+    is only for a session that replaces another: it keeps the original 12-hour limit."""
     claims = {
         "sub": user.email,
         "sid": secrets.token_urlsafe(24),
         "pwd": _password_mark(user),
-        "exp": int(time.time()) + MAX_SECONDS,  # nothing issues a later one for this session
+        "exp": min(expires_at, int(time.time()) + MAX_SECONDS) if expires_at else int(time.time()) + MAX_SECONDS,
     }
     if only_team is not None:
         claims[ONLY_TEAM_CLAIM] = str(only_team)
@@ -89,7 +90,11 @@ def session_user(db: Session, token: Optional[str]) -> Optional[User]:
     user = crud_user.get_by_email(db, email=claims["sub"])
     if user is None or not user.is_active or not session_allowed(db, claims, user):
         return None
-    return user if hmac.compare_digest(str(claims["pwd"]), _password_mark(user)) else None
+    if not hmac.compare_digest(str(claims["pwd"]), _password_mark(user)):
+        return None
+    # Read by select_session_team and require_team_access; always set, as the same row can serve another session
+    user.session_team = claimed_team(claims)
+    return user
 
 
 def record_activity(db: Session, token: Optional[str]) -> bool:
@@ -118,3 +123,31 @@ def set_session_cookie(response: Response, token: str) -> None:
         samesite="lax",  # sent on top-level navigation, so links into the app and SSO redirects arrive signed in
         path="/",
     )
+
+
+def switch_session(db: Session, token: Optional[str], team_id: UUID) -> str:
+    """End a one-team session and open a new one for another team the user belongs to. Returns the new token."""
+    from app.models.team import Team
+    from app.models.team_member import TeamMember
+
+    user = session_user(db, token)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired. Please login again.")
+    if user.session_team is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This session already reaches all your teams. Send X-Team-Id to choose one.",
+        )
+    if db.query(TeamMember).filter(TeamMember.user_id == user.id, TeamMember.team_id == team_id).first() is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this team")
+    team = db.get(Team, team_id)
+    if team is not None and team.sso_enabled and team_id != user.session_team:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This team requires its own sign-in. Sign in through your team's identity provider.",
+        )
+    if team_id == user.session_team:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This session is already for that team.")
+    expires_at = int(_read(token)["exp"])  # switching never extends the 12 hours
+    close_session(token)
+    return open_session(user, only_team=team_id, expires_at=expires_at)

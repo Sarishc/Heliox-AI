@@ -53,6 +53,11 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.slack_tasks.send_weekly_report_task",
         "schedule": crontab(minute=0),
     },
+    # Monthly value report for the month just ended (HLX-090)
+    "monthly-value-report": {
+        "task": "app.tasks.slack_tasks.send_monthly_value_report_task",
+        "schedule": crontab(day_of_month=1, hour=9, minute=0),
+    },
     # Check burn rate every hour (8 AM - 8 PM)
     "check-burn-rate": {
         "task": "app.tasks.slack_tasks.check_burn_rate_task",

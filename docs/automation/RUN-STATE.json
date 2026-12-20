@@ -16,14 +16,14 @@
     "dst_check": "simulated 2026-12-08..2027-11-08: one working fire per day (17Z in PST, 16Z in PDT)",
     "double_run_guard": "run_claim: the first fire that sees 09 Pacific claims the Pacific date by pushing run_claim before any install; a later fire for the same date stops"
   },
-  "current_step": "HLX-090",
+  "current_step": "HLX-091",
   "last_run": {
-    "date": "2026-12-19",
+    "date": "2026-12-20",
     "kind": "scheduled",
     "steps_attempted": [
-      "HLX-122"
+      "HLX-090"
     ],
-    "notes": "HLX-122 in_review as #111 (full suite 1803 passed). #109 and #110 still open, CI green, no review comments. One step only: environment setup (Python 3.11 via uv, PostgreSQL 16, Redis) and a 6-minute suite. Next: HLX-090, HLX-091, then merged-PR bookkeeping."
+    "notes": "HLX-090 in_review as #112. #109-#111 open, all 15 checks green, no review comments. One step only. Next: HLX-091, then check merged PRs."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -48,7 +48,8 @@
   "open_automation_prs": [
     109,
     110,
-    111
+    111,
+    112
   ],
   "pr_stack": {
     "26": "main",

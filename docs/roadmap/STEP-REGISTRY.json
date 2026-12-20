@@ -2063,16 +2063,20 @@
         "HLX-089",
         "HLX-031"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Keeps the economic buyer engaged without logging in",
       "acceptance": "Report numbers match the API for a seeded month; delivered to the outbox (test)",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-090-monthly-value-report",
+      "pr": 112,
+      "evidence": [
+        "draft #112 at 56a4ca7 (base main); py3.11, PostgreSQL 16 UTC, Redis: tests/test_monthly_value_report.py 11 passed (hand-computed March: realized $6,400, spend $23,600; equals GET /recommendations/savings; outbox file checked)",
+        "full backend suite 1801 passed, 6 skipped on the commit before review fixes; after fixes 54 tests touching slack_tasks plus the new file pass (full suite not re-run: UNVERIFIED on the final commit); black clean; ruff only pre-existing E731"
+      ],
+      "review": "subagent review, 3 findings fixed (failed send lost, 2-day dedupe TTL, ambiguous label); known limit: cumulative 30-day figure can overlap two reports"
     },
     {
       "id": "HLX-091",

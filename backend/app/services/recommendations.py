@@ -1,6 +1,6 @@
 """Recommendation engine for Heliox-AI cost optimization."""
 
-from datetime import date, time
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Dict, List, Optional
 from uuid import UUID
 
@@ -43,10 +43,14 @@ class RecommendationEngine:
     LONG_RUNNING_REDUCTION = 0.20  # assumed runtime cut from optimising a long job
     OFF_PEAK_DISCOUNT = 0.10  # assumed discount from moving work off-peak
     DAYS_PER_MONTH = 30
+    FAILED_JOB_MIN_COUNT = 3  # fewer failures than this is bad luck, not a pattern
+    FAILED_JOB_AVOIDABLE = 0.50  # assumed share of failed-run spend that checkpointing/validation would save
+    STALE_JOB_THRESHOLD_HOURS = 48  # a job still "running" after this long may be stuck or forgotten
 
     # All the rules need. A team can have many thousands of jobs, and whole Job objects take far longer to load
     JOB_COLUMNS = (
         Job.job_id,
+        Job.team_id,
         Job.model_name,
         Job.provider,
         Job.gpu_type,
@@ -125,6 +129,16 @@ class RecommendationEngine:
             off_hours_recs = self._detect_off_hours_jobs(filters.start_date, filters.end_date, filters.team_id)
             recommendations.extend(off_hours_recs)
             logger.info(f"Generated {len(off_hours_recs)} off-hours recommendations")
+
+            # Rule 4: Detect repeated failed jobs
+            failed_recs = self._detect_failed_job_waste(filters.start_date, filters.end_date, filters.team_id)
+            recommendations.extend(failed_recs)
+            logger.info(f"Generated {len(failed_recs)} failed-job recommendations")
+
+            # Rule 5: Detect jobs that look stuck or forgotten
+            stale_recs = self._detect_stale_running_jobs(filters.start_date, filters.end_date, filters.team_id)
+            recommendations.extend(stale_recs)
+            logger.info(f"Generated {len(stale_recs)} stale-job recommendations")
 
             # Apply filters
             recommendations = self._apply_filters(recommendations, filters)
@@ -489,6 +503,181 @@ class RecommendationEngine:
         except Exception as e:
             logger.error(f"Error detecting off-hours opportunities: {e}", exc_info=True)
 
+        return recommendations
+
+    def _detect_failed_job_waste(
+        self, start_date: date, end_date: date, team_id: Optional[UUID] = None
+    ) -> List[Recommendation]:
+        """GPU time spent on failed jobs, one recommendation per team with at least 3 failures."""
+        recommendations: List[Recommendation] = []
+        try:
+            stmt = (
+                select(*self.JOB_COLUMNS)
+                .join(Team, Job.team_id == Team.id)
+                .where(
+                    func.date(Job.start_time) >= start_date,
+                    func.date(Job.start_time) <= end_date,
+                    Job.end_time.isnot(None),
+                    Job.status == "failed",
+                )
+            )
+            if team_id:
+                stmt = stmt.where(Job.team_id == team_id)
+
+            # Group by team id: team names are only unique per owner
+            by_team: Dict[object, list] = {}
+            for job in self.db.execute(stmt).all():
+                by_team.setdefault(job.team_id, []).append(job)
+
+            window_days = (end_date - start_date).days + 1
+            for jobs in by_team.values():
+                if len(jobs) < self.FAILED_JOB_MIN_COUNT:
+                    continue
+                team_name = jobs[0].team_name
+                total_hours = 0.0
+                spend = 0.0
+                rate_sources = set()
+                for job in jobs:
+                    hours = max((job.end_time - job.start_time).total_seconds(), 0) / 3600
+                    rate, source = self._rate(job.provider, job.gpu_type)
+                    total_hours += hours
+                    spend += hours * rate
+                    rate_sources.add(source)
+                savings = spend * self.FAILED_JOB_AVOIDABLE
+                measured = rate_sources == {"measured"}
+                recommendations.append(
+                    Recommendation(
+                        type=RecommendationType.FAILED_JOB_WASTE,
+                        title=f"Failed jobs are wasting GPU time for {team_name}",
+                        description=(
+                            f"Team '{team_name}' had {len(jobs)} failed jobs that used {total_hours:.1f} "
+                            f"GPU-hours (about ${spend:,.2f}). Checkpointing, input validation and a quick "
+                            f"smoke test before long runs could avoid roughly half of it, "
+                            f"about ${savings:,.2f}."
+                        ),
+                        severity=RecommendationSeverity.MEDIUM if spend >= 500 else RecommendationSeverity.LOW,
+                        estimated_savings_usd=round(savings, 2),
+                        window_days=window_days,
+                        estimated_monthly_savings_usd=self._monthly(savings, window_days),
+                        confidence="low",
+                        confidence_reason=(
+                            f"the {self.FAILED_JOB_AVOIDABLE:.0%} avoidable share is an assumption; "
+                            + (
+                                "failed runs are priced at your measured rates"
+                                if measured
+                                else "some or all runs use the default rate"
+                            )
+                        ),
+                        savings_basis=(
+                            f"{total_hours:.1f} GPU-hours (assumes 1 GPU per job) on failed runs costing "
+                            f"${spend:,.2f} x {self.FAILED_JOB_AVOIDABLE:.0%} avoidable = ${savings:,.2f}"
+                        ),
+                        action_steps=[
+                            "Open the failed jobs and group them by error (out-of-memory, bad input, preemption).",
+                            "Add checkpoint-and-resume and a short smoke test before long runs.",
+                            "Mark this recommendation applied so Heliox tracks the saving.",
+                        ],
+                        evidence=RecommendationEvidence(
+                            date_range={"start_date": str(start_date), "end_date": str(end_date)},
+                            team_name=team_name,
+                            hourly_rate_source="measured" if measured else "default",
+                            metadata={
+                                "failed_job_count": len(jobs),
+                                "failed_runtime_hours": round(total_hours, 2),
+                                "failed_spend_usd": round(spend, 2),
+                                "job_ids": [j.job_id for j in jobs[:10]],
+                            },
+                        ),
+                    )
+                )
+        except Exception as e:
+            logger.error(f"Error detecting failed-job waste: {e}", exc_info=True)
+        return recommendations
+
+    def _detect_stale_running_jobs(
+        self, start_date: date, end_date: date, team_id: Optional[UUID] = None
+    ) -> List[Recommendation]:
+        """Jobs still marked running more than 48 hours after they started (stuck or forgotten).
+
+        Only jobs that started inside the window are checked, like the other rules.
+        """
+        recommendations: List[Recommendation] = []
+        try:
+            # Measure to the end of the window, but never into the future
+            window_end = datetime.combine(end_date + timedelta(days=1), time.min)
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            reference = min(window_end, now)
+
+            stmt = (
+                select(*self.JOB_COLUMNS)
+                .join(Team, Job.team_id == Team.id)
+                .where(
+                    func.date(Job.start_time) >= start_date,
+                    func.date(Job.start_time) <= end_date,
+                    Job.end_time.is_(None),
+                    Job.status == "running",
+                )
+            )
+            if team_id:
+                stmt = stmt.where(Job.team_id == team_id)
+
+            window_days = (end_date - start_date).days + 1
+            for job in self.db.execute(stmt).all():
+                runtime_hours = (reference - job.start_time).total_seconds() / 3600
+                if runtime_hours <= self.STALE_JOB_THRESHOLD_HOURS:
+                    continue
+                avoidable_hours = runtime_hours - self.STALE_JOB_THRESHOLD_HOURS
+                rate, rate_source = self._rate(job.provider, job.gpu_type)
+                savings = avoidable_hours * rate
+                if runtime_hours >= 168:
+                    severity = RecommendationSeverity.HIGH
+                elif runtime_hours >= 96:
+                    severity = RecommendationSeverity.MEDIUM
+                else:
+                    severity = RecommendationSeverity.LOW
+                recommendations.append(
+                    Recommendation(
+                        type=RecommendationType.STALE_RUNNING_JOB,
+                        title=f"Job still running after {runtime_hours / 24:.1f} days: {job.model_name} ({job.team_name})",
+                        description=(
+                            f"Job {job.job_id} was marked running for {runtime_hours:.1f} hours as of {reference:%Y-%m-%d %H:%M} UTC. If it is "
+                            f"stuck or forgotten, stopping it would avoid about ${savings:,.2f} of GPU time."
+                        ),
+                        severity=severity,
+                        estimated_savings_usd=round(savings, 2),
+                        window_days=window_days,
+                        estimated_monthly_savings_usd=0.0,
+                        confidence="low",
+                        confidence_reason=(
+                            "Heliox cannot tell a stuck job from a long healthy one, or from a job that "
+                            f"finished without reporting; priced at the {rate_source} ${rate:,.2f}/GPU-hour"
+                        ),
+                        savings_basis=(
+                            f"{runtime_hours:.1f} h running - {self.STALE_JOB_THRESHOLD_HOURS} h threshold = "
+                            f"{avoidable_hours:.1f} h x ${rate:,.2f}/h = ${savings:,.2f} "
+                            "(assumes 1 GPU; one-off, not scaled to a month)"
+                        ),
+                        action_steps=[
+                            f"Check whether job {job.job_id} is still making progress (logs, loss curve, GPU use).",
+                            "If it is stuck or finished, stop it and report its final status to Heliox.",
+                            "Mark this recommendation applied so Heliox tracks the saving.",
+                        ],
+                        evidence=RecommendationEvidence(
+                            date_range={"start_date": str(start_date), "end_date": str(end_date)},
+                            hourly_rate_usd=round(rate, 2),
+                            hourly_rate_source=rate_source,
+                            job_id=job.job_id,
+                            job_runtime_hours=round(runtime_hours, 2),
+                            job_start_time=job.start_time,
+                            gpu_type=job.gpu_type,
+                            provider=job.provider,
+                            team_name=job.team_name,
+                            model_name=job.model_name,
+                        ),
+                    )
+                )
+        except Exception as e:
+            logger.error(f"Error detecting stale running jobs: {e}", exc_info=True)
         return recommendations
 
     def _determine_severity_by_waste(self, waste_percentage: float) -> RecommendationSeverity:

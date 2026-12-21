@@ -2098,7 +2098,7 @@
       "branch": "feature/HLX-091-more-recommendation-types",
       "pr": 113,
       "evidence": [
-        "commit 6520815; new file 11 tests pass; full backend suite 1801 passed, 6 skipped (Python 3.11, PostgreSQL 16 UTC, Redis) before review fixes; 56 recommendation/ROI/savings tests pass after fixes; black clean; ruff only existing E731"
+        "commits 6520815 and 0ad0c30; new file 11 tests; CI Unit Tests failed on 6520815 (aware datetimes on PostgreSQL), fixed in 0ad0c30; full backend suite on PostgreSQL 16 (UTC) + Redis: 1802 passed, 7 skipped; black clean; ruff only existing E731. Earlier SQLite-only runs were mislabelled PostgreSQL in the first report"
       ],
       "review": "independent subagent: no blocking findings; fixed team-name grouping, wording, test name, MEDIUM test; limits documented"
     },

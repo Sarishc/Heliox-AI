@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-18",
+  "updated": "2026-12-21",
   "baseline_commit": "177ea6a897c2265a5d055956bc32df74354da807",
   "schedule": {
     "status": "ACTIVE",
@@ -18,12 +18,12 @@
   },
   "current_step": "HLX-091",
   "last_run": {
-    "date": "2026-12-20",
+    "date": "2026-12-21",
     "kind": "scheduled",
     "steps_attempted": [
-      "HLX-090"
+      "HLX-091"
     ],
-    "notes": "HLX-090 in_review as #112. #109-#111 open, all 15 checks green, no review comments. One step only. Next: HLX-091, then check merged PRs."
+    "notes": "HLX-091 in_review as #113. #109-#112 open, all 15 checks green, no review comments. Only HLX-091 was eligible: other todo steps wait on blocked steps or unanswered owner decisions. Next: check #113 CI, then review fixes; no eligible todo step remains without owner answers."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -49,7 +49,8 @@
     109,
     110,
     111,
-    112
+    112,
+    113
   ],
   "pr_stack": {
     "26": "main",

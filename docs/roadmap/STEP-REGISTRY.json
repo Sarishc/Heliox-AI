@@ -2041,7 +2041,7 @@
       "source": "market-readiness-roadmap",
       "effort": "L",
       "impact": "**Proves Heliox's ROI** in the customer's own numbers: the renewal argument",
-      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual × days (test); no saving when cost did not drop; per-team isolation (test)",
+      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual \u00d7 days (test); no saving when cost did not drop; per-team isolation (test)",
       "branch": "feature/HLX-089-realized-savings",
       "pr": 61,
       "evidence": [
@@ -2088,16 +2088,19 @@
       "depends_on": [
         "HLX-088"
       ],
-      "status": "todo",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "L",
       "impact": "More of the bill becomes addressable",
       "acceptance": "Each type is tested on a fixture with hand-computed savings",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "feature/HLX-091-more-recommendation-types",
+      "pr": 113,
+      "evidence": [
+        "commit 6520815; new file 11 tests pass; full backend suite 1801 passed, 6 skipped (Python 3.11, PostgreSQL 16 UTC, Redis) before review fixes; 56 recommendation/ROI/savings tests pass after fixes; black clean; ruff only existing E731"
+      ],
+      "review": "independent subagent: no blocking findings; fixed team-name grouping, wording, test name, MEDIUM test; limits documented"
     },
     {
       "id": "HLX-092",

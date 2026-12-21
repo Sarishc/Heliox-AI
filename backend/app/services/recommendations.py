@@ -623,7 +623,10 @@ class RecommendationEngine:
 
             window_days = (end_date - start_date).days + 1
             for job in self.db.execute(stmt).all():
-                runtime_hours = (reference - job.start_time).total_seconds() / 3600
+                started = job.start_time
+                if started.tzinfo is not None:  # PostgreSQL returns aware datetimes, SQLite naive ones
+                    started = started.astimezone(timezone.utc).replace(tzinfo=None)
+                runtime_hours = (reference - started).total_seconds() / 3600
                 if runtime_hours <= self.STALE_JOB_THRESHOLD_HOURS:
                     continue
                 avoidable_hours = runtime_hours - self.STALE_JOB_THRESHOLD_HOURS

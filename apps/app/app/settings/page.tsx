@@ -283,9 +283,9 @@ export default function SettingsPage() {
                 {managed.keys.map((key) => (
                   <div
                     key={key.id}
-                    className="flex items-center justify-between gap-3 border border-gray-200 rounded-md px-3 py-2 text-sm"
+                    className="flex flex-col items-start sm:flex-row sm:items-center justify-between gap-3 border border-gray-200 rounded-md px-3 py-2 text-sm"
                   >
-                    <div>
+                    <div className="min-w-0 max-w-full break-words">
                       <div className="font-medium text-gray-900">{key.key_name}</div>
                       <div className="text-gray-500">
                         {key.is_active ? "Active" : "Revoked"} •{" "}
@@ -335,7 +335,7 @@ export default function SettingsPage() {
           </>
         )}
 
-        {teamId && me?.role === "owner" && <TeamDataCard key={teamId} teamId={teamId} />}
+        {teamId && me?.role === "owner" && <TeamDataCard key={`data-${teamId}`} teamId={teamId} />}
 
         {teamId && canManage && <ActivityLog key={teamId} teamId={teamId} refreshKey={version} />}
 

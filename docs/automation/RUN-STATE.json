@@ -37,13 +37,32 @@
       "answer": "People stay signed in while active, are signed out after 1 hour idle, and must sign in again 12 hours after signing in",
       "note": "Implemented with HLX-020 and HLX-014 in #90 (draft)"
     },
-    "HLX-023": null,
+    "HLX-023": {
+      "date": "2026-12-21",
+      "answer": "keys belong to the team; they keep working and are flagged",
+      "note": "Implemented on feature/HLX-109-api-key-hygiene"
+    },
     "HLX-032": null,
     "HLX-037": null,
     "HLX-056": null,
     "HLX-059": null,
     "HLX-061": null,
-    "HLX-065": null
+    "HLX-065": null,
+    "HLX-076": {
+      "date": "2026-12-21",
+      "answer": "a fictional ML team's month (30 days), labelled, removable in one click",
+      "note": "Implemented on feature/HLX-076-sample-data"
+    },
+    "HLX-108": {
+      "date": "2026-12-21",
+      "answer": "30 days to undo, then erased; access stops at once",
+      "note": "Implemented on feature/HLX-108-team-export-deletion"
+    },
+    "HLX-087": {
+      "date": "2026-12-21",
+      "answer": "refuse other currencies with a clear error; no FX source",
+      "note": "Implemented on feature/HLX-087-currency"
+    }
   },
   "open_automation_prs": [
     109,

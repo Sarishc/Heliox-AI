@@ -559,14 +559,14 @@
       "depends_on": [
         "HLX-021"
       ],
-      "status": "blocked",
-      "blocked_reason": "Needs owner decision",
-      "owner_decision": "Owner decides whether keys are team assets or personal",
+      "status": "in_progress",
+      "blocked_reason": null,
+      "owner_decision": "Owner 2026-12-21: keys belong to the team; they keep working and are flagged",
       "source": "new",
       "acceptance": "documented rule + test",
-      "branch": null,
+      "branch": "feature/HLX-109-api-key-hygiene",
       "pr": null,
-      "evidence": []
+      "evidence": ["0b6dcc2: docs/API_KEYS.md, tests/test_api_key_hygiene.py", "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run", "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"]
     },
     {
       "id": "HLX-024",
@@ -1714,16 +1714,16 @@
       "depends_on": [
         "HLX-060"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
-      "owner_decision": "what the sample should show (#30 decision)",
+      "owner_decision": "Owner 2026-12-21: a fictional ML team's month (30 days), labelled, removable in one click",
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Prospects see the product's value before wiring real data",
       "acceptance": "Rows are tagged `is_sample`; every page shows a \"Sample data\" badge; delete removes only sample rows; real data never mixes in (test)",
-      "branch": null,
+      "branch": "feature/HLX-076-sample-data",
       "pr": null,
-      "evidence": []
+      "evidence": ["633f57d: tests/test_sample_data.py, e2e/sample-data.spec.ts", "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run", "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"]
     },
     {
       "id": "HLX-077",
@@ -1991,16 +1991,16 @@
       "depends_on": [
         "HLX-029"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
-      "owner_decision": "FX rate source",
+      "owner_decision": "Owner 2026-12-21: refuse other currencies with a clear error; no FX source",
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "Multinational customers get correct totals",
       "acceptance": "An EUR row is never added raw to USD totals (test)",
-      "branch": null,
+      "branch": "feature/HLX-087-currency",
       "pr": null,
-      "evidence": []
+      "evidence": ["145a859, d10b9cb (stacked on HLX-109): tests/test_currency.py, tests/test_cloud_sync_imports_once.py", "non-USD GCP or AWS costs imported before this change are not corrected", "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run", "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"]
     },
     {
       "id": "HLX-088",
@@ -2477,16 +2477,16 @@
       "area": "security",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
-      "owner_decision": "retention period",
+      "owner_decision": "Owner 2026-12-21: 30 days to undo, then erased; access stops at once",
       "source": "market-readiness-roadmap",
       "effort": "M",
       "impact": "GDPR and procurement basics; customers can leave cleanly",
       "acceptance": "Export contains every table's rows for the team; deletion leaves zero rows for the team (test on PostgreSQL)",
-      "branch": null,
+      "branch": "feature/HLX-108-team-export-deletion",
       "pr": null,
-      "evidence": []
+      "evidence": ["94bd64a (stacked on HLX-076): tests/test_team_deletion.py, e2e/team-deletion.spec.ts, docs/DATA_RETENTION.md", "UNVERIFIED: whether the worker shares report storage with the API in production; report files are erased only if it does", "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run", "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"]
     },
     {
       "id": "HLX-109",
@@ -2498,16 +2498,16 @@
       "depends_on": [
         "HLX-023"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
-      "owner_decision": "HLX-023 decision",
+      "owner_decision": "See HLX-023",
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "Reduces leaked or orphaned key risk",
       "acceptance": "last_used updates on use; a removed member's keys are flagged (test)",
-      "branch": null,
+      "branch": "feature/HLX-109-api-key-hygiene",
       "pr": null,
-      "evidence": []
+      "evidence": ["0b6dcc2 (stacked on HLX-108): tests/test_api_key_hygiene.py, e2e/api-key-hygiene.spec.ts", "keys made before migration 047 have no recorded creator and cannot be flagged", "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run", "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"]
     },
     {
       "id": "HLX-110",

@@ -10,6 +10,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, s
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from app.auth.confirmed_email import require_confirmed_email
 from app.auth.deps import get_current_active_user
 from app.core.audit import record_audit_event
 from app.core.db import get_db
@@ -461,6 +462,7 @@ def create_team_api_key(
         team_id=team_id,
         allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN],
     )
+    require_confirmed_email(db, current_user)
     if payload.team_id != team_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -600,6 +602,7 @@ def create_team_invite(
     )
     if payload.role == TeamRole.OWNER and acting.role != TeamRole.OWNER:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can invite an owner")
+    require_confirmed_email(db, current_user)
     team = crud_team.get(db, id=team_id)
     if not team:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")

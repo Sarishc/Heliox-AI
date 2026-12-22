@@ -8,6 +8,7 @@ Leave out internal work and security details.
 
 ## December 2026
 
+- **Confirm your email to invite people.** Until you open the link we send when you sign up, you can look around Heliox but not invite people, create API keys or connect cloud accounts.
 - **Costs in other currencies are refused, not mixed in.** Heliox counts in US dollars. If a cloud account, CSV or API request uses another currency, you now get a clear message instead of a total that is wrong.
 - **See which API keys need attention.** Settings shows when each key was last used, when it expires and who created it, and warns you about keys made by people who have left the team. New keys can have an expiry date, and you get a reminder a week before.
 - **Download or delete your team's data.** Owners can download everything Heliox stores for their team and delete the team from Settings. A deletion can be undone for 30 days, then the data is erased for good.

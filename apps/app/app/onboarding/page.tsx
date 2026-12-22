@@ -23,6 +23,7 @@ import {
 import { fetchJson } from "@/lib/api";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { useDialog } from "@/components/ui/useDialog";
+import { ConfirmEmailNotice } from "@/components/ConfirmEmailNotice";
 import { DeletedTeams } from "@/components/TeamData";
 
 interface OnboardingStatus {
@@ -197,6 +198,7 @@ export default function OnboardingPage() {
     >
       <div className="w-full">
         <DeletedTeams />
+        <ConfirmEmailNotice />
         {/* Progress */}
         <div className="mb-8 flex items-center justify-between gap-2">
           {STEPS.map((s, i) => {
@@ -259,7 +261,12 @@ export default function OnboardingPage() {
                   Get Slack alerts for budgets and anomalies
                 </li>
               </ul>
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-end gap-4">
+                {status?.has_team && (
+                  <Link href="/" className="auth-link text-sm">
+                    Look around first
+                  </Link>
+                )}
                 <button
                   onClick={goNext}
                   className="auth-primary"

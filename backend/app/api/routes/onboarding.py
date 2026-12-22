@@ -8,6 +8,7 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.auth.confirmed_email import require_confirmed_email
 from app.auth.deps import get_current_active_user
 from app.auth.team_resolution import select_session_team
 from app.core.audit import record_audit_event
@@ -134,6 +135,7 @@ def onboarding_welcome(
         if team_id
         else None
     )
+    require_confirmed_email(db, current_user)  # it creates an API key
     team_name = payload.team_name.strip()
 
     if membership:

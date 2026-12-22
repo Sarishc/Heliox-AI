@@ -37,6 +37,7 @@ class JobData(BaseModel):
     model_name: str = Field(..., min_length=1, max_length=200)
     provider: str = Field(..., min_length=1, max_length=100)
     gpu_type: str = Field(..., min_length=1, max_length=100)
+    gpu_count: int | None = Field(None, ge=1)
     job_type: str | None = None
     environment: str | None = None
     project: str | None = None
@@ -186,6 +187,7 @@ class JobIngestionService:
             "model_name": job_data.model_name.lower(),
             "provider": job_data.provider.lower(),
             "gpu_type": job_data.gpu_type.lower(),
+            "gpu_count": job_data.gpu_count,
             "job_type": (job_data.job_type or "unknown").lower(),
             "environment": (job_data.environment or "unknown").lower(),
             "project": (job_data.project or "unknown").lower(),
@@ -202,6 +204,7 @@ class JobIngestionService:
                 "model_name": stmt.excluded.model_name,
                 "provider": stmt.excluded.provider,
                 "gpu_type": stmt.excluded.gpu_type,
+                "gpu_count": stmt.excluded.gpu_count,
                 "job_type": stmt.excluded.job_type,
                 "environment": stmt.excluded.environment,
                 "project": stmt.excluded.project,

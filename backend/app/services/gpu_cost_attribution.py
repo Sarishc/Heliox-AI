@@ -6,10 +6,11 @@ all call this module, so the dashboard, exports and chat can't disagree.
 
 Attribution
     Each day's spend for a (provider, gpu_type) is split between models by the
-    job GPU-seconds that overlap that day on the same provider and GPU type.
+    job GPU-seconds (seconds run x GPUs) that overlap that day on the same
+    provider and GPU type.
     Jobs spanning midnight are split across days. Spend with no matching jobs
     is "unattributed", so models + unattributed always equals total spend.
-    Each job is counted as one GPU (the jobs table has no GPU count).
+    A job that doesn't report its GPU count counts as one GPU.
 
 Idle waste
     For each (day, provider, gpu_type): idle = cost x (1 - busy / allocated),
@@ -32,7 +33,7 @@ from sqlalchemy.orm import Session
 from app.models.cost import CostSnapshot, UsageSnapshot
 from app.models.job import Job
 
-METHOD = "gpu-cost-attribution/2026-10-27"
+METHOD = "gpu-cost-attribution/2026-12-21"
 
 Key = Tuple[date, str, str]  # (day, provider, gpu_type)
 
@@ -59,7 +60,15 @@ def _daily_costs(db: Session, team_id: UUID, start: date, end: date) -> Dict[Key
 def jobs_between(db: Session, team_id: UUID, start: date, end: date) -> List[Row]:
     """The team's jobs that ran at any time in [start, end]: only the columns used here, as there can be many."""
     return (
-        db.query(Job.job_id, Job.model_name, Job.provider, Job.gpu_type, Job.start_time, Job.end_time)
+        db.query(
+            Job.job_id,
+            Job.model_name,
+            Job.provider,
+            Job.gpu_type,
+            Job.start_time,
+            Job.end_time,
+            func.coalesce(Job.gpu_count, 1).label("gpus"),
+        )
         .filter(
             Job.team_id == team_id,
             Job.start_time.isnot(None),
@@ -93,7 +102,7 @@ def job_hours_by_day(
         # Still-running jobs count up to now
         job_end = min(_naive_utc(job.end_time) if job.end_time else now, window_end)
         for day, seconds in seconds_by_day(job_start, job_end):
-            yield (day, _norm(job.provider), _norm(job.gpu_type)), job, seconds / 3600
+            yield (day, _norm(job.provider), _norm(job.gpu_type)), job, seconds * job.gpus / 3600
 
 
 # ── Attribution ────────────────────────────────────────────────────────────────
@@ -140,10 +149,10 @@ def attribute_cost_by_model(
         # A zero-length job is still listed under its model, with no GPU-seconds to attribute
         model = models.setdefault(job.model_name, ModelCost(job.model_name))
         model.job_count += 1
-        model.gpu_hours += (job_end - job_start).total_seconds() / 3600
+        model.gpu_hours += (job_end - job_start).total_seconds() * job.gpus / 3600
 
         for day, overlap in seconds_by_day(job_start, job_end):
-            seconds[(day, _norm(job.provider), _norm(job.gpu_type))][job.model_name] += overlap
+            seconds[(day, _norm(job.provider), _norm(job.gpu_type))][job.model_name] += overlap * job.gpus
 
     unattributed = 0.0
     for key, cost in costs.items():

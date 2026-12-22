@@ -9,6 +9,7 @@ Leave out internal work and security details.
 ## December 2026
 
 - **Confirm your email to invite people.** Until you open the link we send when you sign up, you can look around Heliox but not invite people, create API keys or connect cloud accounts.
+- **Costs follow the number of GPUs.** A job can now say how many GPUs it runs on (`gpu_count`), and it gets its share of the bill by hours times GPUs. Jobs that don't say count as one, as before. Reports now split costs between models the same way as the dashboard.
 - **Costs in other currencies are refused, not mixed in.** Heliox counts in US dollars. If a cloud account, CSV or API request uses another currency, you now get a clear message instead of a total that is wrong.
 - **See which API keys need attention.** Settings shows when each key was last used, when it expires and who created it, and warns you about keys made by people who have left the team. New keys can have an expiry date, and you get a reminder a week before.
 - **Download or delete your team's data.** Owners can download everything Heliox stores for their team and delete the team from Settings. A deletion can be undone for 30 days, then the data is erased for good.

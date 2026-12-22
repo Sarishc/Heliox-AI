@@ -135,7 +135,7 @@ def _sample_rows(team_id: UUID, today: date) -> list:
                 )
             )
 
-    def job(name: str, day: date, model: str, cluster: _Cluster, job_type: str, start: int, hours, status="completed"):
+    def job(name, day: date, model, cluster: _Cluster, job_type, start: int, hours, status="completed", gpus=None):
         started = datetime.combine(day, time(start), tzinfo=timezone.utc)
         rows.append(
             Job(
@@ -144,6 +144,7 @@ def _sample_rows(team_id: UUID, today: date) -> list:
                 model_name=model,
                 provider=cluster.provider,
                 gpu_type=cluster.gpu_type,
+                gpu_count=gpus or cluster.gpus,
                 environment=cluster.environment,
                 project=cluster.project,
                 job_type=job_type,
@@ -159,7 +160,7 @@ def _sample_rows(team_id: UUID, today: date) -> list:
         job("search-serve", day, "search-embeddings", SEARCH, "inference", 0, 24)
         job("nightly-tune", day, "support-llm-70b", TRAINING, "finetune", 1, 9)
         if day.weekday() < 5:
-            job("eval", day, "support-llm-eval", TRAINING, "training", 14, 3)
+            job("eval", day, "support-llm-eval", TRAINING, "training", 14, 3, gpus=2)
             failed = number % 9 == 4
             job(
                 "vision",

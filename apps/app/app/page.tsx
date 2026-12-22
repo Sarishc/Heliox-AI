@@ -14,7 +14,7 @@ import {
 import { LoadError, reasonOf } from "@/components/ui/LoadError";
 import { LoadSampleDataButton } from "@/components/SampleData";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
-import { ExecutiveKPIStrip } from "@/components/ui/ExecutiveKPIStrip";
+import { ExecutiveKPIStrip, type ExecutiveKPI } from "@/components/ui/ExecutiveKPIStrip";
 import { EnterpriseTable, EnterpriseColumn } from "@/components/ui/EnterpriseTable";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -115,7 +115,7 @@ function DashboardContent() {
   const [loading, setLoading] = useState(true);
   const isDemo = isDemoMode();
 
-  const [executiveKPIs, setExecutiveKPIs] = useState<any[]>([]);
+  const [executiveKPIs, setExecutiveKPIs] = useState<ExecutiveKPI[]>([]);
   const [topTeams, setTopTeams] = useState<TeamData[]>([]);
   const [topModels, setTopModels] = useState<ModelData[]>([]);
   const [idleJobs, setIdleJobs] = useState<IdleJobData[]>([]);
@@ -128,7 +128,7 @@ function DashboardContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startDate, endDate]);
 
-  const loadDashboardData = async () => {
+  async function loadDashboardData() {
     setLoading(true);
     setLoadFailure(null);
     await new Promise((resolve) => setTimeout(resolve, 600));
@@ -144,7 +144,7 @@ function DashboardContent() {
       try {
         const { fetchJson } = await import("@/lib/api");
         const [kpiData, teamsData, modelsData] = await Promise.allSettled([
-          fetchJson<any[]>("/api/v1/costs/kpis"),
+          fetchJson<ExecutiveKPI[]>("/api/v1/costs/kpis"),
           fetchJson<TeamData[]>("/api/v1/costs/top-teams"),
           fetchJson<ModelData[]>("/api/v1/costs/top-models"),
         ]);
@@ -176,7 +176,7 @@ function DashboardContent() {
     }
 
     setLoading(false);
-  };
+  }
 
   const teamColumns: EnterpriseColumn<TeamData>[] = [
     {

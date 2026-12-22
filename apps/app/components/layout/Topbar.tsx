@@ -16,6 +16,7 @@ import { openCommandPalette } from "../ui/CommandPalette";
 import { DemoModeToggle } from "../ui/DemoModeToggle";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useDashboardFilters } from "@/components/DashboardFiltersContext";
+import { useBrowserValue } from "@/hooks/useBrowserValue";
 
 interface TopbarProps {
   teamName?: string;
@@ -61,8 +62,10 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
     };
   }, [teamNameProp]);
   const teamName = teamNameProp ?? teams.find((team) => team.id === teamId)?.name ?? "Workspace";
-  const [darkMode, setDarkMode] = useState(true);
-  useEffect(() => setDarkMode(!isLightTheme()), []);
+  // The page's theme until the person switches it here
+  const pageIsDark = useBrowserValue(() => !isLightTheme(), true);
+  const [chosenDark, setChosenDark] = useState<boolean | null>(null);
+  const darkMode = chosenDark ?? pageIsDark;
   const [userOpen, setUserOpen] = useState(false);
   useEffect(() => {
     if (!userOpen) return;
@@ -86,7 +89,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
 
   const toggleDarkMode = () => {
     const nextDarkMode = !darkMode;
-    setDarkMode(nextDarkMode);
+    setChosenDark(nextDarkMode);
     chooseTheme(!nextDarkMode);
   };
 

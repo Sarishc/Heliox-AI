@@ -11,7 +11,7 @@ import { useReducedMotion } from "framer-motion";
 import { formatAsOf } from "@/lib/as-of";
 import { TrendingUp, TrendingDown, Minus, DollarSign, Server, Cpu, Zap } from "lucide-react";
 
-interface ExecutiveKPI {
+export interface ExecutiveKPI {
   label: string;
   value: string | number;
   unit?: string;
@@ -117,10 +117,7 @@ function ExecutiveKPICard({
   const [animatedValue, setAnimatedValue] = useState(numericTarget ?? 0);
 
   useEffect(() => {
-    if (numericTarget === null || reduceMotion) {
-      setAnimatedValue(numericTarget ?? 0);
-      return;
-    }
+    if (numericTarget === null || reduceMotion) return; // shown as is, see displayValue
     let frame = 0;
     const delay = window.setTimeout(() => {
       const startedAt = performance.now();
@@ -158,7 +155,7 @@ function ExecutiveKPICard({
     );
   }
 
-  const displayValue = numericTarget === null ? value : animatedValue;
+  const displayValue = numericTarget === null ? value : reduceMotion ? numericTarget : animatedValue;
   const formattedValue = (() => {
     if (typeof displayValue === "string") return displayValue;
     switch (format) {

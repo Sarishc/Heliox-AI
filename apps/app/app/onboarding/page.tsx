@@ -475,7 +475,7 @@ export default function OnboardingPage() {
                 <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100">
                   <CheckCircle2 className="h-8 w-8 text-emerald-600" />
                 </div>
-                <h2 className="text-xl font-semibold text-slate-900">You're all set</h2>
+                <h2 className="text-xl font-semibold text-slate-900">You&apos;re all set</h2>
                 <p className="mt-2 text-sm text-slate-600">
                   Your team is ready. Go to the dashboard to explore costs, forecasts, and
                   optimization recommendations.

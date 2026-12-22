@@ -166,7 +166,7 @@ export default function Opportunities() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startDate, endDate]);
 
-  const fetchRecommendations = async () => {
+  async function fetchRecommendations() {
     setLoading(true);
     setError(null);
 
@@ -193,7 +193,7 @@ export default function Opportunities() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const providers = useMemo(
     () =>

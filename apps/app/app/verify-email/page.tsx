@@ -9,18 +9,17 @@ import { fetchApi, fetchJson } from "@/lib/api";
 
 function VerifyEmailContent() {
   const token = useSearchParams().get("token") || "";
-  const [status, setStatus] = useState<"pending" | "success" | "error">("pending");
-  const [message, setMessage] = useState("");
+  // A link without a token fails at once; one with a token waits for the server
+  const [status, setStatus] = useState<"pending" | "success" | "error">(token ? "pending" : "error");
+  const [message, setMessage] = useState(
+    token ? "" : "No verification token was found. Use the link from your email or request another."
+  );
   const [email, setEmail] = useState("");
   const [resendLoading, setResendLoading] = useState(false);
   const [resendSent, setResendSent] = useState(false);
 
   useEffect(() => {
-    if (!token) {
-      setStatus("error");
-      setMessage("No verification token was found. Use the link from your email or request another.");
-      return;
-    }
+    if (!token) return;
     fetchJson(`/api/v1/auth/verify-email?token=${encodeURIComponent(token)}`, { skipAuthRedirect: true })
       .then(() => {
         setStatus("success");

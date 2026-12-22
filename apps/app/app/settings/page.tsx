@@ -46,6 +46,7 @@ function keyWarning(key: TeamApiKey): string | null {
 
 interface TeamResponse {
   id: string;
+  name: string;
   monthly_budget_usd?: number | null;
 }
 
@@ -56,6 +57,7 @@ export default function SettingsPage() {
   const [meFailure, setMeFailure] = useState<{ reason: string | null } | null>(null);
   // What owners and admins manage; null until it is loaded
   const [managed, setManaged] = useState<{
+    teamName: string;
     keys: TeamApiKey[];
     budget: number | null;
   } | null>(null);
@@ -94,7 +96,7 @@ export default function SettingsPage() {
     ])
       .then(([keys, team]) => {
         if (cancelled) return;
-        setManaged({ keys, budget: team.monthly_budget_usd ?? null });
+        setManaged({ teamName: team.name, keys, budget: team.monthly_budget_usd ?? null });
         setManagedFailure(null);
       })
       .catch((err) => {
@@ -334,7 +336,7 @@ export default function SettingsPage() {
           </>
         )}
 
-        {teamId && me?.role === "owner" && <TeamDataCard key={`data-${teamId}`} teamId={teamId} />}
+        {teamId && me?.role === "owner" && <TeamDataCard key={`data-${teamId}`} teamId={teamId} name={managed?.teamName} />}
 
         {teamId && canManage && <ActivityLog key={teamId} teamId={teamId} refreshKey={version} />}
 

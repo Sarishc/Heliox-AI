@@ -10,21 +10,10 @@ import { reasonOf } from "@/components/ui/LoadError";
 
 const DAYS_TO_UNDO = 30;
 
-export function TeamDataCard({ teamId }: { teamId: string }) {
-  const [name, setName] = useState<string | null>(null);
+export function TeamDataCard({ teamId, name }: { teamId: string; name?: string }) {
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchJson<{ name: string }>(`/api/v1/teams/${teamId}`)
-      .then((team) => !cancelled && setName(team.name))
-      .catch((e) => !cancelled && setError(`Your team's name couldn't be loaded. ${reasonOf(e) ?? ""}`.trim()));
-    return () => {
-      cancelled = true;
-    };
-  }, [teamId]);
 
   const remove = async () => {
     setBusy(true);

@@ -20,6 +20,7 @@ from app.models.team_api_key import TeamAPIKey
 from app.schemas.cost import CostSnapshot, CostSnapshotCreate
 from app.services.cost_ingestion import CostIngestionService, CsvRowError
 from app.services.gpu_cost_attribution import measure_idle_waste
+from app.services.sample_data import clear_sample_data
 from pydantic import BaseModel
 from app.services.activation import record as record_activation
 
@@ -306,6 +307,7 @@ def create_cost_snapshot(
     Create new cost snapshot.
     """
     team_id = get_effective_team_id(api_key)
+    clear_sample_data(db, team_id)
     try:
         snapshot = crud_cost.create(db, obj_in=snapshot_in.model_copy(update={"team_id": team_id}))
     except IntegrityError:

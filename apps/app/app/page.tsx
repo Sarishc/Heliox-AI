@@ -12,6 +12,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { LoadError, reasonOf } from "@/components/ui/LoadError";
+import { LoadSampleDataButton } from "@/components/SampleData";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { ExecutiveKPIStrip } from "@/components/ui/ExecutiveKPIStrip";
 import { EnterpriseTable, EnterpriseColumn } from "@/components/ui/EnterpriseTable";
@@ -415,6 +416,7 @@ function DashboardContent() {
             <ArrowRight className="w-4 h-4" />
             Connect cloud provider
           </Link>
+          <LoadSampleDataButton />
         </div>
         )}
       </div>

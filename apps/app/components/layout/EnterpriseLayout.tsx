@@ -12,6 +12,7 @@ import { Topbar } from "./Topbar";
 import { DashboardFiltersProvider } from "../DashboardFiltersContext";
 import { PageTransition } from "../ui/PageTransition";
 import { TeamGuard } from "../TeamGuard";
+import { SampleDataNotice } from "../SampleData";
 
 interface EnterpriseLayoutProps {
   children: ReactNode;
@@ -56,6 +57,7 @@ export function EnterpriseLayout({ children, teamName }: EnterpriseLayoutProps) 
               <div className="ops-breadcrumb mb-2">
                 Heliox <span aria-hidden="true">/</span> <strong>{pageName}</strong>
               </div>
+              <SampleDataNotice />
               <PageTransition>{children}</PageTransition>
             </div>
           </main>

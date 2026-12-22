@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models.cost import CostSnapshot
 from app.services.activation import record as record_activation
+from app.services.sample_data import clear_sample_data
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +95,7 @@ class CostIngestionService:
             db: SQLAlchemy database session
         """
         self.db = db
+        self._sample_cleared: set[UUID] = set()
 
     @staticmethod
     def load_mock_data(file_path: Optional[Path] = None) -> CostExport:
@@ -189,6 +191,11 @@ class CostIngestionService:
         Raises:
             Exception: If database operation fails
         """
+        # Once per team and upload: the lock it takes lasts until the commit
+        if normalized_data["team_id"] not in self._sample_cleared:
+            clear_sample_data(self.db, normalized_data["team_id"])
+            self._sample_cleared.add(normalized_data["team_id"])
+
         # PostgreSQL upsert statement
         stmt = insert(CostSnapshot).values(**normalized_data)
 

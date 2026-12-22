@@ -20,6 +20,7 @@ from app.schemas.recommendation import RecommendationFilters
 from app.schemas.reporting import ReportConfig, ReportSection
 from app.services.gpu_cost_attribution import measure_idle_waste
 from app.services.recommendations import RecommendationEngine
+from app.services.sample_data import SampleDataRefused, has_sample_data
 
 settings = get_settings()
 
@@ -31,6 +32,8 @@ class ReportService:
         self.db = db
 
     def generate_report(self, team_id: UUID, report: SavedReport, file_type: str) -> ReportRun:
+        if has_sample_data(self.db, team_id):
+            raise SampleDataRefused("Reports need your own data. This workspace is showing sample data.")
         run = ReportRun(
             team_id=team_id,
             report_id=report.id,

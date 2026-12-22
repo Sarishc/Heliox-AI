@@ -3,6 +3,8 @@ const ACTIONS: Record<string, string> = {
   team_created: "Created the team",
   team_onboarded: "Finished setting up the team",
   team_budget_changed: "Changed the team budget",
+  sample_data_loaded: "Loaded sample data",
+  sample_data_removed: "Removed the sample data",
   member_added: "Added a member",
   member_role_changed: "Changed a member's role",
   member_removed: "Removed a member",

@@ -15,6 +15,7 @@ from app.auth.team_resolution import TeamContext, get_team_api_key_or_session_op
 from app.schemas.forecast import ForecastResponse
 from app.schemas.explainability import Component
 from app.services.explainability import explain_metric
+from app.services.sample_data import has_sample_data
 from app.services.forecasting import (
     ForecastingService,
     DEFAULT_HORIZON_DAYS,
@@ -96,10 +97,11 @@ def forecast_usage(
         500 Internal Server Error: If forecast generation fails
     """
     try:
-        redis_client = get_redis_client()
+        team_id = get_effective_team_id(team_api_key)
+        # A cached forecast would outlive the sample data it was made from
+        redis_client = None if has_sample_data(db, team_id) else get_redis_client()
         forecast_service = ForecastingService(db, redis_client)
 
-        team_id = get_effective_team_id(team_api_key)
         result = forecast_service.forecast_usage(
             team_id=team_id,
             provider=provider,
@@ -216,10 +218,11 @@ def forecast_spend(
         500 Internal Server Error: If forecast generation fails
     """
     try:
-        redis_client = get_redis_client()
+        team_id = get_effective_team_id(team_api_key)
+        # A cached forecast would outlive the sample data it was made from
+        redis_client = None if has_sample_data(db, team_id) else get_redis_client()
         forecast_service = ForecastingService(db, redis_client)
 
-        team_id = get_effective_team_id(team_api_key)
         result = forecast_service.forecast_spend(
             team_id=team_id,
             provider=provider,

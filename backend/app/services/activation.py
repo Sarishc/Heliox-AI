@@ -110,7 +110,7 @@ def _steps_in_flush(session: Session) -> set[tuple[UUID, str]]:
             found.add((obj.id, "signed_up"))
         elif isinstance(obj, TeamAPIKey):
             found.add((obj.team_id, "first_api_key"))
-        elif isinstance(obj, (CostSnapshot, UsageSnapshot)):
+        elif isinstance(obj, (CostSnapshot, UsageSnapshot)) and not obj.is_sample:
             found.add((obj.team_id, "first_data"))
         elif isinstance(obj, BudgetPolicy):
             found.add((obj.team_id, "first_alert"))

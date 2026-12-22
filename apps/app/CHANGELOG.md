@@ -8,6 +8,7 @@ Leave out internal work and security details.
 
 ## December 2026
 
+- **Try Heliox with sample data.** A new workspace can load a made-up month of GPU costs and jobs with one click. It is labelled on every page and disappears when your own data arrives.
 - **Upload costs as a CSV.** Team admins can add costs without connecting a cloud account. Rows with a problem are listed with the reason, and uploading a file again doesn't count it twice.
 - **Compare with your invoice.** Bill Reconciliation puts Heliox's monthly totals next to your provider's invoice and flags differences above 1%.
 - **See what drove a spike.** Spend spike alerts name the resource and what changed.

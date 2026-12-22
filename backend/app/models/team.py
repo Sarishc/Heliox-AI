@@ -1,9 +1,10 @@
 """Team model for Heliox-AI."""
 
+from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import Boolean, Index, Numeric, String, text
+from sqlalchemy import Boolean, DateTime, Index, Numeric, String, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -58,6 +59,13 @@ class Team(Base, UUIDMixin, TimestampMixin):
         String(20),
         nullable=True,
         comment="'demo' or 'load_test' for the platform's own teams; null for customers",
+    )
+
+    # HLX-076: set while the team looks at sample data; the first real row clears it and the sample
+    sample_data_loaded_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="When sample data was loaded; null when the team has none",
     )
 
     # SSO Configuration

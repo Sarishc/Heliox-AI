@@ -686,16 +686,16 @@
         "F-21"
       ],
       "depends_on": [],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: rank projects by attributed GPU cost",
       "source": "new",
       "acceptance": "seeded data returns ranked teams; test",
       "branch": "feature/HLX-028-top-projects",
-      "pr": null,
+      "pr": 122,
       "evidence": [
-        "eead7de: tests/test_top_projects.py",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+        "c295521: tests/test_top_projects.py",
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
       ]
     },
     {
@@ -784,16 +784,16 @@
       "depends_on": [
         "HLX-031"
       ],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: yes, but limited: people can look around; invites, API keys and cloud accounts wait",
       "source": "new",
       "acceptance": "policy documented and enforced by test",
       "branch": "feature/HLX-032-unconfirmed-email",
-      "pr": null,
+      "pr": 119,
       "evidence": [
         "bed4311: tests/test_unconfirmed_email.py; invites, API keys and cloud connections wait for a confirmed email where email is configured",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
       ]
     },
     {
@@ -1361,16 +1361,16 @@
         "F-20"
       ],
       "depends_on": [],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: hours x GPU count; a job without a count is one GPU",
       "source": "new",
       "acceptance": "rule documented and covered by tests",
       "branch": "feature/HLX-059-gpu-count",
-      "pr": null,
+      "pr": 120,
       "evidence": [
-        "201b9da: tests/test_gpu_cost_attribution.py, migration 048; budget scopes, finance forecast breakdown and experiments still split by job count",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+        "e653aa2: tests/test_gpu_cost_attribution.py, migration 048; budget scopes, finance forecast breakdown and experiments still split by job count",
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
       ]
     },
     {
@@ -2389,7 +2389,7 @@
       "depends_on": [
         "HLX-059"
       ],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2397,10 +2397,10 @@
       "impact": "Trust through transparency",
       "acceptance": "Every KPI has a definition (UI test lists none missing)",
       "branch": "feature/HLX-103-metric-help",
-      "pr": null,
+      "pr": 123,
       "evidence": [
-        "a13eb97: tests/metric-help.test.mjs, e2e/metric-help.spec.ts",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+        "cd57f5a: tests/metric-help.test.mjs, e2e/metric-help.spec.ts",
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
       ]
     },
     {
@@ -2666,7 +2666,7 @@
       "depends_on": [
         "HLX-031"
       ],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": "support inbox: still needed from the owner (SUPPORT_EMAIL)",
       "source": "market-readiness-roadmap",
@@ -2674,10 +2674,10 @@
       "impact": "Problems reach the team with context",
       "acceptance": "The message lands in the outbox with the request id (test)",
       "branch": "feature/HLX-115-report-a-problem",
-      "pr": null,
+      "pr": 124,
       "evidence": [
-        "88a1c92: tests/test_problem_reports.py, e2e/report-problem.spec.ts; hidden until SUPPORT_EMAIL is set",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+        "dab31c0: tests/test_problem_reports.py, e2e/report-problem.spec.ts; hidden until SUPPORT_EMAIL is set",
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
       ]
     },
     {
@@ -2690,7 +2690,7 @@
       "depends_on": [
         "HLX-078"
       ],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": "tool choice: still open; nothing is sent to a third party",
       "source": "market-readiness-roadmap",
@@ -2698,10 +2698,10 @@
       "impact": "The team learns where users get stuck",
       "acceptance": "Funnel counts match the seeded events (test)",
       "branch": "feature/HLX-116-activation-funnel",
-      "pr": null,
+      "pr": 125,
       "evidence": [
-        "d0aa086: tests/test_activation.py seeds the teams and checks the counts; first-party data only",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+        "d2efa2b: tests/test_activation.py seeds the teams and checks the counts; first-party data only",
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
       ]
     },
     {
@@ -2966,7 +2966,7 @@
       "depends_on": [
         "HLX-027"
       ],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: remove LightGBM",
       "source": "local session 2026-12-15",
@@ -2974,10 +2974,10 @@
       "impact": "From the Dockerfile, the image has no libgomp1, so forecasts there probably always use the moving average",
       "acceptance": "The image installs the native library and a forecast in it names LightGBM, or LightGBM is removed",
       "branch": "feature/HLX-128-remove-lightgbm",
-      "pr": null,
+      "pr": 121,
       "evidence": [
-        "f8f8070: LightGBM removed from requirements, code, docs and tests",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+        "0e6c76b: LightGBM removed from requirements, code, docs and tests",
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
       ]
     },
     {

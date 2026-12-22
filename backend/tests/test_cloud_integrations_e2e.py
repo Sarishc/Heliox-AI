@@ -250,6 +250,7 @@ async def test_gcp_sync_returns_saved_records():
     row1.usage_date = date(2026, 4, 1)
     row1.service_name = "Compute Engine"
     row1.project_id = "test-project"
+    row1.currency = "USD"
     row1.total_cost = Decimal("200.00")
     # label attribute doesn't exist on this row (no label grouping)
 
@@ -257,6 +258,7 @@ async def test_gcp_sync_returns_saved_records():
     row2.usage_date = date(2026, 4, 2)
     row2.service_name = "Vertex AI"
     row2.project_id = "test-project"
+    row2.currency = "USD"
     row2.total_cost = Decimal("75.50")
 
     mock_query_job = MagicMock()

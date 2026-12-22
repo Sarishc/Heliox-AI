@@ -21,6 +21,7 @@ from app.integrations.base import (
     IntegrationSyncError,
     IntegrationHealthStatus,
 )
+from app.core.currency import refuse_other_currencies
 from app.integrations.daily_costs import DailyCosts, SyncProgress, save_daily_costs
 from app.integrations.registry import integration_registry
 
@@ -287,12 +288,13 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
                     DATE(usage_start_time) as usage_date,
                     service.description as service_name,
                     project.id as project_id,
+                    currency,
                     SUM(cost) as total_cost
                 FROM `{table_ref}`
                 WHERE DATE(usage_start_time) >= @start_date
                   AND DATE(usage_start_time) < @end_date
                   AND cost > 0
-                GROUP BY usage_date, service_name, project_id
+                GROUP BY usage_date, service_name, project_id, currency
                 ORDER BY usage_date DESC
             """
 
@@ -306,7 +308,8 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
             target_team_id = UUID(team_id)  # costs always belong to the team that owns the connection
             client = self._get_bigquery_client()
             logger.debug("Executing BigQuery billing query")
-            results = client.query(query, job_config=job_config).result()
+            results = list(client.query(query, job_config=job_config).result())
+            refuse_other_currencies("gcp", "This Google Cloud billing account", {row.currency for row in results})
 
             records_fetched = 0
             records_saved = 0

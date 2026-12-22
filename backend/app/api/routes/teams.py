@@ -1,9 +1,13 @@
 """Team endpoints."""
 
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, List
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_active_user
@@ -15,9 +19,12 @@ from app.core.tenant import require_team_access
 from app.crud import team as crud_team
 from app.crud import team_member as crud_team_member
 from app.crud import user as crud_user
+from app.services.team_data import deleted_teams_of, erase_at, has_live_subscription, restore_team, write_export
 from app.services.team_names import check_team_name, team_owner_ids
+from app.models.deleted_teams import INCLUDE_DELETED
+from app.models.team import Team as TeamModel
 from app.models.user import User
-from app.schemas.team import Team, TeamCreate, TeamUpdate, TeamBudgetUpdate
+from app.schemas.team import DeletedTeam, Team, TeamCreate, TeamUpdate, TeamBudgetUpdate
 from app.schemas.team_member import (
     TeamMemberCreate,
     TeamMemberUpdate,
@@ -62,6 +69,17 @@ def list_teams(
         .all()
     )
     return teams
+
+
+@router.get("/deleted", response_model=List[DeletedTeam], summary="Teams you deleted and can still get back")
+def list_deleted_teams(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> Any:
+    return [
+        DeletedTeam(id=team.id, name=team.name, deleted_at=team.deleted_at, erase_at=erase_at(team))
+        for team in deleted_teams_of(db, current_user.id)
+    ]
 
 
 @router.post(
@@ -182,13 +200,68 @@ def delete_team(
     current_user: User = Depends(get_current_active_user),
 ) -> None:
     """
-    Delete a team.
+    Delete a team. Access stops at once; an owner can undo it for 30 days, then it is erased.
     """
     require_team_access(db, user=current_user, team_id=team_id, allowed_roles=[TeamRole.OWNER])
-    team = crud_team.get(db, id=team_id)
+    team = db.query(TeamModel).filter(TeamModel.id == team_id).with_for_update().first()
     if not team:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
-    crud_team.delete(db, id=team_id)
+    if team.platform_role:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This team belongs to Heliox itself")
+    if has_live_subscription(db, team_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This team has a paid subscription. Cancel it under Billing first, so you aren't charged again.",
+        )
+    team.deleted_at = datetime.now(timezone.utc)
+    record_audit_event(db, team_id=team_id, actor_type="user", actor_id=str(current_user.id), action="team_deleted")
+
+
+def _require_owner(db: Session, user: User, team_id: UUID) -> None:
+    """Like require_team_access for owners, for deleted teams too."""
+    owner = (
+        db.query(TeamMember.id)
+        .execution_options(**INCLUDE_DELETED)
+        .filter(TeamMember.team_id == team_id, TeamMember.user_id == user.id, TeamMember.role == TeamRole.OWNER)
+        .first()
+    )
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner of this team can do this")
+
+
+@router.post("/{team_id}/restore", response_model=Team, summary="Undo the deletion of a team")
+def restore_deleted_team(
+    team_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> Any:
+    _require_owner(db, current_user, team_id)
+    team = restore_team(db, team_id, current_user.id)
+    if team is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This team isn't deleted")
+    record_audit_event(db, team_id=team_id, actor_type="user", actor_id=str(current_user.id), action="team_restored")
+    return team
+
+
+@router.get("/{team_id}/export", response_class=FileResponse, summary="Download everything stored for a team")
+def export_team(
+    team_id: UUID,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> Any:
+    """A zip with one JSON-lines file per table, without passwords, keys and tokens."""
+    _require_owner(db, current_user, team_id)
+    record_audit_event(db, team_id=team_id, actor_type="user", actor_id=str(current_user.id), action="team_exported")
+    with tempfile.NamedTemporaryFile(prefix="heliox-export-", suffix=".zip", delete=False) as file:
+        background.add_task(Path(file.name).unlink, missing_ok=True)
+        try:
+            write_export(db, team_id, file)
+        except Exception:
+            Path(file.name).unlink(missing_ok=True)
+            raise
+    name = f"heliox-export-{datetime.now(timezone.utc):%Y-%m-%d}.zip"
+    return FileResponse(file.name, media_type="application/zip", filename=name, background=background)
 
 
 @router.put(

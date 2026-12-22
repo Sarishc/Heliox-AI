@@ -23,6 +23,7 @@ import {
 import { fetchJson } from "@/lib/api";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { useDialog } from "@/components/ui/useDialog";
+import { DeletedTeams } from "@/components/TeamData";
 
 interface OnboardingStatus {
   has_team: boolean;
@@ -195,6 +196,7 @@ export default function OnboardingPage() {
       description="Create the workspace boundary, secure an API key, and connect data when your team is ready."
     >
       <div className="w-full">
+        <DeletedTeams />
         {/* Progress */}
         <div className="mb-8 flex items-center justify-between gap-2">
           {STEPS.map((s, i) => {

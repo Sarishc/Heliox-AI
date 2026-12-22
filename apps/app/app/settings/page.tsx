@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { GoogleAccountCard } from "@/components/GoogleAccountCard";
 import { LoadError, reasonOf } from "@/components/ui/LoadError";
+import { DeletedTeams, TeamDataCard } from "@/components/TeamData";
 import { fetchJson } from "@/lib/api";
 
 interface MeResponse {
@@ -186,6 +187,7 @@ export default function SettingsPage() {
           </section>
         )}
 
+        <DeletedTeams />
         <GoogleAccountCard />
 
         {ready && (
@@ -285,6 +287,8 @@ export default function SettingsPage() {
             </section>
           </>
         )}
+
+        {teamId && me?.role === "owner" && <TeamDataCard key={teamId} teamId={teamId} />}
 
         {teamId && canManage && <ActivityLog key={teamId} teamId={teamId} refreshKey={version} />}
 

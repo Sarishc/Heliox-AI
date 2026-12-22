@@ -41,6 +41,7 @@ class Team(Base, UUIDMixin, TimestampMixin):
             postgresql_where=text("platform_role IS NOT NULL"),
             sqlite_where=text("platform_role IS NOT NULL"),
         ),
+        Index("ix_teams_deleted", "id", postgresql_where=text("deleted_at IS NOT NULL")),
     )
 
     # Fields
@@ -66,6 +67,13 @@ class Team(Base, UUIDMixin, TimestampMixin):
         DateTime(timezone=True),
         nullable=True,
         comment="When sample data was loaded; null when the team has none",
+    )
+
+    # HLX-108: a deleted team is out of reach (app.models.deleted_teams) and erased after 30 days
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="When the owner deleted the team; erased for good 30 days later",
     )
 
     # SSO Configuration

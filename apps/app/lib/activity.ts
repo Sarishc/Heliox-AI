@@ -1,6 +1,9 @@
 /** Words for the activity log (backend: every `action=` given to record_audit_event / record_change). */
 const ACTIONS: Record<string, string> = {
   team_created: "Created the team",
+  team_deleted: "Deleted the team",
+  team_restored: "Restored the team",
+  team_exported: "Downloaded all team data",
   team_onboarded: "Finished setting up the team",
   team_budget_changed: "Changed the team budget",
   sample_data_loaded: "Loaded sample data",

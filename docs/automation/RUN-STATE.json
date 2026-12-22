@@ -18,12 +18,10 @@
   },
   "current_step": "HLX-091",
   "last_run": {
-    "date": "2026-12-21",
+    "date": "2026-12-22",
     "kind": "scheduled",
-    "steps_attempted": [
-      "HLX-091"
-    ],
-    "notes": "HLX-091 in_review as #113. #109-#112 open, all 15 checks green, no review comments. Only HLX-091 was eligible: other todo steps wait on blocked steps or unanswered owner decisions. Next: check #113 CI, then review fixes; no eligible todo step remains without owner answers."
+    "steps_attempted": [],
+    "notes": "No new step: 15 automation PRs open (>8) and no todo step is eligible (HLX-082/099/100/110 blocked on deps, HLX-112 optional). #109 merged (HLX-051 done). #110-#117,#119-#125: 15 checks green each, no review comments. Merged main into 4 frontend-touching branches in a throwaway worktree: clean merge, ESLint 0 errors; nothing pushed. Owner-answers PR #118 (registry for HLX-023..128) still open; merge it to bring state branch up to date."
   },
   "owner_answers": {
     "HLX-003": null,
@@ -46,7 +44,6 @@
     "HLX-065": null
   },
   "open_automation_prs": [
-    109,
     110,
     111,
     112,

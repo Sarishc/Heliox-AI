@@ -31,6 +31,7 @@ import {
   Megaphone,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand/BrandLogo";
+import { ReportProblem } from "../ReportProblem";
 import { SystemStatus } from "./SystemStatus";
 
 interface NavItem {
@@ -272,6 +273,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         className="px-3 py-3"
         style={{ borderTop: "1px solid var(--border)" }}
       >
+        <ReportProblem />
         <SystemStatus />
       </div>
     </aside>

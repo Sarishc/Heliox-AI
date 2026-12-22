@@ -42,6 +42,7 @@ from app.api.routes import (
     events,
     reconciliation,
     ingestion_errors,
+    problems,
     sample_data,
 )
 from app.api.routes.demo import public_router as demo_public_router
@@ -98,3 +99,4 @@ api_router.include_router(events.router, prefix="/events", tags=["Real-time Even
 api_router.include_router(reconciliation.router, prefix="/reconciliation", tags=["Bill Reconciliation"])
 api_router.include_router(ingestion_errors.router, prefix="/ingestion", tags=["Ingestion"])
 api_router.include_router(sample_data.router, prefix="/sample-data", tags=["Sample Data"])
+api_router.include_router(problems.router, prefix="/problems", tags=["Support"])

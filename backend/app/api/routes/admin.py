@@ -1,7 +1,7 @@
 """Admin API endpoints for system management and data ingestion."""
 
 import logging
-from datetime import date, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 from uuid import UUID
 
@@ -749,17 +749,20 @@ def admin_health_check(
     summary="Activation funnel (admin)",
     description=(
         "How many teams reached each first step (API key, data, dashboard view, alert) and the median "
-        "hours from sign-up to it. The demo team is left out."
+        "hours from sign-up to it, and how many teams got no further. `days` keeps only recent sign-ups. "
+        "The demo team is left out."
     ),
 )
 def get_activation(
+    days: Optional[int] = Query(None, ge=1, le=3650, description="Only teams that signed up in the last N days"),
     db: Session = Depends(get_db),
     _: Any = Depends(require_admin),
 ) -> dict:
     from app.services.activation import summary
 
     platform = {team_id for (team_id,) in db.query(Team.id).filter(Team.platform_role.isnot(None)).all()}
-    return summary(db, exclude_team_ids=platform)
+    since = datetime.now(timezone.utc) - timedelta(days=days) if days else None
+    return summary(db, exclude_team_ids=platform, since=since)
 
 
 @router.post(

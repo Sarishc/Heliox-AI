@@ -131,6 +131,7 @@ def test_the_summary_gives_median_hours_after_sign_up(db_session):
     assert steps["first_api_key"] == {
         "step": "first_api_key",
         "teams_reached": 3,
+        "teams_stopped_here": 2,
         "share_of_teams": 1.0,
         "median_hours_after_signup": 3.0,
     }
@@ -138,6 +139,38 @@ def test_the_summary_gives_median_hours_after_sign_up(db_session):
     assert steps["first_data"]["median_hours_after_signup"] == 24.0
     assert steps["first_alert"]["teams_reached"] == 0
     assert steps["first_alert"]["median_hours_after_signup"] is None
+
+
+def test_the_funnel_counts_where_teams_stopped(db_session):
+    """HLX-116: each seeded team counts once, at the step it reached before the first one it missed."""
+    db_session.query(TeamActivation).delete()
+    start = datetime(2026, 12, 1)
+    seeded = [
+        (start, ()),
+        (start, ()),
+        (start, ("first_api_key_at",)),
+        (start, ("first_api_key_at", "first_data_at", "first_dashboard_view_at")),
+        # Looked at the dashboard before sending data: still stuck there, without data
+        (start, ("first_api_key_at", "first_dashboard_view_at")),
+        (start - timedelta(days=60), ("first_api_key_at", "first_data_at", "first_alert_at")),
+    ]
+    for signed_up, reached in seeded:
+        row = _row(db_session, _team(db_session).id)
+        row.signed_up_at = signed_up
+        for column in STEP_COLUMNS:
+            if column != "signed_up_at":
+                setattr(row, column, signed_up + timedelta(hours=1) if column in reached else None)
+    db_session.commit()
+
+    def funnel(**options):
+        result = activation.summary(db_session, **options)
+        steps = {s["step"]: (s["teams_reached"], s["teams_stopped_here"]) for s in result["steps"]}
+        return result["teams_signed_up"], result["teams_stopped_after_signup"], steps
+
+    everyone = {"first_api_key": (4, 2), "first_data": (2, 1), "first_dashboard_view": (2, 1), "first_alert": (1, 0)}
+    assert funnel() == (6, 2, everyone)
+    recent = {"first_api_key": (3, 2), "first_data": (1, 0), "first_dashboard_view": (2, 1), "first_alert": (0, 0)}
+    assert funnel(since=start) == (5, 2, recent)
 
 
 # --- the real app and migration on PostgreSQL --------------------------------------------------

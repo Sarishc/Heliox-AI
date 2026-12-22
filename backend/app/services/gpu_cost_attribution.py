@@ -24,7 +24,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 from uuid import UUID
 
 from sqlalchemy import Float, Row, and_, case, cast, func, literal_column, or_, select
@@ -65,6 +65,7 @@ def jobs_between(db: Session, team_id: UUID, start: date, end: date) -> List[Row
             Job.model_name,
             Job.provider,
             Job.gpu_type,
+            Job.project,
             Job.start_time,
             Job.end_time,
             func.coalesce(Job.gpu_count, 1).label("gpus"),
@@ -117,6 +118,14 @@ class ModelCost:
 
 
 @dataclass
+class ProjectCost:
+    project: Optional[str]  # None: jobs that name no project
+    cost_usd: float = 0.0
+    job_count: int = 0
+    gpu_hours: float = 0.0
+
+
+@dataclass
 class CostAttribution:
     models: List[ModelCost]
     unattributed_usd: float
@@ -131,41 +140,55 @@ def attribute_cost_by_model(
     db: Session, team_id: UUID, start: date, end: date, now: Optional[datetime] = None
 ) -> CostAttribution:
     """Split spend in [start, end] between models; see the module docstring."""
+    models, unattributed, total = _attribute(db, team_id, start, end, lambda job: job.model_name, ModelCost, now)
+    ordered = sorted(models, key=lambda m: (-m.cost_usd, m.model_name))
+    return CostAttribution(models=ordered, unattributed_usd=unattributed, total_usd=total)
+
+
+def attribute_cost_by_project(
+    db: Session, team_id: UUID, start: date, end: date, now: Optional[datetime] = None
+) -> List[ProjectCost]:
+    """The same split between the projects that jobs name, most expensive first."""
+    projects, _, _ = _attribute(
+        db, team_id, start, end, lambda job: (job.project or "").strip() or None, ProjectCost, now
+    )
+    return sorted(projects, key=lambda p: (-p.cost_usd, p.project or ""))
+
+
+def _attribute(db: Session, team_id: UUID, start: date, end: date, name_of: Callable, share: Callable, now) -> tuple:
+    """One `share` for each name jobs have, the spend that no job explains, and all spend."""
     now = _naive_utc(now or datetime.now(timezone.utc))
     window_start = datetime.combine(start, time.min)
     window_end = datetime.combine(end + timedelta(days=1), time.min)
 
     costs = _daily_costs(db, team_id, start, end)
-    jobs = jobs_between(db, team_id, start, end)
-
-    models: Dict[str, ModelCost] = {}
-    seconds: Dict[Key, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
-    for job in jobs:
+    shares: Dict[Optional[str], Any] = {}
+    seconds: Dict[Key, Dict[Optional[str], float]] = defaultdict(lambda: defaultdict(float))
+    for job in jobs_between(db, team_id, start, end):
         job_start = max(_naive_utc(job.start_time), window_start)
         # Still-running jobs count up to now
         job_end = min(_naive_utc(job.end_time) if job.end_time else now, window_end)
         if job_end < job_start:
             continue
-        # A zero-length job is still listed under its model, with no GPU-seconds to attribute
-        model = models.setdefault(job.model_name, ModelCost(job.model_name))
-        model.job_count += 1
-        model.gpu_hours += (job_end - job_start).total_seconds() * job.gpus / 3600
+        # A zero-length job is still listed, with no GPU-seconds to attribute
+        name = name_of(job)
+        entry = shares.setdefault(name, share(name))
+        entry.job_count += 1
+        entry.gpu_hours += (job_end - job_start).total_seconds() * job.gpus / 3600
 
         for day, overlap in seconds_by_day(job_start, job_end):
-            seconds[(day, _norm(job.provider), _norm(job.gpu_type))][job.model_name] += overlap * job.gpus
+            seconds[(day, _norm(job.provider), _norm(job.gpu_type))][name] += overlap * job.gpus
 
     unattributed = 0.0
     for key, cost in costs.items():
-        by_model = seconds.get(key)
-        total_seconds = sum(by_model.values()) if by_model else 0.0
+        by_name = seconds.get(key)
+        total_seconds = sum(by_name.values()) if by_name else 0.0
         if total_seconds <= 0:
             unattributed += cost
             continue
-        for model_name, model_seconds in by_model.items():
-            models[model_name].cost_usd += cost * model_seconds / total_seconds
-
-    ordered = sorted(models.values(), key=lambda m: (-m.cost_usd, m.model_name))
-    return CostAttribution(models=ordered, unattributed_usd=unattributed, total_usd=sum(costs.values()))
+        for name, name_seconds in by_name.items():
+            shares[name].cost_usd += cost * name_seconds / total_seconds
+    return list(shares.values()), unattributed, sum(costs.values())
 
 
 # ── Idle waste ─────────────────────────────────────────────────────────────────

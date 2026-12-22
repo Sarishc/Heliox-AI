@@ -26,6 +26,9 @@ test("sample data is one click to load, labelled on every page and one click to 
   await expect(notice).toBeVisible({ timeout: 45_000 });
   await expect(page.getByText("No cost data yet")).toHaveCount(0);
 
+  // HLX-028: the overview ranks the sample team's projects
+  await expect(page.getByRole("cell", { name: "support-llm", exact: true })).toBeVisible();
+
   for (const path of PAGES) {
     await page.goto(`${BASE_URL}${path}`);
     await expect(notice, `${path} labels sample data`).toBeVisible({ timeout: 45_000 });

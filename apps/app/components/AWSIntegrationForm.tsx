@@ -3,6 +3,7 @@
 import { AccessNeeded } from "@/components/AccessNeeded";
 import { useState } from "react";
 import { fetchJson } from "@/lib/api";
+import { reasonOf } from "@/components/ui/LoadError";
 
 interface AWSFormData {
   name: string;
@@ -20,7 +21,7 @@ interface TestResult {
   account_id?: string;
   caller_arn?: string;
   message: string;
-  details?: any;
+  details?: unknown;
 }
 
 interface Props {
@@ -75,8 +76,8 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
       });
 
       setTestResult(result);
-    } catch (err: any) {
-      setError(err.message || "Failed to test credentials");
+    } catch (err) {
+      setError(reasonOf(err) || "Failed to test credentials");
     } finally {
       setTesting(false);
     }
@@ -113,8 +114,8 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
       });
 
       onSuccess();
-    } catch (err: any) {
-      setError(err.message || "Failed to connect AWS account");
+    } catch (err) {
+      setError(reasonOf(err) || "Failed to connect AWS account");
     } finally {
       setConnecting(false);
     }
@@ -239,7 +240,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
                 className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
               />
               <p className="text-xs text-gray-500 mt-1">
-                Import only costs with this tag, together with the values below (e.g., "Team")
+                Import only costs with this tag, together with the values below (e.g., &ldquo;Team&rdquo;)
               </p>
             </div>
 

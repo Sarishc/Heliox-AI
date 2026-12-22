@@ -84,7 +84,9 @@ export function useEventStream({
   const [connected, setConnected] = useState(false);
   const esRef = useRef<EventSource | null>(null);
   const onEventRef = useRef(onEvent);
-  onEventRef.current = onEvent;
+  useEffect(() => {
+    onEventRef.current = onEvent; // always call the latest callback without reconnecting
+  }, [onEvent]);
 
   // Load recent events from REST endpoint on mount
   useEffect(() => {

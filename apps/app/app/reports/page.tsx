@@ -55,7 +55,7 @@ function daysAgo(days: number) {
 
 function ReportsContent() {
   const [reports, setReports] = useState<SavedReport[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -85,21 +85,20 @@ function ReportsContent() {
     }
   };
 
+  /** Fetch the saved reports and show them, or why they could not load. */
+  const showReports = () =>
+    fetchJson<SavedReport[]>("/api/v1/reports")
+      .then(setReports, (err) => setLoadFailure({ reason: reasonOf(err) }))
+      .finally(() => setLoading(false));
+
   const loadReports = async () => {
     setLoading(true);
     setLoadFailure(null);
-    try {
-      const data = await fetchJson<SavedReport[]>("/api/v1/reports");
-      setReports(data);
-    } catch (err) {
-      setLoadFailure({ reason: reasonOf(err) });
-    } finally {
-      setLoading(false);
-    }
+    await showReports();
   };
 
   useEffect(() => {
-    loadReports();
+    void showReports(); // loading already starts true
   }, []);
 
   const resetForm = () => {

@@ -270,6 +270,9 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: ESLint (errors fail, warnings do not)
+        run: pnpm --filter app lint
+
       - name: Type-check and production build
         run: pnpm --filter app build
 

@@ -48,16 +48,15 @@ export default function SettingsPage() {
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const loadMe = async () => {
+  /** Fetch who is signed in and show it, or why it could not load. */
+  const showMe = () =>
+    fetchJson<MeResponse>("/api/v1/me").then(setMe, (err) => setMeFailure({ reason: reasonOf(err) }));
+  const loadMe = () => {
     setMeFailure(null);
-    try {
-      setMe(await fetchJson<MeResponse>("/api/v1/me"));
-    } catch (err) {
-      setMeFailure({ reason: reasonOf(err) });
-    }
+    return showMe();
   };
   useEffect(() => {
-    void loadMe();
+    void showMe();
   }, []);
 
   const teamId = me?.team_id;

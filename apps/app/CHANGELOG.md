@@ -8,6 +8,7 @@ Leave out internal work and security details.
 
 ## December 2026
 
+- **See which API keys need attention.** Settings shows when each key was last used, when it expires and who created it, and warns you about keys made by people who have left the team. New keys can have an expiry date, and you get a reminder a week before.
 - **Download or delete your team's data.** Owners can download everything Heliox stores for their team and delete the team from Settings. A deletion can be undone for 30 days, then the data is erased for good.
 - **Try Heliox with sample data.** A new workspace can load a made-up month of GPU costs and jobs with one click. It is labelled on every page and disappears when your own data arrives.
 - **Upload costs as a CSV.** Team admins can add costs without connecting a cloud account. Rows with a problem are listed with the reason, and uploading a file again doesn't count it twice.

@@ -1,7 +1,7 @@
 """Team endpoints."""
 
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, List
 from uuid import UUID
@@ -19,6 +19,7 @@ from app.core.tenant import require_team_access
 from app.crud import team as crud_team
 from app.crud import team_member as crud_team_member
 from app.crud import user as crud_user
+from app.services.api_keys import keys_with_creator, rotate
 from app.services.team_data import deleted_teams_of, erase_at, has_live_subscription, restore_team, write_export
 from app.services.team_names import check_team_name, team_owner_ids
 from app.models.deleted_teams import INCLUDE_DELETED
@@ -482,7 +483,15 @@ def create_team_api_key(
     raw_key = TeamAPIKey.generate_key()
     key_hash = TeamAPIKey.hash_key(raw_key)
     new_key = TeamAPIKey(
-        team_id=team_id, key_name=payload.key_name, key_hash=key_hash, is_active=True, scope=payload.scope
+        team_id=team_id,
+        key_name=payload.key_name,
+        key_hash=key_hash,
+        is_active=True,
+        scope=payload.scope,
+        expires_at=(
+            datetime.now(timezone.utc) + timedelta(days=payload.expires_in_days) if payload.expires_in_days else None
+        ),
+        created_by_user_id=current_user.id,
     )
     db.add(new_key)
     db.commit()
@@ -502,6 +511,7 @@ def create_team_api_key(
         api_key=raw_key,
         is_active=new_key.is_active,
         scope=new_key.scope,
+        expires_at=new_key.expires_at,
         created_at=new_key.created_at,
     )
 
@@ -522,7 +532,12 @@ def list_team_api_keys(
         team_id=team_id,
         allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN],
     )
-    return db.query(TeamAPIKey).filter(TeamAPIKey.team_id == team_id).all()
+    answer = []
+    for key, email, creator_left in keys_with_creator(db, team_id):
+        item = TeamAPIKeyResponse.model_validate(key)
+        item.created_by, item.creator_left = email, creator_left
+        answer.append(item)
+    return answer
 
 
 @router.delete(
@@ -591,8 +606,6 @@ def create_team_invite(
     existing_member = crud_team_member.get_by_team_and_user(db, team_id=team_id, user_id=current_user.id)
     if not existing_member:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a team member")
-    from datetime import datetime, timedelta, timezone
-
     invited_user = crud_user.get_by_email(db, email=payload.email)
     if invited_user:
         existing = crud_team_member.get_by_team_and_user(db, team_id=team_id, user_id=invited_user.id)
@@ -670,7 +683,6 @@ def list_team_invites(
         team_id=team_id,
         allowed_roles=[TeamRole.OWNER, TeamRole.ADMIN],
     )
-    from datetime import datetime, timezone
 
     now = datetime.now(timezone.utc)
     invites = (
@@ -754,16 +766,9 @@ def rotate_team_api_key(
     key = db.query(TeamAPIKey).filter(TeamAPIKey.id == key_id, TeamAPIKey.team_id == team_id).first()
     if not key:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="API key not found")
-    key.is_active = False
-    raw_key = TeamAPIKey.generate_key()
-    new_key = TeamAPIKey(
-        team_id=team_id,
-        key_name=payload.key_name,
-        key_hash=TeamAPIKey.hash_key(raw_key),
-        is_active=True,
-        # Keep the old key's scope; payload.scope is ignored so rotation can't escalate access
-        scope=key.scope,
-    )
+    if not key.is_active:  # rotating must not bring a revoked key back
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This key is revoked. Create a new one.")
+    new_key, raw_key = rotate(key, payload.key_name, current_user.id)
     db.add(new_key)
     db.commit()
     db.refresh(new_key)
@@ -782,5 +787,6 @@ def rotate_team_api_key(
         api_key=raw_key,
         is_active=new_key.is_active,
         scope=new_key.scope,
+        expires_at=new_key.expires_at,
         created_at=new_key.created_at,
     )

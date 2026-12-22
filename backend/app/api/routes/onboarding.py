@@ -179,6 +179,7 @@ def onboarding_welcome(
         key_hash=TeamAPIKey.hash_key(raw_key),
         is_active=True,
         scope=scope,
+        created_by_user_id=current_user.id,
     )
     db.add_all([team, new_key])
     try:

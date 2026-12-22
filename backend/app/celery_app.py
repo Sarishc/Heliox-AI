@@ -127,6 +127,11 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.team_tasks.erase_deleted_teams",
         "schedule": crontab(hour=4, minute=30),
     },
+    # HLX-109: a week before an API key expires
+    "api-key-expiry-reminder": {
+        "task": "app.tasks.team_tasks.remind_of_expiring_api_keys",
+        "schedule": crontab(hour=9, minute=30),
+    },
 }
 
 # Import task modules after celery_app exists (for Beat/worker autodiscovery)

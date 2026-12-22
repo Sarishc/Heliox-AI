@@ -185,9 +185,13 @@ def test_deleting_stops_access_at_once_and_can_be_undone(pg_api):
 
     def ingest():
         row = {"date": "2026-12-01", "provider": "aws", "gpu_type": "a100", "cost_usd": 5}
-        return pg_api.anonymous().post("/api/v1/ingest/cost", json=[row], headers={"X-API-Key": key}).status_code
+        return (
+            pg_api.anonymous()
+            .post("/api/v1/ingest/cost", json={"records": [row]}, headers={"X-API-Key": key})
+            .status_code
+        )
 
-    assert ingest() != 401
+    assert ingest() == 200
     assert client.delete(team).status_code == 204
 
     assert client.get("/api/v1/me").json()["team_id"] == ""
@@ -210,7 +214,7 @@ def test_deleting_stops_access_at_once_and_can_be_undone(pg_api):
 
     assert client.post(f"{team}/restore").status_code == 200
     assert client.get("/api/v1/me").json()["team_id"] == client.team_id
-    assert ingest() != 401
+    assert ingest() == 200
     assert pg_api.anonymous().get(f"/api/v1/share/{link}").status_code in (200, 404)
     assert client.get("/api/v1/teams/deleted").json() == []
     assert client.post(f"{team}/restore").status_code == 409

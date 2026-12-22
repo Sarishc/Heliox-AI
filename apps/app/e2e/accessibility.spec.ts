@@ -182,10 +182,10 @@ test("dialogs and menus work from the keyboard", async ({ page }) => {
   await page.getByRole("button", { name: "Use the light theme" }).click();
   await page.addInitScript(() =>
     addEventListener("DOMContentLoaded", () => {
-      (window as any).startedLight = document.documentElement.classList.contains("light");
+      (window as Window & { startedLight?: boolean }).startedLight = document.documentElement.classList.contains("light");
     }),
   );
   await page.reload();
-  expect(await page.evaluate(() => (window as any).startedLight)).toBe(true); // no dark flash
+  expect(await page.evaluate(() => (window as Window & { startedLight?: boolean }).startedLight)).toBe(true); // no dark flash
   await expect(page.getByRole("button", { name: "Use the dark theme" })).toBeVisible();
 });

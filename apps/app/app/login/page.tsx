@@ -35,7 +35,8 @@ function LoginPageContent() {
   const [password, setPassword] = useState("");
   const [teamId, setTeamId] = useState("");
   const [emailTouched, setEmailTouched] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // An SSO sign-in that failed comes back with ?error=; show its text until the next attempt
+  const [error, setError] = useState<string | null>(() => ssoReturnError(searchParams));
   const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [ssoMode, setSsoMode] = useState(false);
@@ -47,13 +48,7 @@ function LoginPageContent() {
 
   useEffect(() => {
     rememberReturnPath("/"); // forget the page of an earlier, unfinished SSO sign-in
-    const kind = searchParams.get("error");
-    const message = searchParams.get("message");
-    // Google codes get fixed text only; ?message= is never shown for them
-    const googleMessage = ssoErrorMessage(kind);
-    if (googleMessage) setError(googleMessage);
-    if (kind === "saml_failed") setError(`SSO sign-in failed: ${message || "Please try again."}`);
-  }, [searchParams]);
+  }, []);
 
   async function handleLogin(event?: React.FormEvent) {
     event?.preventDefault();
@@ -199,6 +194,16 @@ function LoginPageContent() {
       </p>
     </AuthShell>
   );
+}
+
+/** The text for an SSO sign-in that came back failed, or null. */
+function ssoReturnError(searchParams: { get(name: string): string | null }): string | null {
+  const kind = searchParams.get("error");
+  // Google codes get fixed text only; ?message= is never shown for them
+  const googleMessage = ssoErrorMessage(kind);
+  if (googleMessage) return googleMessage;
+  if (kind === "saml_failed") return `SSO sign-in failed: ${searchParams.get("message") || "Please try again."}`;
+  return null;
 }
 
 export default function LoginPage() {

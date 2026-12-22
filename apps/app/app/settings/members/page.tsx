@@ -55,18 +55,21 @@ export default function MembersPage() {
   const canManage = isOwner || myRole === "admin";
   const grantable = ROLES.filter((r) => isOwner || r.value !== "owner");
 
-  const load = useCallback(async () => {
-    const me = await fetchJson<{ team_id: string; role: string }>("/api/v1/me");
-    setTeamId(me.team_id || null);
-    setMyRole(me.role);
-    if (!me.team_id || (me.role !== "owner" && me.role !== "admin")) return;
-    const [memberRows, inviteRows] = await Promise.all([
-      fetchJson<Member[]>(`/api/v1/teams/${me.team_id}/members`),
-      fetchJson<Invite[]>(`/api/v1/teams/${me.team_id}/invites`),
-    ]);
-    setMembers(memberRows);
-    setInvites(inviteRows);
-  }, []);
+  const load = useCallback(
+    () =>
+      fetchJson<{ team_id: string; role: string }>("/api/v1/me").then(async (me) => {
+        setTeamId(me.team_id || null);
+        setMyRole(me.role);
+        if (!me.team_id || (me.role !== "owner" && me.role !== "admin")) return;
+        const [memberRows, inviteRows] = await Promise.all([
+          fetchJson<Member[]>(`/api/v1/teams/${me.team_id}/members`),
+          fetchJson<Invite[]>(`/api/v1/teams/${me.team_id}/invites`),
+        ]);
+        setMembers(memberRows);
+        setInvites(inviteRows);
+      }),
+    []
+  );
 
   useEffect(() => {
     load()

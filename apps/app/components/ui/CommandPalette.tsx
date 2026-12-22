@@ -242,10 +242,6 @@ export function CommandPalette() {
     setSelectedIndex(0);
   });
 
-  // Reset selection when search changes
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [search]);
 
   // Prevent body scroll when open
   useEffect(() => {
@@ -305,7 +301,10 @@ export function CommandPalette() {
                   placeholder="Jump to a page…"
                   aria-label="Jump to a page"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setSelectedIndex(0); // a new search starts at the first result
+                  }}
                   data-autofocus
                   className="flex-1 bg-transparent text-foreground placeholder:text-muted-foreground outline-none text-lg"
                 />

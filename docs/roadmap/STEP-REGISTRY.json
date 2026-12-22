@@ -559,14 +559,18 @@
       "depends_on": [
         "HLX-021"
       ],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: keys belong to the team; they keep working and are flagged",
       "source": "new",
       "acceptance": "documented rule + test",
       "branch": "feature/HLX-109-api-key-hygiene",
-      "pr": null,
-      "evidence": ["0b6dcc2: docs/API_KEYS.md, tests/test_api_key_hygiene.py", "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run", "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"]
+      "pr": 116,
+      "evidence": [
+        "0b6dcc2: docs/API_KEYS.md, tests/test_api_key_hygiene.py",
+        "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run",
+        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"
+      ]
     },
     {
       "id": "HLX-024",
@@ -682,14 +686,17 @@
         "F-21"
       ],
       "depends_on": [],
-      "status": "blocked",
-      "blocked_reason": "Needs owner decision",
-      "owner_decision": "A workspace is one team: should this list rank projects (see HLX-059) or the person's workspaces, or be removed?",
+      "status": "in_progress",
+      "blocked_reason": null,
+      "owner_decision": "Owner 2026-12-21: rank projects by attributed GPU cost",
       "source": "new",
       "acceptance": "seeded data returns ranked teams; test",
-      "branch": null,
+      "branch": "feature/HLX-028-top-projects",
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "eead7de: tests/test_top_projects.py",
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+      ]
     },
     {
       "id": "HLX-029",
@@ -777,14 +784,17 @@
       "depends_on": [
         "HLX-031"
       ],
-      "status": "blocked",
-      "blocked_reason": "Needs owner decision",
-      "owner_decision": "Owner decision",
+      "status": "in_progress",
+      "blocked_reason": null,
+      "owner_decision": "Owner 2026-12-21: yes, but limited: people can look around; invites, API keys and cloud accounts wait",
       "source": "new",
       "acceptance": "policy documented and enforced by test",
-      "branch": null,
+      "branch": "feature/HLX-032-unconfirmed-email",
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "bed4311: tests/test_unconfirmed_email.py; invites, API keys and cloud connections wait for a confirmed email where email is configured",
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+      ]
     },
     {
       "id": "HLX-033",
@@ -1351,14 +1361,17 @@
         "F-20"
       ],
       "depends_on": [],
-      "status": "blocked",
-      "blocked_reason": "Needs owner decision",
-      "owner_decision": "Owner decision",
+      "status": "in_progress",
+      "blocked_reason": null,
+      "owner_decision": "Owner 2026-12-21: hours x GPU count; a job without a count is one GPU",
       "source": "new",
       "acceptance": "rule documented and covered by tests",
-      "branch": null,
+      "branch": "feature/HLX-059-gpu-count",
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "201b9da: tests/test_gpu_cost_attribution.py, migration 048; budget scopes, finance forecast breakdown and experiments still split by job count",
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+      ]
     },
     {
       "id": "HLX-060",
@@ -1714,7 +1727,7 @@
       "depends_on": [
         "HLX-060"
       ],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: a fictional ML team's month (30 days), labelled, removable in one click",
       "source": "market-readiness-roadmap",
@@ -1722,8 +1735,12 @@
       "impact": "Prospects see the product's value before wiring real data",
       "acceptance": "Rows are tagged `is_sample`; every page shows a \"Sample data\" badge; delete removes only sample rows; real data never mixes in (test)",
       "branch": "feature/HLX-076-sample-data",
-      "pr": null,
-      "evidence": ["633f57d: tests/test_sample_data.py, e2e/sample-data.spec.ts", "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run", "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"]
+      "pr": 114,
+      "evidence": [
+        "633f57d: tests/test_sample_data.py, e2e/sample-data.spec.ts",
+        "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run",
+        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"
+      ]
     },
     {
       "id": "HLX-077",
@@ -1991,7 +2008,7 @@
       "depends_on": [
         "HLX-029"
       ],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: refuse other currencies with a clear error; no FX source",
       "source": "market-readiness-roadmap",
@@ -1999,8 +2016,13 @@
       "impact": "Multinational customers get correct totals",
       "acceptance": "An EUR row is never added raw to USD totals (test)",
       "branch": "feature/HLX-087-currency",
-      "pr": null,
-      "evidence": ["145a859, d10b9cb (stacked on HLX-109): tests/test_currency.py, tests/test_cloud_sync_imports_once.py", "non-USD GCP or AWS costs imported before this change are not corrected", "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run", "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"]
+      "pr": 117,
+      "evidence": [
+        "145a859, d10b9cb (stacked on HLX-109): tests/test_currency.py, tests/test_cloud_sync_imports_once.py",
+        "non-USD GCP or AWS costs imported before this change are not corrected",
+        "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run",
+        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"
+      ]
     },
     {
       "id": "HLX-088",
@@ -2367,16 +2389,19 @@
       "depends_on": [
         "HLX-059"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "Trust through transparency",
       "acceptance": "Every KPI has a definition (UI test lists none missing)",
-      "branch": null,
+      "branch": "feature/HLX-103-metric-help",
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "a13eb97: tests/metric-help.test.mjs, e2e/metric-help.spec.ts",
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+      ]
     },
     {
       "id": "HLX-104",
@@ -2477,7 +2502,7 @@
       "area": "security",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: 30 days to undo, then erased; access stops at once",
       "source": "market-readiness-roadmap",
@@ -2485,8 +2510,13 @@
       "impact": "GDPR and procurement basics; customers can leave cleanly",
       "acceptance": "Export contains every table's rows for the team; deletion leaves zero rows for the team (test on PostgreSQL)",
       "branch": "feature/HLX-108-team-export-deletion",
-      "pr": null,
-      "evidence": ["94bd64a (stacked on HLX-076): tests/test_team_deletion.py, e2e/team-deletion.spec.ts, docs/DATA_RETENTION.md", "UNVERIFIED: whether the worker shares report storage with the API in production; report files are erased only if it does", "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run", "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"]
+      "pr": 115,
+      "evidence": [
+        "94bd64a (stacked on HLX-076): tests/test_team_deletion.py, e2e/team-deletion.spec.ts, docs/DATA_RETENTION.md",
+        "UNVERIFIED: whether the worker shares report storage with the API in production; report files are erased only if it does",
+        "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run",
+        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"
+      ]
     },
     {
       "id": "HLX-109",
@@ -2498,7 +2528,7 @@
       "depends_on": [
         "HLX-023"
       ],
-      "status": "in_progress",
+      "status": "in_review",
       "blocked_reason": null,
       "owner_decision": "See HLX-023",
       "source": "market-readiness-roadmap",
@@ -2506,8 +2536,13 @@
       "impact": "Reduces leaked or orphaned key risk",
       "acceptance": "last_used updates on use; a removed member's keys are flagged (test)",
       "branch": "feature/HLX-109-api-key-hygiene",
-      "pr": null,
-      "evidence": ["0b6dcc2 (stacked on HLX-108): tests/test_api_key_hygiene.py, e2e/api-key-hygiene.spec.ts", "keys made before migration 047 have no recorded creator and cannot be flagged", "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run", "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"]
+      "pr": 116,
+      "evidence": [
+        "0b6dcc2 (stacked on HLX-108): tests/test_api_key_hygiene.py, e2e/api-key-hygiene.spec.ts",
+        "keys made before migration 047 have no recorded creator and cannot be flagged",
+        "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run",
+        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"
+      ]
     },
     {
       "id": "HLX-110",
@@ -2631,16 +2666,19 @@
       "depends_on": [
         "HLX-031"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
-      "owner_decision": "support inbox",
+      "owner_decision": "support inbox: still needed from the owner (SUPPORT_EMAIL)",
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "Problems reach the team with context",
       "acceptance": "The message lands in the outbox with the request id (test)",
-      "branch": null,
+      "branch": "feature/HLX-115-report-a-problem",
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "88a1c92: tests/test_problem_reports.py, e2e/report-problem.spec.ts; hidden until SUPPORT_EMAIL is set",
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+      ]
     },
     {
       "id": "HLX-116",
@@ -2652,16 +2690,19 @@
       "depends_on": [
         "HLX-078"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
-      "owner_decision": "tool choice",
+      "owner_decision": "tool choice: still open; nothing is sent to a third party",
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "The team learns where users get stuck",
       "acceptance": "Funnel counts match the seeded events (test)",
-      "branch": null,
+      "branch": "feature/HLX-116-activation-funnel",
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "d0aa086: tests/test_activation.py seeds the teams and checks the counts; first-party data only",
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+      ]
     },
     {
       "id": "HLX-117",
@@ -2925,16 +2966,19 @@
       "depends_on": [
         "HLX-027"
       ],
-      "status": "blocked",
-      "blocked_reason": "Needs owner decision",
-      "owner_decision": "Install the library (forecasts change for customers) or remove LightGBM",
+      "status": "in_progress",
+      "blocked_reason": null,
+      "owner_decision": "Owner 2026-12-21: remove LightGBM",
       "source": "local session 2026-12-15",
       "effort": "S",
       "impact": "From the Dockerfile, the image has no libgomp1, so forecasts there probably always use the moving average",
       "acceptance": "The image installs the native library and a forecast in it names LightGBM, or LightGBM is removed",
-      "branch": null,
+      "branch": "feature/HLX-128-remove-lightgbm",
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "f8f8070: LightGBM removed from requirements, code, docs and tests",
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; local branches, not pushed, so CI has not run"
+      ]
     },
     {
       "id": "HLX-129",

@@ -42,10 +42,18 @@
       "answer": "keys belong to the team; they keep working and are flagged",
       "note": "Implemented on feature/HLX-109-api-key-hygiene"
     },
-    "HLX-032": null,
+    "HLX-032": {
+      "date": "2026-12-21",
+      "answer": "limited until confirmed: no invites, API keys or cloud accounts",
+      "note": "Implemented on feature/HLX-032-unconfirmed-email"
+    },
     "HLX-037": null,
     "HLX-056": null,
-    "HLX-059": null,
+    "HLX-059": {
+      "date": "2026-12-21",
+      "answer": "hours x GPU count",
+      "note": "Implemented on feature/HLX-059-gpu-count"
+    },
     "HLX-061": null,
     "HLX-065": null,
     "HLX-076": {
@@ -62,6 +70,16 @@
       "date": "2026-12-21",
       "answer": "refuse other currencies with a clear error; no FX source",
       "note": "Implemented on feature/HLX-087-currency"
+    },
+    "HLX-028": {
+      "date": "2026-12-21",
+      "answer": "top projects",
+      "note": "Implemented on feature/HLX-028-top-projects"
+    },
+    "HLX-128": {
+      "date": "2026-12-21",
+      "answer": "remove LightGBM",
+      "note": "Implemented on feature/HLX-128-remove-lightgbm"
     }
   },
   "open_automation_prs": [
@@ -69,7 +87,11 @@
     110,
     111,
     112,
-    113
+    113,
+    114,
+    115,
+    116,
+    117
   ],
   "pr_stack": {
     "26": "main",

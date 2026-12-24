@@ -539,7 +539,7 @@ class RecommendationEngine:
                 spend = 0.0
                 rate_sources = set()
                 for job in jobs:
-                    hours = max((job.end_time - job.start_time).total_seconds(), 0) / 3600
+                    hours = max((job.end_time - job.start_time).total_seconds(), 0) * job.gpus / 3600
                     rate, source = self._rate(job.provider, job.gpu_type)
                     total_hours += hours
                     spend += hours * rate
@@ -570,7 +570,7 @@ class RecommendationEngine:
                             )
                         ),
                         savings_basis=(
-                            f"{total_hours:.1f} GPU-hours (assumes 1 GPU per job) on failed runs costing "
+                            f"{total_hours:.1f} GPU-hours on failed runs costing "
                             f"${spend:,.2f} x {self.FAILED_JOB_AVOIDABLE:.0%} avoidable = ${savings:,.2f}"
                         ),
                         action_steps=[
@@ -584,7 +584,7 @@ class RecommendationEngine:
                             hourly_rate_source="measured" if measured else "default",
                             metadata={
                                 "failed_job_count": len(jobs),
-                                "failed_runtime_hours": round(total_hours, 2),
+                                "failed_gpu_hours": round(total_hours, 2),
                                 "failed_spend_usd": round(spend, 2),
                                 "job_ids": [j.job_id for j in jobs[:10]],
                             },
@@ -632,7 +632,7 @@ class RecommendationEngine:
                     continue
                 avoidable_hours = runtime_hours - self.STALE_JOB_THRESHOLD_HOURS
                 rate, rate_source = self._rate(job.provider, job.gpu_type)
-                savings = avoidable_hours * rate
+                savings = avoidable_hours * job.gpus * rate
                 if runtime_hours >= 168:
                     severity = RecommendationSeverity.HIGH
                 elif runtime_hours >= 96:
@@ -658,8 +658,8 @@ class RecommendationEngine:
                         ),
                         savings_basis=(
                             f"{runtime_hours:.1f} h running - {self.STALE_JOB_THRESHOLD_HOURS} h threshold = "
-                            f"{avoidable_hours:.1f} h x ${rate:,.2f}/h = ${savings:,.2f} "
-                            "(assumes 1 GPU; one-off, not scaled to a month)"
+                            f"{avoidable_hours:.1f} h x {job.gpus} GPU{'s' if job.gpus > 1 else ''} x "
+                            f"${rate:,.2f}/GPU-hour = ${savings:,.2f} (one-off, not scaled to a month)"
                         ),
                         action_steps=[
                             f"Check whether job {job.job_id} is still making progress (logs, loss curve, GPU use).",

@@ -26,7 +26,7 @@ def team(db_session):
     return t
 
 
-def _job(db_session, team, job_id, start, hours=None, status="completed"):
+def _job(db_session, team, job_id, start, hours=None, status="completed", gpus=None):
     db_session.add(
         Job(
             job_id=job_id,
@@ -37,6 +37,7 @@ def _job(db_session, team, job_id, start, hours=None, status="completed"):
             start_time=start,
             end_time=start + timedelta(hours=hours) if hours is not None else None,
             status=status,
+            gpu_count=gpus,
         )
     )
     db_session.commit()
@@ -67,7 +68,7 @@ def test_failed_jobs_waste_is_half_of_their_priced_runtime(db_session, team):
     assert rec.window_days == WINDOW_DAYS
     assert rec.confidence == "low"
     assert rec.evidence.metadata["failed_job_count"] == 3
-    assert rec.evidence.metadata["failed_runtime_hours"] == 12.0
+    assert rec.evidence.metadata["failed_gpu_hours"] == 12.0
     assert rec.evidence.hourly_rate_source == "default"
     assert "$42.00" in rec.savings_basis
     assert rec.action_steps
@@ -195,3 +196,23 @@ def test_same_named_teams_are_not_merged(db_session, team):
     result = RecommendationEngine(db_session).generate_recommendations(filters, allow_global=True)
 
     assert [r for r in result.recommendations if r.type == RecommendationType.FAILED_JOB_WASTE] == []
+
+
+def test_failed_job_waste_counts_every_gpu_of_a_job(db_session, team):
+    start = datetime(2026, 1, 6, 10, 0)
+    for i, gpus in enumerate([8, 2, None]):  # 4 h x (8 + 2 + 1 GPUs) = 44 GPU-hours
+        _job(db_session, team, f"multi{i}", start + timedelta(days=i), 4, status="failed", gpus=gpus)
+
+    [rec] = _recs(db_session, team, RecommendationType.FAILED_JOB_WASTE)
+
+    assert rec.evidence.metadata["failed_gpu_hours"] == 44.0
+    assert rec.estimated_savings_usd == 77.00  # 44 x $3.50 x 50%
+
+
+def test_a_forgotten_job_is_priced_for_every_gpu(db_session, team):
+    _job(db_session, team, "eight", datetime(2026, 1, 9, 0, 0), status="running", gpus=8)  # 72 h, 24 past the limit
+
+    [rec] = _recs(db_session, team, RecommendationType.STALE_RUNNING_JOB)
+
+    assert rec.estimated_savings_usd == 672.00  # 24 h x 8 GPUs x $3.50
+    assert "8 GPUs" in rec.savings_basis

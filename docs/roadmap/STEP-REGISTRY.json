@@ -1110,7 +1110,9 @@
       "acceptance": "drill log on a disposable DB; production drill scheduled by the owner",
       "branch": null,
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "2026-12-24: drill on a disposable local database, 58 tables identical (scripts/restore-drill.sh, PR #128, open). Still needed: the production drill, scheduled by the owner."
+      ]
     },
     {
       "id": "HLX-048",
@@ -1453,7 +1455,7 @@
       "depends_on": [
         "HLX-049"
       ],
-      "status": "in_progress",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
@@ -1461,7 +1463,8 @@
       "branch": "docs/product-audit-roadmap",
       "pr": null,
       "evidence": [
-        "Section 'Re-run 2026-12-18' appended to docs/product-audit/09. Backend suite on main eb52072: 1511 passed, 6 skipped on PostgreSQL 16 (UTC) + Redis, Python 3.11; 11 required checks success on eb52072."
+        "Section 'Re-run 2026-12-18' appended to docs/product-audit/09. Backend suite on main eb52072: 1511 passed, 6 skipped on PostgreSQL 16 (UTC) + Redis, Python 3.11; 11 required checks success on eb52072.",
+        "Section 'Re-run 2026-12-24' appended to docs/product-audit/09, on main c2402ed: CI 13 checks success, backend 1896 passed; browser suite 97 passed, 5 skipped against a running app; agent 24, CLI 9 passed; local restore drill identical."
       ],
       "review": "independent subagent reviewed the diff against registry and matrix: ids/PRs correct; overclaims found (L3 multi-team, L3 SSO, L5 revocation, L2 citation, L1 rows, deployment wording) and fixed in the doc"
     },
@@ -2571,16 +2574,18 @@
       "depends_on": [
         "HLX-062"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "blocked_reason": null,
       "owner_decision": "",
       "source": "market-readiness-roadmap",
       "effort": "S",
       "impact": "Unblocks security questionnaires",
       "acceptance": "Document reviewed by the owner",
-      "branch": null,
-      "pr": null,
-      "evidence": []
+      "branch": "fix/csrf-on-and-security-overview",
+      "pr": 128,
+      "evidence": [
+        "2026-12-24: security overview and SOC 2 checklist checked against the code (PR #128, open). Needs the owner's review."
+      ]
     },
     {
       "id": "HLX-111",

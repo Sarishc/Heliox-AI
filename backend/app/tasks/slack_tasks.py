@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import logging
 from datetime import date, datetime, timedelta, timezone
-from typing import Awaitable, Callable, Optional
+from typing import Any, Callable, Coroutine, Optional
 from uuid import UUID
 
 from redis.exceptions import RedisError
@@ -23,10 +23,12 @@ from app.services.slack_notifications import (
     check_and_send_anomaly_alert,
 )
 from app.models.alert_settings import AlertSettings
+from app.models.team import Team
 
 logger = logging.getLogger(__name__)
 
 ALERT_SENT_TTL_SECONDS = 2 * 24 * 3600
+MONTHLY_SENT_TTL_SECONDS = 40 * 24 * 3600  # a monthly report must not repeat on a re-run weeks later
 
 
 def _today() -> str:
@@ -34,7 +36,7 @@ def _today() -> str:
 
 
 def _team_ids_with_alerts_enabled(db) -> list[UUID]:
-    """Teams with Slack or email alerts enabled."""
+    """Teams with Slack or email alerts enabled, but not on sample data: nobody is alerted about made-up spend."""
     slack_teams = {
         r.team_id
         for r in db.query(AlertSettings)
@@ -54,7 +56,8 @@ def _team_ids_with_alerts_enabled(db) -> list[UUID]:
         )
         .all()
     }
-    return list(slack_teams | email_teams)
+    sample_teams = {team_id for (team_id,) in db.query(Team.id).filter(Team.sample_data_loaded_at.isnot(None))}
+    return list((slack_teams | email_teams) - sample_teams)
 
 
 def _utcnow() -> datetime:
@@ -144,17 +147,17 @@ def _daily_per_anomalies(db: Session, team_id: UUID) -> str:
 def _already_sent(key: str) -> bool:
     try:
         client = get_redis()
-        return client is not None and client.exists(key) > 0
+        return client is not None and bool(client.exists(key))
     except RedisError as e:
         logger.warning(f"Could not check whether an alert was already sent, sending it: {e}")
         return False
 
 
-def _mark_sent(key: str) -> None:
+def _mark_sent(key: str, ttl: int = ALERT_SENT_TTL_SECONDS) -> None:
     try:
         client = get_redis()
         if client is not None:
-            client.set(key, "1", ex=ALERT_SENT_TTL_SECONDS)
+            client.set(key, "1", ex=ttl)
     except RedisError as e:
         logger.warning(f"Could not record that an alert was sent, it may repeat: {e}")
 
@@ -162,9 +165,10 @@ def _mark_sent(key: str) -> None:
 def _run_for_teams(
     task,
     what: str,
-    send: Callable[[Session, UUID], Awaitable[bool]],
+    send: Callable[[Session, UUID], Coroutine[Any, Any, bool]],
     team_ids: Optional[list[str]] = None,
     once_per: Optional[Callable[[Session, UUID], str]] = None,
+    sent_ttl: int = ALERT_SENT_TTL_SECONDS,
     **task_kwargs,
 ) -> bool:
     """
@@ -194,7 +198,7 @@ def _run_for_teams(
                 if asyncio.run(send(db, team_id)):
                     sent = True
                     if key:
-                        _mark_sent(key)
+                        _mark_sent(key, sent_ttl)
         except Exception as e:
             logger.error(f"{what} failed for team {team_id}: {e}", exc_info=True)
             failed.append(str(team_id))
@@ -290,3 +294,39 @@ def send_weekly_report_task(self, team_ids: Optional[list[str]] = None, all_team
             return {"sent": False}
     sent = _run_for_teams(self, "Weekly report", _send_weekly_report, team_ids, all_teams=all_teams)
     return {"sent": sent}
+
+
+@celery_app.task(
+    name="app.tasks.slack_tasks.send_monthly_value_report_task",
+    bind=True,
+    max_retries=3,
+    default_retry_delay=600,
+)
+@single_run("send_monthly_value_report_task")
+def send_monthly_value_report_task(self, team_ids: Optional[list[str]] = None, month: Optional[str] = None):
+    """
+    Email the monthly value report (HLX-090) to teams with email alerts on.
+
+    Beat runs it on the 1st at 09:00 UTC for the month just ended. ``month`` (YYYY-MM) names another
+    month; a team is reported once per month, and a retry goes only to the teams that failed.
+    """
+    from app.services.monthly_value_report import month_bounds, previous_month, send_monthly_value_report
+
+    if month:
+        first, _ = month_bounds(date.fromisoformat(f"{month}-01"))
+    else:
+        first, _ = previous_month(_utcnow().date())
+
+    async def send(db: Session, team_id: UUID) -> bool:
+        return await send_monthly_value_report(db, team_id, first)
+
+    sent = _run_for_teams(
+        self,
+        "Monthly value report",
+        send,
+        team_ids,
+        lambda db, team_id: first.strftime("%Y-%m"),
+        sent_ttl=MONTHLY_SENT_TTL_SECONDS,
+        month=first.strftime("%Y-%m"),
+    )
+    return {"sent": sent, "month": first.strftime("%Y-%m")}

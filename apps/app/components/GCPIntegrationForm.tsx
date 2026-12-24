@@ -3,6 +3,7 @@
 import { AccessNeeded } from "@/components/AccessNeeded";
 import { useState } from "react";
 import { fetchJson } from "@/lib/api";
+import { reasonOf } from "@/components/ui/LoadError";
 
 interface GCPFormData {
   name: string;
@@ -21,7 +22,7 @@ interface TestResult {
   table_rows?: number;
   service_account?: string;
   message: string;
-  details?: any;
+  details?: unknown;
 }
 
 interface Props {
@@ -56,7 +57,7 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
 
     try {
       // Parse and validate JSON
-      let saJson: any;
+      let saJson: unknown;
       try {
         saJson = JSON.parse(formData.service_account_json);
       } catch (e) {
@@ -74,8 +75,8 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
       });
 
       setTestResult(result);
-    } catch (err: any) {
-      setError(err.message || "Failed to test credentials");
+    } catch (err) {
+      setError(reasonOf(err) || "Failed to test credentials");
     } finally {
       setTesting(false);
     }
@@ -87,7 +88,7 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
 
     try {
       // Parse service account JSON
-      let saJson: any;
+      let saJson: unknown;
       try {
         saJson = JSON.parse(formData.service_account_json);
       } catch (e) {
@@ -112,8 +113,8 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
       });
 
       onSuccess();
-    } catch (err: any) {
-      setError(err.message || "Failed to connect GCP account");
+    } catch (err) {
+      setError(reasonOf(err) || "Failed to connect GCP account");
     } finally {
       setConnecting(false);
     }

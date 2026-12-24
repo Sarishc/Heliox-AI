@@ -8,10 +8,13 @@
 
 import { ReactNode, useEffect, useState } from "react";
 import { useReducedMotion } from "framer-motion";
+import { isDemoMode } from "@/lib/demoData";
 import { formatAsOf } from "@/lib/as-of";
+import { OVERVIEW_METRICS } from "@/lib/metric-help";
+import { MetricHelp } from "./MetricHelp";
 import { TrendingUp, TrendingDown, Minus, DollarSign, Server, Cpu, Zap } from "lucide-react";
 
-interface ExecutiveKPI {
+export interface ExecutiveKPI {
   label: string;
   value: string | number;
   unit?: string;
@@ -117,10 +120,7 @@ function ExecutiveKPICard({
   const [animatedValue, setAnimatedValue] = useState(numericTarget ?? 0);
 
   useEffect(() => {
-    if (numericTarget === null || reduceMotion) {
-      setAnimatedValue(numericTarget ?? 0);
-      return;
-    }
+    if (numericTarget === null || reduceMotion) return; // shown as is, see displayValue
     let frame = 0;
     const delay = window.setTimeout(() => {
       const startedAt = performance.now();
@@ -158,7 +158,8 @@ function ExecutiveKPICard({
     );
   }
 
-  const displayValue = numericTarget === null ? value : animatedValue;
+  const metric = isDemoMode() ? "demo" : OVERVIEW_METRICS[label];
+  const displayValue = numericTarget === null ? value : reduceMotion ? numericTarget : animatedValue;
   const formattedValue = (() => {
     if (typeof displayValue === "string") return displayValue;
     switch (format) {
@@ -188,6 +189,7 @@ function ExecutiveKPICard({
   return (
     <div
       className="group relative overflow-hidden rounded-md bg-card transition-colors duration-150 hover:bg-muted"
+      data-kpi={label}
       style={{ border: "1px solid var(--border)" }}
     >
       {/* Top accent bar */}
@@ -255,6 +257,7 @@ function ExecutiveKPICard({
             {formatAsOf(asOf)}
           </div>
         )}
+        {metric && <MetricHelp metric={metric} label={label} />}
       </div>
 
       {/* Only real history: without it the card shows no trend line */}

@@ -23,6 +23,8 @@ import {
 import { fetchJson } from "@/lib/api";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { useDialog } from "@/components/ui/useDialog";
+import { ConfirmEmailNotice } from "@/components/ConfirmEmailNotice";
+import { DeletedTeams } from "@/components/TeamData";
 
 interface OnboardingStatus {
   has_team: boolean;
@@ -195,6 +197,8 @@ export default function OnboardingPage() {
       description="Create the workspace boundary, secure an API key, and connect data when your team is ready."
     >
       <div className="w-full">
+        <DeletedTeams />
+        <ConfirmEmailNotice />
         {/* Progress */}
         <div className="mb-8 flex items-center justify-between gap-2">
           {STEPS.map((s, i) => {
@@ -257,7 +261,12 @@ export default function OnboardingPage() {
                   Get Slack alerts for budgets and anomalies
                 </li>
               </ul>
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-end gap-4">
+                {status?.has_team && (
+                  <Link href="/" className="auth-link text-sm">
+                    Look around first
+                  </Link>
+                )}
                 <button
                   onClick={goNext}
                   className="auth-primary"
@@ -466,7 +475,7 @@ export default function OnboardingPage() {
                 <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100">
                   <CheckCircle2 className="h-8 w-8 text-emerald-600" />
                 </div>
-                <h2 className="text-xl font-semibold text-slate-900">You're all set</h2>
+                <h2 className="text-xl font-semibold text-slate-900">You&apos;re all set</h2>
                 <p className="mt-2 text-sm text-slate-600">
                   Your team is ready. Go to the dashboard to explore costs, forecasts, and
                   optimization recommendations.

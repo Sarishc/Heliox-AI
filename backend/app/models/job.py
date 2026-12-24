@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, Index, String
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDMixin
@@ -45,6 +45,10 @@ class Job(Base, UUIDMixin, TimestampMixin):
         String(100), nullable=False, comment="Type of GPU used (e.g., A100, H100, V100)"
     )
 
+    gpu_count: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, comment="GPUs the job runs on; null counts as one"
+    )
+
     provider: Mapped[str] = mapped_column(
         String(100),
         nullable=False,
@@ -77,6 +81,9 @@ class Job(Base, UUIDMixin, TimestampMixin):
         default="pending",
         comment="Current status of the job (pending, running, completed, failed)",
     )
+
+    # HLX-076: the made-up month a team can load before it has data; never next to real rows
+    is_sample: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
     # Relationships
     team: Mapped["Team"] = relationship("Team", back_populates="jobs", lazy="select")

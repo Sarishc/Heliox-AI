@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models.cost import CostSnapshot
 from app.models.team import Team
+from app.services.sample_data import clear_sample_data
 
 INITIAL_SYNC_DAYS = 30
 CORRECTED_DAYS = 3  # how many finished days are asked for again
@@ -102,6 +103,8 @@ def save_daily_costs(
     start, end = window
     # The team's syncs save one after another: two connections may add to the same row, or both create it
     db.query(Team.id).filter(Team.id == team_id).with_for_update(key_share=True).all()
+    if costs:
+        clear_sample_data(db, team_id)
     costs = {key: cost.quantize(Decimal("0.01")) for key, cost in costs.items()}  # as the column stores them
     for day, gpu_type in sorted(costs.keys() | progress.recent.keys()):
         now = costs.get((day, gpu_type), Decimal(0))

@@ -45,7 +45,7 @@ ATTRIBUTION_FORMULA = (
     "spend with no matching jobs is unattributed"
 )
 ATTRIBUTION_ASSUMPTIONS = [
-    "Each job uses one GPU (jobs have no GPU count).",
+    "A job's GPU-seconds are the seconds it ran times its GPUs; a job that doesn't report a GPU count counts as one.",
     "Jobs are matched to spend on the same day, provider and GPU type; running jobs count up to now.",
 ]
 

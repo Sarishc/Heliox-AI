@@ -13,13 +13,22 @@ interface LinkStatus {
 
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 
+/** The ?google= code Google sent the person back with, if any. */
+const googleReturnCode = () =>
+  typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("google");
+const googleReturnText = () => googleLinkMessage(googleReturnCode()) ?? GENERIC_ERROR;
+
 /** Lets the signed-in user add or remove Google as a way to sign in. */
 export function GoogleAccountCard() {
   const [status, setStatus] = useState<LinkStatus | null>(null);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Google returns here with ?google=<code>; its text shows once (the code is dropped from the address below)
+  const [notice, setNotice] = useState<string | null>(() => (googleReturnCode() === "linked" ? googleReturnText() : null));
+  const [error, setError] = useState<string | null>(() => {
+    const code = googleReturnCode();
+    return code && code !== "linked" ? googleReturnText() : null;
+  });
 
   const load = useCallback(
     () => fetchJson<LinkStatus>("/api/v1/auth/google/link").then(setStatus, () => setError("Couldn't load your sign-in methods.")),
@@ -28,13 +37,8 @@ export function GoogleAccountCard() {
 
   useEffect(() => {
     load();
-    // Google returns here with ?google=<code>; show its text once and drop it from the address
     const url = new URL(window.location.href);
-    const code = url.searchParams.get("google");
-    if (!code) return;
-    const text = googleLinkMessage(code) ?? GENERIC_ERROR;
-    if (code === "linked") setNotice(text);
-    else setError(text);
+    if (!url.searchParams.has("google")) return;
     url.searchParams.delete("google");
     window.history.replaceState(null, "", url.pathname + url.search);
   }, [load]);

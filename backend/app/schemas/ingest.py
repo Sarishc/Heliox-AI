@@ -6,6 +6,8 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
+from app.core.currency import UsdOnly
+
 
 class UsageMetric(BaseModel):
     timestamp: datetime = Field(..., description="Sample timestamp")
@@ -29,6 +31,7 @@ class CostMetric(BaseModel):
     provider: str = Field(..., min_length=1, max_length=100)
     gpu_type: str = Field(..., min_length=1, max_length=100)
     cost_usd: Decimal = Field(..., gt=0)
+    currency: UsdOnly = Field("USD", description="Only USD is accepted: amounts are not converted")
 
 
 class CostIngestRequest(BaseModel):

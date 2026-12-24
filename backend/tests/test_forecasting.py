@@ -1,10 +1,7 @@
 """Tests for forecasting service."""
 
-import builtins
-import sys
 from datetime import date, timedelta
 from decimal import Decimal
-from types import ModuleType, SimpleNamespace
 
 import numpy as np
 import pytest
@@ -260,57 +257,21 @@ def test_forecast_method_selection(db_session, sample_team):
 
     result = service.forecast_usage(team_id=sample_team.id, provider="aws", gpu_type="a100", horizon_days=7)
 
-    # Should use moving_average for < 30 days
     assert result["forecast_method"] == "moving_average"
 
 
-@pytest.fixture
-def forty_days(db_session, sample_team):
-    """Enough history for LightGBM to be chosen."""
+@pytest.mark.parametrize("kind", ["forecast_usage", "forecast_spend"])
+def test_a_longer_history_gets_the_same_method(db_session, sample_team, kind):
+    """HLX-128: there is one method, whatever the history and whatever is installed."""
     for i in range(40):
         day = date(2026, 1, 1) + timedelta(days=i)
         common = dict(team_id=sample_team.id, date=day, provider="aws", gpu_type="a100")
         db_session.add(UsageSnapshot(**common, gpu_hours=Decimal(100 + i)))
-        db_session.add(CostSnapshot(**common, cost_usd=Decimal(1000 + i)))
+        db_session.add(CostSnapshot(**common, cost_usd=Decimal(100 + i)))
     db_session.commit()
-    return ForecastingService(db_session, redis_client=None)
 
+    result = getattr(ForecastingService(db_session, redis_client=None), kind)(team_id=sample_team.id, horizon_days=3)
 
-class _FakeLightGBM(ModuleType):
-    """Stands in for the library, which needs a native runtime that not every machine has."""
-
-    Dataset = staticmethod(lambda X, label: X)
-    early_stopping = staticmethod(lambda *args, **kwargs: None)
-    train = staticmethod(lambda *args, **kwargs: SimpleNamespace(predict=lambda X: np.full(len(X), 5.0)))
-
-
-def _broken_train(*args, **kwargs):
-    raise RuntimeError("training failed")
-
-
-@pytest.mark.parametrize("kind", ["forecast_usage", "forecast_spend"])
-@pytest.mark.parametrize(
-    "state, expected", [("works", "lightgbm"), ("missing", "moving_average"), ("fails", "moving_average")]
-)
-def test_the_response_names_the_model_that_ran(forty_days, sample_team, monkeypatch, kind, state, expected):
-    library = _FakeLightGBM("lightgbm")
-    if state == "fails":
-        library.train = _broken_train
-    monkeypatch.setitem(sys.modules, "lightgbm", None if state == "missing" else library)  # None: ImportError
-
-    result = getattr(forty_days, kind)(team_id=sample_team.id, horizon_days=3)
-
-    assert result["forecast_method"] == expected
-    assert (result["forecast"][0]["value"] == 5.0) is (expected == "lightgbm")
-
-
-def test_the_health_check_survives_a_library_that_cannot_load(monkeypatch):
-    real_import = builtins.__import__
-
-    def without_native_library(name, *args, **kwargs):
-        if name == "lightgbm":
-            raise OSError("libgomp.so.1: cannot open shared object file")
-        return real_import(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", without_native_library)
+    assert result["forecast_method"] == "moving_average"
+    assert [point["value"] for point in result["forecast"]] == pytest.approx([140, 141, 142])
     assert forecast_health(db=None)["features"]["forecast_methods"] == ["moving_average"]

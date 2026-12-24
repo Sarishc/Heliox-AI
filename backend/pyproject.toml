@@ -26,3 +26,9 @@ ignore = [
 [tool.black]
 line-length = 120
 target-version = ["py311"]
+
+[tool.mypy]
+python_version = "3.11"
+# Pydantic's plugin knows which model fields have defaults; without it every optional field is a false "missing argument"
+plugins = ["pydantic.mypy"]
+ignore_missing_imports = true

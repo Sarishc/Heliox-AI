@@ -15,6 +15,7 @@ from app.crud import usage_snapshot as crud_usage
 from app.models.team_api_key import TeamAPIKey
 from app.schemas.cost import UsageSnapshot, UsageSnapshotCreate
 from app.models.api_usage import ApiUsage
+from app.services.sample_data import clear_sample_data
 from sqlalchemy import func
 
 router = APIRouter()
@@ -66,6 +67,7 @@ def create_usage_snapshot(
     Create new usage snapshot.
     """
     team_id = get_effective_team_id(api_key)
+    clear_sample_data(db, team_id)
     snapshot = crud_usage.create(db, obj_in=snapshot_in.model_copy(update={"team_id": team_id}))
     return snapshot
 

@@ -50,7 +50,6 @@ PyJWT[crypto]==2.15.1
 
 # ML/Forecasting
 numpy>=1.24.0
-lightgbm>=4.0.0
 statsmodels>=0.14.0
 
 # Task Queue

@@ -16,6 +16,7 @@ import {
 import { EmptyState } from "@/components/ui/EmptyState";
 import { fetchJson } from "@/lib/api";
 import { isDemoMode, generateDemoCostByModel } from "@/lib/demoData";
+import type { ChartTooltipProps } from "@/lib/chart";
 
 interface CostByModelChartProps {
   startDate: string;
@@ -35,7 +36,7 @@ interface CostByModelResponse {
   point_explain?: Record<string, unknown>;
 }
 
-const CustomTooltip = ({ active, payload, label }: any) => {
+const CustomTooltip = ({ active, payload, label }: ChartTooltipProps<{ jobs?: number; runtimeShare?: number | null }>) => {
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
   const share =

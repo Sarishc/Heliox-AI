@@ -56,6 +56,7 @@ class RecommendationEngine:
         Job.gpu_type,
         Job.start_time,
         Job.end_time,
+        func.coalesce(Job.gpu_count, 1).label("gpus"),
         Team.name.label("team_name"),
     )
 
@@ -318,7 +319,7 @@ class RecommendationEngine:
                 # Flag if runtime exceeds threshold
                 if runtime_hours > self.LONG_RUNNING_JOB_THRESHOLD_HOURS:
                     # Estimate potential savings from optimization (e.g., 20% reduction)
-                    potential_reduction_hours = runtime_hours * self.LONG_RUNNING_REDUCTION
+                    potential_reduction_hours = runtime_hours * job.gpus * self.LONG_RUNNING_REDUCTION
                     rate, rate_source = self._rate(job.provider, job.gpu_type)
                     estimated_savings = potential_reduction_hours * rate
                     window_days = (end_date - start_date).days + 1
@@ -350,9 +351,9 @@ class RecommendationEngine:
                                 f"${rate:,.2f}/GPU-hour is used; the {self.LONG_RUNNING_REDUCTION:.0%} cut is an assumption"
                             ),
                             savings_basis=(
-                                f"{runtime_hours:.1f} h x {self.LONG_RUNNING_REDUCTION:.0%} = "
+                                f"{runtime_hours:.1f} h x {job.gpus} GPU{'s' if job.gpus > 1 else ''} x {self.LONG_RUNNING_REDUCTION:.0%} = "
                                 f"{potential_reduction_hours:.1f} GPU-hours x ${rate:,.2f}/h = ${estimated_savings:,.2f} "
-                                "for this one run (assumes 1 GPU; not scaled to a month)"
+                                "for this one run (not scaled to a month)"
                             ),
                             action_steps=[
                                 f"Profile job {job.job_id} ({job.model_name}) for data-loading stalls and low GPU use.",
@@ -446,7 +447,7 @@ class RecommendationEngine:
                     for job in jobs:
                         if job.end_time:
                             runtime_delta = job.end_time - job.start_time
-                            hours = runtime_delta.total_seconds() / 3600
+                            hours = runtime_delta.total_seconds() * job.gpus / 3600
                             rate, source = self._rate(job.provider, job.gpu_type)
                             total_runtime_hours += hours
                             runtime_cost += hours * rate
@@ -477,7 +478,7 @@ class RecommendationEngine:
                                 "with spot, preemptible or reserved capacity"
                             ),
                             savings_basis=(
-                                f"{total_runtime_hours:.1f} GPU-hours (assumes 1 GPU per job) in business hours costing "
+                                f"{total_runtime_hours:.1f} GPU-hours in business hours costing "
                                 f"${runtime_cost:,.2f} x {self.OFF_PEAK_DISCOUNT:.0%} = ${estimated_savings:,.2f}"
                             ),
                             action_steps=[

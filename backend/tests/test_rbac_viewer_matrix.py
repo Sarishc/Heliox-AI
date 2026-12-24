@@ -20,6 +20,7 @@ VIEWER_MAY_CALL: dict[tuple[str, str], str] = {
     ("POST", "/api/v1/reports/{report_id}/run"): "runs a saved report: an export of data the viewer can already read",
     ("POST", "/api/v1/assistant/query"): "answers a question from data the viewer can already read",
     ("POST", "/api/v1/events/{event_id}/read"): "acknowledges a notification",
+    ("POST", "/api/v1/problems"): "emails support about a problem; changes nothing in the team",
     ("POST", "/api/v1/teams/"): "creates a new team owned by the caller; team A is untouched",
 }
 

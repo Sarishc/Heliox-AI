@@ -16,8 +16,10 @@ from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.core.currency import REFUSED, UsdOnly
 from app.models.cost import CostSnapshot
 from app.services.activation import record as record_activation
+from app.services.sample_data import clear_sample_data
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +40,7 @@ class CostDataRecord(BaseModel):
     provider: str = Field(..., min_length=1, max_length=100, description="Cloud provider")
     gpu_type: str = Field(..., min_length=1, max_length=100, description="GPU type")
     cost_usd: Decimal = Field(..., gt=0, description="Cost in USD")
+    currency: UsdOnly = "USD"
 
     @field_validator("cost_usd")
     @classmethod
@@ -94,6 +97,7 @@ class CostIngestionService:
             db: SQLAlchemy database session
         """
         self.db = db
+        self._sample_cleared: set[UUID] = set()
 
     @staticmethod
     def load_mock_data(file_path: Optional[Path] = None) -> CostExport:
@@ -189,6 +193,11 @@ class CostIngestionService:
         Raises:
             Exception: If database operation fails
         """
+        # Once per team and upload: the lock it takes lasts until the commit
+        if normalized_data["team_id"] not in self._sample_cleared:
+            clear_sample_data(self.db, normalized_data["team_id"])
+            self._sample_cleared.add(normalized_data["team_id"])
+
         # PostgreSQL upsert statement
         stmt = insert(CostSnapshot).values(**normalized_data)
 
@@ -259,7 +268,7 @@ class CostIngestionService:
         Parse CSV content and return list of validated CostDataRecord objects.
 
         Expected CSV format:
-        - Header row: date,provider,gpu_type,cost_usd[,team_id]
+        - Header row: date,provider,gpu_type,cost_usd[,team_id][,currency]; only USD is accepted
         - Data rows: YYYY-MM-DD,<provider>,<gpu_type>,<decimal>[,<team_id>]
 
         Args:
@@ -311,6 +320,8 @@ class CostIngestionService:
                     f"Expected columns: {', '.join(sorted(expected_headers))}"
                 )
 
+            currency_header = next((h for h in reader.fieldnames if h and h.strip().lower() == "currency"), None)
+
             # Parse and validate each row
             for row in reader:
                 row_num = reader.line_num  # file line, so blank or multi-line rows do not shift numbers
@@ -340,6 +351,11 @@ class CostIngestionService:
                     gpu_type = (row.get("gpu_type") or "").strip()
                     if not gpu_type:
                         errors.append(f"Row {row_num}: Missing gpu_type field")
+                        continue
+
+                    currency = (row.get(currency_header) or "").strip() if currency_header else ""
+                    if currency.upper() not in ("", "USD"):
+                        errors.append(f"Row {row_num}: currency is {currency[:20]}. {REFUSED}")
                         continue
 
                     # Extract and validate cost_usd

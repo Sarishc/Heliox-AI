@@ -407,8 +407,8 @@ function AuthenticationSettingsContent() {
             <li>Enable Google SSO and/or configure SAML/Okta above</li>
             <li>Optionally limit which email domains may sign in</li>
             <li>Share your Team ID with users who should have access</li>
-            <li>Users login at /login: enter Team ID, then "Continue with Google" or "Continue with Okta"</li>
-            <li>If their email domain is allowed, they'll be logged in automatically</li>
+            <li>Users login at /login: enter Team ID, then &ldquo;Continue with Google&rdquo; or &ldquo;Continue with Okta&rdquo;</li>
+            <li>If their email domain is allowed, they&apos;ll be logged in automatically</li>
           </ol>
           <div className="mt-4 bg-white border border-blue-300 rounded px-3 py-2">
             <div className="text-xs text-blue-700 font-medium mb-1">Your Team ID:</div>

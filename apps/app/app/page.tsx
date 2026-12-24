@@ -12,8 +12,9 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { LoadError, reasonOf } from "@/components/ui/LoadError";
+import { LoadSampleDataButton } from "@/components/SampleData";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
-import { ExecutiveKPIStrip } from "@/components/ui/ExecutiveKPIStrip";
+import { ExecutiveKPIStrip, type ExecutiveKPI } from "@/components/ui/ExecutiveKPIStrip";
 import { EnterpriseTable, EnterpriseColumn } from "@/components/ui/EnterpriseTable";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -25,7 +26,7 @@ import {
   isDemoModeAvailable,
   setDemoMode,
   generateExecutiveKPIs,
-  generateTopTeams,
+  generateTopProjects,
   generateTopModels,
   generateIdleJobs,
 } from "@/lib/demoData";
@@ -35,15 +36,12 @@ import CostByModelChart from "@/components/CostByModelChart";
 import CostByTeamChart from "@/components/CostByTeamChart";
 import ForecastCard from "@/components/ForecastCard";
 
-interface TeamData {
+interface ProjectData {
   id: string;
-  team: string;
-  lead: string;
-  spend: number;
-  budget: number;
-  utilizationPercent: number;
-  activeJobs: number;
+  project: string | null; // null: jobs that name no project
+  cost: number;
   gpuHours: number;
+  jobs: number;
 }
 
 interface ModelData {
@@ -114,8 +112,8 @@ function DashboardContent() {
   const [loading, setLoading] = useState(true);
   const isDemo = isDemoMode();
 
-  const [executiveKPIs, setExecutiveKPIs] = useState<any[]>([]);
-  const [topTeams, setTopTeams] = useState<TeamData[]>([]);
+  const [executiveKPIs, setExecutiveKPIs] = useState<ExecutiveKPI[]>([]);
+  const [topProjects, setTopProjects] = useState<ProjectData[]>([]);
   const [topModels, setTopModels] = useState<ModelData[]>([]);
   const [idleJobs, setIdleJobs] = useState<IdleJobData[]>([]);
   // hasData tracks whether the real API returned any cost records
@@ -127,14 +125,14 @@ function DashboardContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startDate, endDate]);
 
-  const loadDashboardData = async () => {
+  async function loadDashboardData() {
     setLoading(true);
     setLoadFailure(null);
     await new Promise((resolve) => setTimeout(resolve, 600));
 
     if (isDemo) {
       setExecutiveKPIs(generateExecutiveKPIs());
-      setTopTeams(generateTopTeams());
+      setTopProjects(generateTopProjects());
       setTopModels(generateTopModels());
       setIdleJobs(generateIdleJobs());
       setHasData(true);
@@ -142,30 +140,30 @@ function DashboardContent() {
       // Real user: fetch actual data from the API. No sample data fallback.
       try {
         const { fetchJson } = await import("@/lib/api");
-        const [kpiData, teamsData, modelsData] = await Promise.allSettled([
-          fetchJson<any[]>("/api/v1/costs/kpis"),
-          fetchJson<TeamData[]>("/api/v1/costs/top-teams"),
+        const [kpiData, projectsData, modelsData] = await Promise.allSettled([
+          fetchJson<ExecutiveKPI[]>("/api/v1/costs/kpis"),
+          fetchJson<ProjectData[]>("/api/v1/costs/top-projects"),
           fetchJson<ModelData[]>("/api/v1/costs/top-models"),
         ]);
 
         const kpis = kpiData.status === "fulfilled" ? kpiData.value : [];
-        const teams = teamsData.status === "fulfilled" ? teamsData.value : [];
+        const projects = projectsData.status === "fulfilled" ? projectsData.value : [];
         const models = modelsData.status === "fulfilled" ? modelsData.value : [];
 
         // A failed request says nothing about the account: never call it empty
-        const failed = [kpiData, teamsData, modelsData].find((result) => result.status === "rejected");
+        const failed = [kpiData, projectsData, modelsData].find((result) => result.status === "rejected");
         if (failed) {
           setLoadFailure({ reason: reasonOf(failed.reason) });
           setLoading(false);
           return;
         }
 
-        const dataExists = kpis.length > 0 || teams.length > 0 || models.length > 0;
+        const dataExists = kpis.length > 0 || projects.length > 0 || models.length > 0;
         setHasData(dataExists);
 
         if (dataExists) {
           setExecutiveKPIs(kpis);
-          setTopTeams(teams);
+          setTopProjects(projects);
           setTopModels(models);
           setIdleJobs([]);
         }
@@ -175,78 +173,37 @@ function DashboardContent() {
     }
 
     setLoading(false);
-  };
+  }
 
-  const teamColumns: EnterpriseColumn<TeamData>[] = [
+  const projectColumns: EnterpriseColumn<ProjectData>[] = [
     {
-      key: "team",
-      label: "Team",
-      width: "25%",
-      render: (item) => (
-        <div>
-          <div className="font-medium text-heliox-text">{item.team}</div>
-          <div className="text-xs text-heliox-text-muted">{item.lead}</div>
-        </div>
-      ),
+      key: "project",
+      label: "Project",
+      width: "40%",
+      render: (item) => <span className="font-medium text-heliox-text">{item.project ?? "No project"}</span>,
     },
     {
-      key: "spend",
-      label: "Spend",
+      key: "cost",
+      label: "Cost",
       align: "right",
-      width: "15%",
+      width: "20%",
       className: "font-mono-tabular",
-      render: (item) => `$${item.spend.toLocaleString()}`,
-    },
-    {
-      key: "budget",
-      label: "Budget",
-      align: "right",
-      width: "15%",
-      className: "font-mono-tabular",
-      render: (item) => `$${item.budget.toLocaleString()}`,
-    },
-    {
-      key: "utilizationPercent",
-      label: "Utilization",
-      align: "center",
-      width: "18%",
-      render: (item) => (
-        <div className="flex items-center justify-center gap-2">
-          <div
-            className="w-16 h-1.5 rounded-full overflow-hidden"
-            style={{ background: "var(--muted)" }}
-          >
-            <div
-              className="h-full rounded-full"
-              style={{
-                width: `${item.utilizationPercent}%`,
-                background:
-                  item.utilizationPercent >= 80
-                    ? "var(--ops-critical)"
-                    : item.utilizationPercent >= 50
-                    ? "var(--ops-warning)"
-                    : "var(--ops-healthy)",
-              }}
-            />
-          </div>
-          <span className="text-xs font-mono-tabular">{item.utilizationPercent}%</span>
-        </div>
-      ),
-    },
-    {
-      key: "activeJobs",
-      label: "Active Jobs",
-      align: "right",
-      width: "12%",
-      className: "font-mono-tabular",
+      render: (item) => `$${item.cost.toLocaleString()}`,
     },
     {
       key: "gpuHours",
       label: "GPU Hours",
       align: "right",
-      width: "15%",
+      width: "20%",
       className: "font-mono-tabular",
       render: (item) => item.gpuHours.toLocaleString(),
+    },
+    {
+      key: "jobs",
+      label: "Jobs",
+      align: "right",
+      width: "20%",
+      className: "font-mono-tabular",
     },
   ];
 
@@ -415,6 +372,7 @@ function DashboardContent() {
             <ArrowRight className="w-4 h-4" />
             Connect cloud provider
           </Link>
+          <LoadSampleDataButton />
         </div>
         )}
       </div>
@@ -577,15 +535,19 @@ function DashboardContent() {
         </div>
       </div>
 
-      {/* ── Top Teams ───────────────────────────────────── */}
+      {/* ── Top Projects ───────────────────────────────────── */}
       <div className="space-y-3">
         <SectionLabel badge={isDemo ? <SampleBadge /> : undefined}>
-          Top Teams by GPU Spend
+          Top Projects by GPU Cost
         </SectionLabel>
+        <p className="text-xs text-heliox-text-muted">
+          The last 30 days. Each day&apos;s spend is shared between the jobs that ran on those GPUs, by hours and GPU count.
+        </p>
         <EnterpriseTable
-          data={topTeams}
-          columns={teamColumns}
-          searchPlaceholder="Search teams…"
+          data={topProjects}
+          columns={projectColumns}
+          searchPlaceholder="Search projects…"
+          emptyMessage="No jobs in the last 30 days. Send jobs with a project name to see what each project costs."
           pageSize={5}
           dense
         />

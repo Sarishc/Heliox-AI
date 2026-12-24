@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.models.cost import UsageSnapshot
 from app.schemas.ingest import UsageMetric
 from app.services.activation import record as record_activation
+from app.services.sample_data import clear_sample_data
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +25,8 @@ class UsageIngestionService:
     def ingest_usage_metrics(self, *, team_id: UUID, metrics: List[UsageMetric]) -> dict:
         inserted = 0
         updated = 0
+        if metrics:
+            clear_sample_data(self.db, team_id)
         for metric in metrics:
             usage_date = metric.timestamp.date()
             tags = metric.tags or {}

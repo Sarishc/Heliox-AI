@@ -40,9 +40,10 @@ def _cost(db, team, day, provider, gpu_type, usd):
     db.add(CostSnapshot(team_id=team.id, date=day, provider=provider, gpu_type=gpu_type, cost_usd=Decimal(usd)))
 
 
-def _job(db, team, job_id, model, provider, gpu_type, start, end):
+def _job(db, team, job_id, model, provider, gpu_type, start, end, gpus=None):
     db.add(
         Job(
+            gpu_count=gpus,
             job_id=job_id,
             team_id=team.id,
             model_name=model,
@@ -131,6 +132,34 @@ def test_models_sharing_a_gpu_type_are_not_double_counted(db_session, team):
     result = attribute_cost_by_model(db_session, team.id, DAY, DAY)
 
     assert sum(m.cost_usd for m in result.models) == pytest.approx(300.0)
+
+
+def test_a_job_is_charged_for_every_gpu_it_runs_on(db_session, team):
+    """The owner's rule (HLX-059): hours x GPU count, and a job that doesn't report a count has one."""
+    _cost(db_session, team, DAY, "aws", "a100", "900.00")
+    _job(db_session, team, "j1", "eight-gpus", "aws", "a100", _at(0), _at(2), gpus=8)
+    _job(db_session, team, "j2", "not-reported", "aws", "a100", _at(0), _at(2))
+    db_session.commit()
+
+    result = attribute_cost_by_model(db_session, team.id, DAY, DAY)
+
+    # 16 GPU-hours and 2: 900 x 16/18 = 800, 900 x 2/18 = 100
+    assert {m.model_name: (m.gpu_hours, round(m.cost_usd, 2)) for m in result.models} == {
+        "eight-gpus": (16, 800),
+        "not-reported": (2, 100),
+    }
+
+
+def test_reports_split_costs_like_the_dashboard(db_session, team):
+    _cost(db_session, team, DAY, "aws", "h100", "800.00")
+    _cost(db_session, team, DAY, "aws", "t4", "40.00")
+    _job(db_session, team, "j1", "small-model", "aws", "t4", _at(0), _at(4))
+    db_session.commit()
+
+    top = ReportService(db_session)._get_top_models(team.id, DAY, DAY)
+
+    # Not the 800 spent on GPUs it never used
+    assert top == [{"model_name": "small-model", "total_cost_usd": 40.0, "job_count": 1}]
 
 
 def test_dashboard_and_assistant_agree(db_session, team):

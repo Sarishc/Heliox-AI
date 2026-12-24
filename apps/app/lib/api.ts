@@ -5,6 +5,7 @@
  * Uses httpOnly cookies for auth - no token storage in localStorage.
  */
 
+import { noteFailure } from "./last-failure";
 import { goToLogin } from "@/lib/session";
 import { isDemoMode } from "./demo-mode";
 
@@ -124,6 +125,7 @@ export async function fetchApi(
       },
     });
 
+    noteFailure(response);
     if (response.status === 401 && !skipAuthRedirect) {
       // Don't redirect in demo mode — let components handle 401 gracefully
       if (!isDemoMode()) {

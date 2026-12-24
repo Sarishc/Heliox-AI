@@ -8,6 +8,7 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.auth.confirmed_email import require_confirmed_email
 from app.auth.deps import get_current_active_user
 from app.auth.team_resolution import select_session_team
 from app.core.audit import record_audit_event
@@ -23,6 +24,7 @@ from app.models.team_api_key import SCOPE_FULL, SCOPE_INGEST, TeamAPIKey
 from app.models.team_member import TeamMember, TeamRole
 from app.integrations.models import IntegrationConnection
 from app.services.webhook_secrets import is_webhook_configured
+from app.services.sample_data import has_sample_data
 from app.services.team_names import check_team_name
 from app.schemas.onboarding import (
     OnboardingRequest,
@@ -42,6 +44,8 @@ def _data_received(db: Session, team_id) -> dict:
     A large team has hundreds of thousands of usage rows, so only those of its first day and last week are
     read. The agent reports the current day, so these are the first and the latest to arrive.
     """
+    if has_sample_data(db, team_id):  # sample and real data never share a team
+        return {}
     usage = db.query(func.min(UsageSnapshot.date), func.max(UsageSnapshot.date))
     first_day, last_day = usage.filter(UsageSnapshot.team_id == team_id).one()
     arrived = [(CostSnapshot, CostSnapshot.team_id == team_id)]
@@ -131,6 +135,7 @@ def onboarding_welcome(
         if team_id
         else None
     )
+    require_confirmed_email(db, current_user)  # it creates an API key
     team_name = payload.team_name.strip()
 
     if membership:
@@ -176,6 +181,7 @@ def onboarding_welcome(
         key_hash=TeamAPIKey.hash_key(raw_key),
         is_active=True,
         scope=scope,
+        created_by_user_id=current_user.id,
     )
     db.add_all([team, new_key])
     try:

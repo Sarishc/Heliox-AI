@@ -19,6 +19,7 @@ from app.core.tenant import get_effective_team_id
 from app.core.usage_tracking import record_api_usage
 from app.models.inference import InferenceSpan, ModelCostSummary
 from app.models.team_api_key import TeamAPIKey
+from app.services.sample_data import clear_sample_data
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -248,6 +249,7 @@ def ingest_spans(
 
     accepted = 0
     if spans:
+        clear_sample_data(db, team_id)
         for span in spans:
             db.add(span)
         try:

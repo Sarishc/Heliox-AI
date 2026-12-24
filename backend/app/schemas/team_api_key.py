@@ -1,10 +1,13 @@
 """Schemas for team API keys."""
 
-from datetime import datetime
-from typing import Literal, Optional
+from datetime import datetime, timezone
+from typing import Annotated, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+
+# Stored without a zone; without one in the answer a browser would read it as local time
+UtcDatetime = Annotated[datetime, AfterValidator(lambda v: v.replace(tzinfo=timezone.utc) if v.tzinfo is None else v)]
 
 
 class TeamAPIKeyCreate(BaseModel):
@@ -21,6 +24,9 @@ class TeamAPIKeyCreate(BaseModel):
         "full",
         description="full = all endpoints; ingest = POST /ingest/* only (available on the free plan)",
     )
+    expires_in_days: Optional[int] = Field(
+        None, ge=1, le=3650, description="Days until the key stops working; empty means it never does"
+    )
 
 
 class TeamAPIKeyResponse(BaseModel):
@@ -31,7 +37,10 @@ class TeamAPIKeyResponse(BaseModel):
     key_name: str
     is_active: bool
     scope: str = "full"
-    last_used_at: Optional[datetime] = None
+    last_used_at: Optional[UtcDatetime] = None
+    expires_at: Optional[UtcDatetime] = None
+    created_by: Optional[str] = Field(None, description="Email of whoever created or last rotated the key")
+    creator_left: bool = Field(False, description="That person left the team or was disabled, but may know the key")
     created_at: datetime
     updated_at: datetime
 
@@ -48,6 +57,7 @@ class TeamAPIKeyCreateResponse(BaseModel):
     api_key: str = Field(..., description="The API key value (only shown once on creation)")
     is_active: bool
     scope: str = "full"
+    expires_at: Optional[UtcDatetime] = None
     created_at: datetime
 
     class Config:

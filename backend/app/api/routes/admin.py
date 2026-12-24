@@ -1,7 +1,7 @@
 """Admin API endpoints for system management and data ingestion."""
 
 import logging
-from datetime import date, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 from uuid import UUID
 
@@ -14,6 +14,7 @@ from app.core.db import get_db
 from app.models.stripe_meter_export import StripeMeterExport
 from app.core.feature_flags import get_all_flags
 from app.auth.admin_auth import require_admin
+from app.services.api_keys import rotate
 from app.services.cost_ingestion import CostIngestionService, IngestionResult
 from app.services.job_ingestion import JobIngestionService
 from app.services.team_names import is_reserved
@@ -209,14 +210,9 @@ def rotate_team_api_key(
     old_key = db.query(TeamAPIKey).filter(TeamAPIKey.id == key_id, TeamAPIKey.team_id == team_id).first()
     if not old_key:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="API key not found for team")
-    old_key.is_active = False
-    raw_key = TeamAPIKey.generate_key()
-    new_key = TeamAPIKey(
-        team_id=team_id,
-        key_name=payload.new_key_name,
-        key_hash=TeamAPIKey.hash_key(raw_key),
-        is_active=True,
-    )
+    if not old_key.is_active:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="API key is revoked")
+    new_key, raw_key = rotate(old_key, payload.new_key_name, None)
     db.add(new_key)
     db.commit()
     db.refresh(new_key)
@@ -753,17 +749,20 @@ def admin_health_check(
     summary="Activation funnel (admin)",
     description=(
         "How many teams reached each first step (API key, data, dashboard view, alert) and the median "
-        "hours from sign-up to it. The demo team is left out."
+        "hours from sign-up to it, and how many teams got no further. `days` keeps only recent sign-ups. "
+        "The demo team is left out."
     ),
 )
 def get_activation(
+    days: Optional[int] = Query(None, ge=1, le=3650, description="Only teams that signed up in the last N days"),
     db: Session = Depends(get_db),
     _: Any = Depends(require_admin),
 ) -> dict:
     from app.services.activation import summary
 
     platform = {team_id for (team_id,) in db.query(Team.id).filter(Team.platform_role.isnot(None)).all()}
-    return summary(db, exclude_team_ids=platform)
+    since = datetime.now(timezone.utc) - timedelta(days=days) if days else None
+    return summary(db, exclude_team_ids=platform, since=since)
 
 
 @router.post(

@@ -122,6 +122,16 @@ celery_app.conf.beat_schedule = {
         "task": "inference.daily_rollup",
         "schedule": crontab(hour=1, minute=30),
     },
+    # HLX-108: erase teams deleted more than 30 days ago
+    "erase-deleted-teams": {
+        "task": "app.tasks.team_tasks.erase_deleted_teams",
+        "schedule": crontab(hour=4, minute=30),
+    },
+    # HLX-109: a week before an API key expires
+    "api-key-expiry-reminder": {
+        "task": "app.tasks.team_tasks.remind_of_expiring_api_keys",
+        "schedule": crontab(hour=9, minute=30),
+    },
 }
 
 # Import task modules after celery_app exists (for Beat/worker autodiscovery)
@@ -131,6 +141,7 @@ import app.tasks.inference_tasks  # noqa: F401
 import app.tasks.integration_tasks  # noqa: F401
 import app.tasks.rollup_tasks  # noqa: F401
 import app.tasks.slack_tasks  # noqa: F401
+import app.tasks.team_tasks  # noqa: F401
 import app.tasks.usage_tasks  # noqa: F401
 
 # The shadow cost-ledger worker exists only when explicitly enabled, and is never in the Beat schedule

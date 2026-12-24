@@ -16,6 +16,7 @@ import random
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import delete, func, select, update
@@ -74,7 +75,8 @@ def clear_sample_data(db: Session, team_id: UUID) -> bool:
     )
     if not cleared.rowcount:  # another writer cleared it while this one waited for the row
         return False
-    for model in (CostSnapshot, UsageSnapshot, Job):
+    tagged: tuple[Any, ...] = (CostSnapshot, UsageSnapshot, Job)
+    for model in tagged:
         db.execute(
             delete(model)
             .where(model.team_id == team_id, model.is_sample.is_(True))
@@ -90,10 +92,8 @@ def clear_sample_data(db: Session, team_id: UUID) -> bool:
 
 
 def _has_real_data(db: Session, team_id: UUID) -> bool:
-    return any(
-        db.execute(select(model.id).where(model.team_id == team_id).limit(1)).first()
-        for model in (CostSnapshot, UsageSnapshot, Job, InferenceSpan)
-    )
+    models: tuple[Any, ...] = (CostSnapshot, UsageSnapshot, Job, InferenceSpan)
+    return any(db.execute(select(model.id).where(model.team_id == team_id).limit(1)).first() for model in models)
 
 
 def load_sample_data(db: Session, team_id: UUID) -> bool:

@@ -15,12 +15,13 @@ from __future__ import annotations
 import logging
 import statistics
 from collections import Counter
+from collections.abc import Collection
 from contextlib import nullcontext
 from datetime import datetime, timezone
 from itertools import takewhile
 from uuid import UUID
 
-from sqlalchemy import event, insert, update
+from sqlalchemy import Insert, event, insert, update
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
@@ -45,6 +46,7 @@ def _now() -> datetime:
 
 def _ensure_row(conn, team_id: UUID) -> None:
     name = conn.dialect.name
+    stmt: Insert
     if name == "postgresql":
         stmt = postgresql.insert(TeamActivation).values(team_id=team_id).on_conflict_do_nothing()
     elif name == "sqlite":
@@ -156,7 +158,7 @@ def forget_cache() -> None:
     _known.clear()
 
 
-def summary(db: Session, exclude_team_ids: set[UUID] = frozenset(), since: datetime | None = None) -> dict:
+def summary(db: Session, exclude_team_ids: Collection[UUID] = frozenset(), since: datetime | None = None) -> dict:
     """How many teams reached each step, the median hours from sign-up to it, and where teams stopped.
 
     A team stopped just before the first step of STEPS that it hasn't reached: "stopped at first_api_key"
@@ -168,7 +170,7 @@ def summary(db: Session, exclude_team_ids: set[UUID] = frozenset(), since: datet
         query = query.filter(TeamActivation.signed_up_at >= since)
     rows = [r for r in query.all() if r.team_id not in exclude_team_ids]
     signed = [r for r in rows if r.signed_up_at is not None]
-    stopped = Counter()
+    stopped: Counter[str] = Counter()
     for r in signed:
         reached = list(takewhile(lambda step: getattr(r, STEPS[step]) is not None, STEPS))
         stopped[reached[-1]] += 1  # never empty: these teams signed up

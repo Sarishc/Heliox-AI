@@ -39,7 +39,7 @@ class IntegrationConnection(Base):
     team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), nullable=False, index=True)
 
     # Integration details
-    provider: Mapped[str] = mapped_column(
+    provider: Mapped[IntegrationProvider] = mapped_column(
         SQLEnum(IntegrationProvider, values_callable=lambda enum: [item.value for item in enum]),
         nullable=False,
         index=True,
@@ -51,7 +51,7 @@ class IntegrationConnection(Base):
     config_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
 
     # Status tracking
-    status: Mapped[str] = mapped_column(
+    status: Mapped[IntegrationStatus] = mapped_column(
         SQLEnum(IntegrationStatus, values_callable=lambda enum: [item.value for item in enum]),
         nullable=False,
         default=IntegrationStatus.PENDING,
@@ -113,7 +113,7 @@ class IntegrationSyncRun(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    status: Mapped[str] = mapped_column(
+    status: Mapped[SyncStatus] = mapped_column(
         SQLEnum(SyncStatus, values_callable=lambda enum: [item.value for item in enum]),
         nullable=False,
         default=SyncStatus.RUNNING,

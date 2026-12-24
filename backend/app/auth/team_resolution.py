@@ -27,8 +27,17 @@ def select_session_team(db: Session, user, requested: str | None) -> UUID | None
 
     X-Team-Id picks one of the user's own teams (403 if the user is not a member of it). Without
     it, the team the user joined first, so a user in several teams always gets the same one.
-    Returns None when the user belongs to no team.
+    Returns None when the user belongs to no team. A session limited to one team (opened by that team's
+    identity provider) acts on that team only: any other X-Team-Id is refused.
     """
+    only_team = getattr(user, "session_team", None)
+    if only_team is not None:
+        if requested and requested != str(only_team):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This session is for another team. Switch teams to open a session for it",
+            )
+        return only_team
     if requested:
         try:
             team_id = UUID(requested)

@@ -22,6 +22,8 @@ class RecommendationType(str, Enum):
     IDLE_GPU = "idle_gpu"
     LONG_RUNNING_JOB = "long_running_job"
     OFF_HOURS_USAGE = "off_hours_usage"
+    FAILED_JOB_WASTE = "failed_job_waste"
+    STALE_RUNNING_JOB = "stale_running_job"
     COST_OPTIMIZATION = "cost_optimization"
 
 

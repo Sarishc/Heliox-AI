@@ -3,7 +3,7 @@
 import asyncio
 import html
 import logging
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, Field
@@ -56,7 +56,7 @@ def report_problem(
 
     redis, key = require_redis(), f"heliox:problem_reports:{current_user.id}"
     redis.set(key, 0, ex=3600, nx=True)
-    if redis.incr(key) > REPORTS_PER_HOUR:
+    if cast(int, redis.incr(key)) > REPORTS_PER_HOUR:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS, "You've sent several reports already. Please try again in an hour."
         )

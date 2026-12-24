@@ -349,6 +349,16 @@ def get_recommendation_types() -> Any:
                 "description": "Suggests moving jobs to off-peak hours for potential cost savings",
             },
             {
+                "type": RecommendationType.FAILED_JOB_WASTE.value,
+                "name": "Failed-Job Waste",
+                "description": "Flags GPU time spent on jobs that failed, when failures repeat",
+            },
+            {
+                "type": RecommendationType.STALE_RUNNING_JOB.value,
+                "name": "Forgotten Running Jobs",
+                "description": "Flags jobs still marked running long after they started, which may be stuck or forgotten",
+            },
+            {
                 "type": RecommendationType.COST_OPTIMIZATION.value,
                 "name": "General Cost Optimization",
                 "description": "Other cost optimization opportunities",

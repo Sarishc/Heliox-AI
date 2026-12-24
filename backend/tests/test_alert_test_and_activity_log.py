@@ -146,6 +146,14 @@ def test_alert_recipients_are_limited(client, team):  # noqa: F811
     assert client.post("/api/v1/alerts/email", json=body, headers=people["admin"]["auth"]).status_code == 422
 
 
+def test_email_alerts_can_be_turned_off_without_recipients(client, team):  # noqa: F811
+    team_id, people = team
+    body = {"team_id": team_id, "enable_email": False}  # no email_recipients at all
+    response = client.post("/api/v1/alerts/email", json=body, headers=people["admin"]["auth"])
+    assert response.status_code == 201, response.text
+    assert (response.json()["enabled"], response.json()["recipient_count"]) == (False, 0)
+
+
 def test_the_general_alert_settings_have_the_same_limit():
     many = ",".join(f"p{n}@example.com" for n in range(21))
     for schema, given in ((AlertSettingsCreate, {"team_id": uuid4()}), (AlertSettingsUpdate, {})):

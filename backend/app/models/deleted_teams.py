@@ -9,6 +9,7 @@ Core statements and ORM updates and deletes are not filtered.
 """
 
 from functools import lru_cache
+from typing import Any
 
 from sqlalchemy import event, select
 from sqlalchemy.orm import ORMExecuteState, Session, with_loader_criteria
@@ -29,7 +30,15 @@ def _criteria() -> tuple:
 
     teams = Team.__table__
     deleted = select(teams.c.id).where(teams.c.deleted_at.isnot(None))
-    owned = (TeamMember, TeamAPIKey, TeamInvite, ReportShareLink, IntegrationConnection, AlertSettings, BudgetPolicy)
+    owned: tuple[Any, ...] = (
+        TeamMember,
+        TeamAPIKey,
+        TeamInvite,
+        ReportShareLink,
+        IntegrationConnection,
+        AlertSettings,
+        BudgetPolicy,
+    )
     return (
         with_loader_criteria(Team, Team.deleted_at.is_(None), include_aliases=True),
         *(with_loader_criteria(model, model.team_id.not_in(deleted), include_aliases=True) for model in owned),

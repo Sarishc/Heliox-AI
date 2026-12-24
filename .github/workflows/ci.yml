@@ -61,7 +61,7 @@ jobs:
           terraform init -backend=false -input=false
           terraform validate
 
-  # ── Type check (advisory only) ────────────────────────────────────────────────
+  # ── Type check (blocking: no file may gain mypy errors) ─────────────────────
   typecheck:
     name: Type Check
     runs-on: ubuntu-latest
@@ -78,14 +78,13 @@ jobs:
       - name: Install dependencies
         run: |
           cd backend
-          pip install mypy
           pip install -r requirements.txt
 
-      - name: mypy
+      # Blocking (HLX-057): no file may gain mypy errors; see docs/CI_CD.md
+      - name: mypy (no file over its baseline)
         run: |
           cd backend
-          mypy app --ignore-missing-imports --no-error-summary
-        continue-on-error: true
+          python scripts/mypy_ratchet.py
 
   # ── Alert rules ───────────────────────────────────────────────────────────────
   alert-rules:

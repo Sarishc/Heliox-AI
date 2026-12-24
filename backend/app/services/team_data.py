@@ -11,7 +11,7 @@ import shutil
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import IO, Iterator, Optional
+from typing import IO, Iterator, Optional, cast
 from uuid import UUID
 
 from sqlalchemy import Table, delete, func, select, tuple_
@@ -44,6 +44,8 @@ _LIVE = {
 
 def erase_at(team: Team) -> datetime:
     deleted_at = team.deleted_at
+    if deleted_at is None:
+        raise ValueError(f"Team {team.id} is not deleted")
     if deleted_at.tzinfo is None:  # SQLite
         deleted_at = deleted_at.replace(tzinfo=timezone.utc)
     return deleted_at + RETENTION
@@ -55,7 +57,7 @@ def _belongs_to(table: Table, team_id: UUID) -> Optional[ColumnElement]:
         return table.c.id == team_id
     if "team_id" in table.c:
         return table.c.team_id == team_id
-    for constraint in sorted(table.foreign_key_constraints, key=lambda c: c.name or ""):
+    for constraint in sorted(table.foreign_key_constraints, key=lambda c: str(c.name or "")):
         if constraint.ondelete != "CASCADE":
             continue
         parent = _belongs_to(constraint.referred_table, team_id)
@@ -163,8 +165,10 @@ def erase_team(db: Session, team_id: UUID) -> None:
     folder = Path(get_settings().REPORT_STORAGE_PATH) / str(team_id)
     if folder.exists():
         shutil.rmtree(folder)
-    db.execute(delete(AlertSettings.__table__).where(AlertSettings.__table__.c.team_id == team_id))  # no cascade
-    db.execute(delete(Team.__table__).where(Team.__table__.c.id == team_id))
+    db.execute(
+        delete(cast(Table, AlertSettings.__table__)).where(AlertSettings.__table__.c.team_id == team_id)
+    )  # no cascade
+    db.execute(delete(cast(Table, Team.__table__)).where(Team.__table__.c.id == team_id))
     left = {}
     for table, condition in team_tables(team_id):
         count = db.scalar(select(func.count()).select_from(table).where(condition))

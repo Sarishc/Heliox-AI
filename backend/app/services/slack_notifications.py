@@ -157,7 +157,7 @@ class SlackNotificationService:
         env_label = policy.environment.value
         project_label = policy.project or "all"
         breach_text = predicted_breach_date.isoformat() if predicted_breach_date else "not projected"
-        blocks = [
+        blocks: List[Dict] = [
             {
                 "type": "section",
                 "text": {"type": "mrkdwn", "text": "*Budget Guardrail Alert*"},
@@ -196,7 +196,7 @@ class SlackNotificationService:
         return await self._send_slack_message(blocks, text)
 
     def _create_anomaly_alert_blocks(self, anomalies: List[Dict]) -> List[Dict]:
-        blocks = [
+        blocks: List[Dict] = [
             {
                 "type": "header",
                 "text": {
@@ -285,7 +285,7 @@ class SlackNotificationService:
         """Create Slack blocks for idle spend alert."""
         total_idle_savings = sum(rec.get("estimated_savings_usd", 0) for rec in recommendations)
 
-        blocks = [
+        blocks: List[Dict] = [
             {
                 "type": "header",
                 "text": {
@@ -349,7 +349,7 @@ class SlackNotificationService:
         total_savings: float,
     ) -> List[Dict]:
         """Create Slack blocks for daily summary."""
-        blocks = [
+        blocks: List[Dict] = [
             {
                 "type": "header",
                 "text": {
@@ -438,7 +438,7 @@ class SlackNotificationService:
         dashboard_url: str,
     ) -> List[Dict]:
         """Create Slack blocks for weekly report."""
-        blocks = [
+        blocks: List[Dict] = [
             {
                 "type": "header",
                 "text": {

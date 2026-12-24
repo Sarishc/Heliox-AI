@@ -30,6 +30,8 @@ TYPE_LABELS = {
     RecommendationType.IDLE_GPU.value: "Idle GPU spend",
     RecommendationType.LONG_RUNNING_JOB.value: "Long-running jobs",
     RecommendationType.OFF_HOURS_USAGE.value: "Off-hours scheduling",
+    RecommendationType.FAILED_JOB_WASTE.value: "Failed-job waste",
+    RecommendationType.STALE_RUNNING_JOB.value: "Forgotten running jobs",
     RecommendationType.COST_OPTIMIZATION.value: "Cost optimization",
 }
 

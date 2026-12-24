@@ -151,7 +151,7 @@ def test_a_disabled_account_cannot_stay_signed_in(client, user, db_session):
     assert client.post(ACTIVITY, headers=_bearer(token)).status_code == 401
 
 
-def test_a_one_team_session_cannot_outlive_its_team(client, user, db_session):
+def test_a_one_team_session_ends_with_its_teams_membership_only(client, user, db_session):
     member = db_session.query(TeamMember).filter_by(user_id=user.id).one()
     token = sessions.open_session(user, only_team=member.team_id)
     assert client.post(ACTIVITY, headers=_bearer(token)).status_code == 204
@@ -159,6 +159,9 @@ def test_a_one_team_session_cannot_outlive_its_team(client, user, db_session):
     db_session.add(other)
     db_session.flush()
     db_session.add(TeamMember(team_id=other.id, user_id=user.id, role=TeamRole.VIEWER))
+    db_session.commit()
+    assert client.post(ACTIVITY, headers=_bearer(token)).status_code == 204  # joining another team changes nothing
+    db_session.query(TeamMember).filter_by(user_id=user.id, team_id=member.team_id).delete()
     db_session.commit()
     assert client.post(ACTIVITY, headers=_bearer(token)).status_code == 401
 

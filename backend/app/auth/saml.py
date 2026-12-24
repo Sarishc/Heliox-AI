@@ -347,8 +347,8 @@ def _get_or_create_user_saml(
 ) -> User:
     """The user this team's IdP may sign in, or a newly provisioned one.
 
-    A team's IdP signs people in to that team only. An existing account is accepted when this team is
-    the only one it belongs to; people in several teams use their password. An unknown email gets a
+    A team's IdP signs people in to that team only (the session it opens reaches no other team). An existing
+    account is accepted when it is a member of this team, however many others it belongs to. An unknown email gets a
     new account with the configured default role.
     """
     identity = _find_saml_identity(db, team_id, provider_user_id)
@@ -366,10 +366,6 @@ def _get_or_create_user_saml(
         team_ids = {row.team_id for row in db.query(TeamMember).filter(TeamMember.user_id == user.id).all()}
         if team_id not in team_ids:
             raise SamlSignInRefused("This account is not a member of the team. Ask a team admin for an invite")
-        if len(team_ids) > 1:
-            raise SamlSignInRefused(
-                "This account belongs to several teams. Sign in with your password, or use 'Forgot password' to set one"
-            )
         if user.is_platform_admin:
             raise SamlSignInRefused(
                 "This account can't use team sign-in. Sign in with your password, or use 'Forgot password' to set one"

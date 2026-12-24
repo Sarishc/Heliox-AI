@@ -259,6 +259,7 @@ function AnalyticsContent() {
       <KPIGrid columns={4} className="mb-8">
         <KPI
           label="Total Spend"
+          metric="totalSpend"
           value={summary ? usd(summary.total_cost_usd) : "—"}
           change={summary?.change_percent ?? undefined}
           changeLabel="vs previous period"
@@ -267,6 +268,7 @@ function AnalyticsContent() {
         />
         <KPI
           label="Cost per GPU-hour"
+          metric="costPerGpuHour"
           value={
             summary?.cost_per_allocated_gpu_hour_usd != null
               ? usd(summary.cost_per_allocated_gpu_hour_usd, 2)
@@ -282,6 +284,7 @@ function AnalyticsContent() {
         />
         <KPI
           label="Allocated GPU-hours"
+          metric="allocatedGpuHours"
           value={summary?.allocated_gpu_hours != null ? summary.allocated_gpu_hours.toLocaleString() : "—"}
           changeLabel={summary?.allocated_gpu_hours != null ? "reported by the agent" : "needs agent usage data"}
           loading={loading}
@@ -289,6 +292,7 @@ function AnalyticsContent() {
         />
         <KPI
           label="GPU Types"
+          metric="gpuTypes"
           value={summary ? String(summary.resource_count) : "—"}
           changeLabel="provider and GPU type pairs with spend"
           loading={loading}

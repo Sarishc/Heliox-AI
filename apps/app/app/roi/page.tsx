@@ -17,6 +17,7 @@ import {
   PiggyBank,
   Sparkles,
 } from "lucide-react";
+import { MetricHelp } from "@/components/ui/MetricHelp";
 import { LoadError } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -173,6 +174,7 @@ function ROIContent() {
             </CardTitle>
           </CardHeader>
           <CardContent>
+            <div data-kpi="Total Spend">
             <div className="flex items-center gap-2">
               <DollarSign className="h-5 w-5 text-heliox-text-muted" />
               <span className="text-2xl font-semibold">
@@ -182,6 +184,8 @@ function ROIContent() {
             <p className="mt-1 text-xs text-heliox-text-secondary">
               {data.start_date} – {data.end_date}
             </p>
+            <MetricHelp metric="roiSpend" label="Total Spend" />
+            </div>
           </CardContent>
         </Card>
 
@@ -192,6 +196,7 @@ function ROIContent() {
             </CardTitle>
           </CardHeader>
           <CardContent>
+            <div data-kpi="Potential Savings">
             <div className="flex items-center gap-2">
               <TrendingDown className="h-5 w-5 text-success-500" />
               <span className="text-2xl font-semibold text-success-600">
@@ -201,6 +206,8 @@ function ROIContent() {
             <p className="mt-1 text-xs text-heliox-text-secondary">
               {data.recommendation_count} {data.recommendation_count === 1 ? "opportunity" : "opportunities"} identified
             </p>
+            <MetricHelp metric="potentialSavings" label="Potential Savings" />
+            </div>
           </CardContent>
         </Card>
 
@@ -211,12 +218,15 @@ function ROIContent() {
             </CardTitle>
           </CardHeader>
           <CardContent>
+            <div data-kpi="Savings Rate">
             <div className="text-2xl font-semibold">
               {hasSpend ? `${data.savings_percent_of_spend.toFixed(1)}%` : "—"}
             </div>
             <p className="mt-1 text-xs text-heliox-text-secondary">
               Of total spend
             </p>
+            <MetricHelp metric="savingsRate" label="Savings Rate" />
+            </div>
           </CardContent>
         </Card>
 
@@ -227,6 +237,7 @@ function ROIContent() {
             </CardTitle>
           </CardHeader>
           <CardContent>
+            <div data-kpi="Anomalies">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-500" />
               <span className="text-2xl font-semibold">{data.anomaly_count}</span>
@@ -234,6 +245,8 @@ function ROIContent() {
             <p className="mt-1 text-xs text-heliox-text-secondary">
               Spend/utilization signals
             </p>
+            <MetricHelp metric="anomalies" label="Anomalies" />
+            </div>
           </CardContent>
         </Card>
       </div>

@@ -205,7 +205,7 @@ def set_email_alerts(
         db.add(settings)
     settings.enable_email = payload.enable_email
     # Normalize: comma-separated, dedupe, trim
-    recipients = [e.strip().lower() for e in payload.email_recipients.split(",") if e.strip() and "@" in e]
+    recipients = [e.strip().lower() for e in (payload.email_recipients or "").split(",") if e.strip() and "@" in e]
     seen = set()
     unique = []
     for e in recipients:

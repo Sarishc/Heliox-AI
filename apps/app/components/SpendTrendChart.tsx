@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import { format, eachDayOfInterval, parseISO } from "date-fns";
 import { isDemoMode, generateDemoDailySpendBetween } from "@/lib/demoData";
+import type { ChartTooltipProps } from "@/lib/chart";
 
 interface SpendTrendChartProps {
   startDate: string;
@@ -26,7 +27,7 @@ interface DailySpend {
   cost: number;
 }
 
-const CustomTooltip = ({ active, payload, label }: any) => {
+const CustomTooltip = ({ active, payload, label }: ChartTooltipProps) => {
   if (!active || !payload?.length) return null;
   const value = payload[0]?.value ?? 0;
   return (
@@ -89,22 +90,24 @@ function ChartSkeleton() {
 
 export default function SpendTrendChart({ startDate, endDate }: SpendTrendChartProps) {
   const reduceMotion = useReducedMotion();
-  const [data, setData] = useState<DailySpend[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // What the last finished load showed, and for which range and attempt
+  const [result, setResult] = useState<{ key: string; data: DailySpend[]; error: string | null } | null>(null);
+  const key = `${startDate}|${endDate}|${attempt}`;
+  const loading = result?.key !== key;
+  const data = result?.data ?? [];
+  const error = loading ? null : result.error;
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
+    const show = (shown: DailySpend[], failure: string | null = null) => {
+      if (!cancelled) setResult({ key, data: shown, error: failure });
+    };
 
     const loadData = async () => {
       if (isDemoMode()) {
         await new Promise((r) => setTimeout(r, 400));
-        if (cancelled) return;
-        setData(generateDemoDailySpendBetween(startDate, endDate));
-        setLoading(false);
+        show(generateDemoDailySpendBetween(startDate, endDate));
         return;
       }
 
@@ -125,21 +128,17 @@ export default function SpendTrendChart({ startDate, endDate }: SpendTrendChartP
           return { date: format(day, "MMM d"), cost: byDate[d] ?? 0 };
         });
 
-        setData(chartData.some((d) => d.cost !== 0) ? chartData : []);
+        show(chartData.some((d) => d.cost !== 0) ? chartData : []);
       } catch (err) {
-        if (cancelled) return;
-        setData([]);
-        setError(err instanceof Error ? err.message : "Unable to load costs.");
-      } finally {
-        if (!cancelled) setLoading(false);
+        show([], err instanceof Error ? err.message : "Unable to load costs.");
       }
     };
 
-    loadData();
+    void loadData();
     return () => {
       cancelled = true;
     };
-  }, [startDate, endDate, attempt]);
+  }, [key, startDate, endDate]);
 
   if (loading) return <ChartSkeleton />;
   if (error) {

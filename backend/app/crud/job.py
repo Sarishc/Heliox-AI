@@ -15,6 +15,7 @@ from app.crud.base import CRUDBase
 from app.crud.tenant_mixin import TenantScopedMixin
 from app.models.job import Job
 from app.schemas.job import JobCreate, JobUpdate
+from app.services.sample_data import clear_sample_data
 
 
 class DuplicateJobIdError(Exception):
@@ -61,6 +62,7 @@ class CRUDJob(TenantScopedMixin, CRUDBase[Job, JobCreate, JobUpdate]):
         """Create a job; generates job_id when the client didn't send one."""
         data = obj_in.model_dump()
         data["job_id"] = data.get("job_id") or f"job_{uuid4().hex}"
+        clear_sample_data(db, data["team_id"])
         job = Job(**data)
         try:
             # Savepoint so a duplicate job_id doesn't poison the outer transaction

@@ -64,6 +64,16 @@ class TeamAPIKey(UUIDMixin, TimestampMixin, Base):
         comment="Optional UTC expiry; null means the key does not expire",
     )
 
+    created_by_user_id: Mapped[Optional[UUID]] = mapped_column(
+        ForeignKey("users.id", name="fk_team_api_keys_created_by", ondelete="SET NULL"),
+        nullable=True,
+        comment="Who created or last rotated the key; null for older keys and keys made by the platform",
+    )
+
+    expiry_reminded_at: Mapped[Optional[datetime]] = mapped_column(
+        nullable=True, comment="When the team was told it expires soon"
+    )
+
     # Relationships
     team = relationship("Team", back_populates="api_keys")
 

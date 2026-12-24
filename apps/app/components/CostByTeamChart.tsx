@@ -13,6 +13,7 @@ import {
 import { EmptyState } from "@/components/ui/EmptyState";
 import { fetchJson } from "@/lib/api";
 import { isDemoMode, generateDemoCostByTeam } from "@/lib/demoData";
+import type { ChartLegendProps, ChartTooltipProps } from "@/lib/chart";
 
 interface CostByTeamChartProps {
   startDate: string;
@@ -43,7 +44,7 @@ const COLORS = [
   "#14b8a6",
 ];
 
-const CustomTooltip = ({ active, payload }: any) => {
+const CustomTooltip = ({ active, payload }: ChartTooltipProps<{ jobs?: number; costShare?: number | null }>) => {
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
   const share =
@@ -80,7 +81,7 @@ const CustomTooltip = ({ active, payload }: any) => {
           letterSpacing: "-0.02em",
         }}
       >
-        ${payload[0].value.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+        ${payload[0].value?.toLocaleString(undefined, { maximumFractionDigits: 0 })}
         {share && (
           <span
             style={{
@@ -132,11 +133,11 @@ function ChartSkeleton() {
   );
 }
 
-const renderCustomLegend = (props: any) => {
+const renderCustomLegend = (props: ChartLegendProps) => {
   const { payload } = props;
   return (
     <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 mt-2">
-      {payload?.map((entry: any, i: number) => (
+      {payload?.map((entry, i) => (
         <div key={i} className="flex items-center gap-1.5">
           <span
             className="inline-block h-2 w-2 rounded-full shrink-0"

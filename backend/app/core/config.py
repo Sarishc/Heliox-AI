@@ -280,6 +280,10 @@ class Settings(BaseSettings):
         default="Heliox Alerts <alerts@heliox.ai>",
         description="From address for alert emails (must be verified domain in Resend)",
     )
+    SUPPORT_EMAIL: str = Field(
+        default="",
+        description='Inbox that receives "Report a problem" messages. Empty = the button is hidden.',
+    )
     EMAIL_DEV_OUTBOX_DIR: str = Field(
         default="",
         description=(

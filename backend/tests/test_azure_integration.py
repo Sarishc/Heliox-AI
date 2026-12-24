@@ -264,11 +264,10 @@ def test_azure_sync_refuses_to_book_non_usd_amounts_as_dollars(db_session):
     }
 
     team_id = team.id
-    result = _sync_with_response(db_session, team_id, response)
+    with pytest.raises(IntegrationSyncError, match="billed in EUR, not in US dollars"):
+        _sync_with_response(db_session, team_id, response)
 
     assert db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team_id).count() == 0
-    assert result["records_saved"] == 0
-    assert any("EUR" in e for e in result["errors"])
 
 
 def test_azure_sync_prefers_cost_usd_column_when_present(db_session):
@@ -299,7 +298,7 @@ def test_azure_sync_prefers_cost_usd_column_when_present(db_session):
     assert snap.cost_usd == Decimal("100.00")
 
 
-def test_azure_sync_mixed_currencies_keep_usd_rows_with_one_error(db_session):
+def test_azure_sync_mixed_currencies_import_nothing(db_session):
     from app.models.cost import CostSnapshot
 
     team = Team(name="Azure Mixed")
@@ -321,12 +320,11 @@ def test_azure_sync_mixed_currencies_keep_usd_rows_with_one_error(db_session):
         }
     }
     team_id = team.id
-    result = _sync_with_response(db_session, team_id, response)
+    # Dollars alone would look like the whole bill (HLX-087)
+    with pytest.raises(IntegrationSyncError, match="EUR"):
+        _sync_with_response(db_session, team_id, response)
 
-    assert db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team_id).count() == 1
-    assert result["records_saved"] == 1
-    assert result["records_skipped"] == 2
-    assert len([e for e in result["errors"] if "EUR" in e]) == 1
+    assert db_session.query(CostSnapshot).filter(CostSnapshot.team_id == team_id).count() == 0
 
 
 def test_azure_sync_without_a_cost_column_reports_an_error(db_session):

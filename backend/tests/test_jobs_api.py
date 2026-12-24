@@ -400,3 +400,14 @@ def test_api_created_jobs_participate_in_attribution(client, world, db_session):
     assert sum(costs.values()) == pytest.approx(180.0)
     assert result.total_usd == pytest.approx(180.0)
     assert result.unattributed_usd == pytest.approx(0.0)
+
+
+def test_gpu_count_is_stored_updated_and_checked(client, world):
+    world.as_user(world.owner_a)
+    created = client.post(JOBS, json=_create_body(world.team_a.id, gpu_count=8))
+    assert (created.status_code, created.json()["gpu_count"]) == (201, 8)
+    updated = client.put(f"{JOBS}{created.json()['id']}", json={"gpu_count": 4})
+    assert (updated.status_code, updated.json()["gpu_count"]) == (200, 4)
+    assert client.post(JOBS, json=_create_body(world.team_a.id)).json()["gpu_count"] is None
+    for wrong in (0, -1, 1.5):
+        assert client.post(JOBS, json=_create_body(world.team_a.id, gpu_count=wrong)).status_code == 422

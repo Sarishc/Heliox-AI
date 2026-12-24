@@ -21,14 +21,23 @@ Phase 6 — Production-grade CI/CD with code quality gates.
 - **Dependency vulnerabilities** — pip-audit (continue-on-error for now)
 - **Docker image vulnerabilities** — Trivy (results in Security tab)
 
+## Type checking (HLX-057)
+
+Type Check is blocking, per file: `backend/scripts/mypy_ratchet.py` runs mypy (settings in
+`backend/pyproject.toml`, version pinned in `requirements.txt`) and fails when any file has more
+errors than `backend/mypy-baseline.json` allows. A file not in the baseline must have none.
+When you remove errors, run `python scripts/mypy_ratchet.py --update` and commit the lower
+baseline. Make the baseline in a clean Python 3.11 venv installed from `requirements.txt`, as CI
+does; some dependencies are not pinned, so a new release of one can change the counts.
+
 ## Running Locally
 
 ```bash
 # Lint
 cd backend && black --check app tests && ruff check app tests
 
-# Type check
-cd backend && mypy app --ignore-missing-imports
+# Type check: fails if any file has more mypy errors than backend/mypy-baseline.json allows
+cd backend && python scripts/mypy_ratchet.py
 
 # Unit tests with coverage
 cd backend && pip install -r requirements.txt

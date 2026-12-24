@@ -1,9 +1,10 @@
 """Team model for Heliox-AI."""
 
+from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import Boolean, Index, Numeric, String, text
+from sqlalchemy import Boolean, DateTime, Index, Numeric, String, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -40,6 +41,7 @@ class Team(Base, UUIDMixin, TimestampMixin):
             postgresql_where=text("platform_role IS NOT NULL"),
             sqlite_where=text("platform_role IS NOT NULL"),
         ),
+        Index("ix_teams_deleted", "id", postgresql_where=text("deleted_at IS NOT NULL")),
     )
 
     # Fields
@@ -58,6 +60,20 @@ class Team(Base, UUIDMixin, TimestampMixin):
         String(20),
         nullable=True,
         comment="'demo' or 'load_test' for the platform's own teams; null for customers",
+    )
+
+    # HLX-076: set while the team looks at sample data; the first real row clears it and the sample
+    sample_data_loaded_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="When sample data was loaded; null when the team has none",
+    )
+
+    # HLX-108: a deleted team is out of reach (app.models.deleted_teams) and erased after 30 days
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="When the owner deleted the team; erased for good 30 days later",
     )
 
     # SSO Configuration

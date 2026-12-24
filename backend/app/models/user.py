@@ -2,6 +2,7 @@
 
 from typing import Optional
 from datetime import datetime
+from uuid import UUID
 
 from sqlalchemy import Boolean, DateTime, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -19,6 +20,9 @@ class User(Base, UUIDMixin, TimestampMixin):
     """
 
     __tablename__ = "users"
+
+    if TYPE_CHECKING:  # not a column: the one team the request's session is limited to, set by session_user
+        session_team: Optional[UUID]
 
     # Authentication
     email: Mapped[str] = mapped_column(

@@ -27,6 +27,7 @@ from app.auth.sessions import (
     session_user,
     set_session_cookie,
     switch_session,
+    switchable_teams,
 )
 from app.models.team import Team
 from app.models.team_member import TeamMember, TeamRole
@@ -245,6 +246,25 @@ def set_session(
 
 class SwitchTeamRequest(BaseModel):
     team_id: UUID
+
+
+class SwitchableTeam(BaseModel):
+    id: UUID
+    name: str
+    needs_own_sign_in: bool
+
+
+@router.get(
+    "/switchable-teams",
+    response_model=list[SwitchableTeam],
+    summary="Your other teams, when this session reaches one team only",
+)
+def list_switchable_teams(request: Request, db: Session = Depends(get_db)) -> Any:
+    """Names only: reading anything else of these teams takes POST /switch-team, or their own sign-in."""
+    user = session_user(db, get_token_from_cookie_or_header(request))
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired. Please login again.")
+    return switchable_teams(db, user)
 
 
 @router.post("/switch-team", summary="Open a new session for another of your teams")

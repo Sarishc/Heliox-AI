@@ -125,6 +125,22 @@ def set_session_cookie(response: Response, token: str) -> None:
     )
 
 
+def switchable_teams(db: Session, user: User) -> list[dict[str, Any]]:
+    """The person's other teams, for a one-team session. Empty for a plain session, which reaches them all."""
+    from app.models.team import Team
+    from app.models.team_member import TeamMember
+
+    if user.session_team is None:
+        return []
+    teams = (
+        db.query(Team)
+        .join(TeamMember, TeamMember.team_id == Team.id)
+        .filter(TeamMember.user_id == user.id, Team.id != user.session_team)
+        .order_by(Team.name)
+    )
+    return [{"id": team.id, "name": team.name, "needs_own_sign_in": bool(team.sso_enabled)} for team in teams]
+
+
 def switch_session(db: Session, token: Optional[str], team_id: UUID) -> str:
     """End a one-team session and open a new one for another team the user belongs to. Returns the new token."""
     from app.models.team import Team

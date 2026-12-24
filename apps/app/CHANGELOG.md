@@ -8,6 +8,10 @@ Leave out internal work and security details.
 
 ## December 2026
 
+- **One cost per model, on every page.** Budgets for one project or environment, the finance breakdown and experiments now split the bill by hours times GPUs, like the dashboard. A budget whose GPUs have no usage data may show a different amount than before.
+- **Switch teams when you sign in through your company.** If you belong to several teams, the team menu now lists them all. A team that has its own company sign-in still asks you to use it.
+- **A monthly value report by email.** Teams with email alerts on get last month's spend and realized savings on the 1st.
+- **Advice on failed and forgotten jobs.** Recommendations point out GPU time lost to repeated failures, and jobs still running after two days.
 - **Confirm your email to invite people.** Until you open the link we send when you sign up, you can look around Heliox but not invite people, create API keys or connect cloud accounts.
 - **Report a problem.** The menu has a form that reaches support with the page you were on, so you don't have to describe where it went wrong.
 - **See how each figure is calculated.** Every headline figure has a "How is this calculated?" link that explains it in plain words.

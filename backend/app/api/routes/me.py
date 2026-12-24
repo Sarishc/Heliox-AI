@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.auth.confirmed_email import must_confirm_email
 from app.auth.deps import get_current_user_optional
 from app.auth.team_resolution import select_session_team
 from app.core.db import get_db
@@ -44,14 +45,17 @@ def get_me(
         if team_id
         else None
     )
+    person = {"email": current_user.email, "must_confirm_email": must_confirm_email(db, current_user)}
     if membership:
         return MeResponse(
+            **person,
             team_id=str(membership.team_id),
             role=membership.role.value,
             feature_flags={"multi_tenant": settings.MULTI_TENANT},
         )
 
     return MeResponse(
+        **person,
         team_id="",
         role="unknown",
         feature_flags={"multi_tenant": settings.MULTI_TENANT},

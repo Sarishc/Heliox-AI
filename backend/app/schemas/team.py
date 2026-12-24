@@ -39,6 +39,15 @@ class Team(TeamBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class DeletedTeam(BaseModel):
+    """A deleted team its owner can still restore (HLX-108)."""
+
+    id: UUID
+    name: str
+    deleted_at: datetime
+    erase_at: datetime
+
+
 class TeamBudgetUpdate(BaseModel):
     """Schema for updating team budget. OWASP: extra='forbid'."""
 

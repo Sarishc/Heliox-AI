@@ -546,8 +546,6 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
                 value:
                   forecastData.forecast_method === "moving_average"
                     ? "Moving Avg"
-                    : forecastData.forecast_method === "lightgbm"
-                    ? "LightGBM"
                     : forecastData.forecast_method,
               },
               {

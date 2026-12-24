@@ -114,3 +114,6 @@ __all__ = [
     "ManualCostRequest",
     "TeamCostLedgerSettings",
 ]
+
+# Installs the filter that keeps deleted teams out of every query
+from app.models import deleted_teams  # noqa: E402,F401

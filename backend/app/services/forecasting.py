@@ -18,7 +18,6 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 
 # Forecasting configuration
-MIN_DATA_POINTS_FOR_ML = 30  # Minimum days for ML models
 MIN_DATA_POINTS_FOR_FORECAST = 7  # Minimum days for any forecast
 DEFAULT_HORIZON_DAYS = 7
 MAX_HORIZON_DAYS = 30
@@ -29,10 +28,7 @@ class ForecastingService:
     """
     Service for generating usage and cost forecasts.
 
-    Uses a tiered approach:
-    1. Simple moving average + trend for small datasets (< 30 days)
-    2. LightGBM for larger datasets (>= 30 days) if available
-    3. Always includes confidence bands based on historical volatility
+    A moving average plus the trend, with confidence bands based on historical volatility.
     """
 
     def __init__(self, db_session: Session, redis_client=None):
@@ -209,105 +205,6 @@ class ForecastingService:
 
         return forecast, lower_bound, upper_bound
 
-    def _lightgbm_forecast(
-        self, historical_values: np.ndarray, horizon: int
-    ) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]]:
-        """LightGBM-based forecast for larger datasets, or None if it is not available or fails."""
-        try:
-            import lightgbm as lgb
-
-            # Prepare features: lag features and time features
-            n = len(historical_values)
-
-            # Create lag features
-            lags = [1, 2, 3, 7, 14] if n > 14 else [1, 2, 3]
-            X = []
-            y = []
-
-            for i in range(max(lags), n):
-                features = []
-                for lag in lags:
-                    features.append(historical_values[i - lag])
-                # Add day of week feature (simple proxy using position)
-                features.append(i % 7)
-                X.append(features)
-                y.append(historical_values[i])
-
-            if len(X) < 10:  # Not enough data for ML
-                logger.info("Not enough data for LightGBM, using moving average")
-                return None
-
-            X = np.array(X)
-            y = np.array(y)
-
-            # Train model
-            train_data = lgb.Dataset(X, label=y)
-            params = {
-                "objective": "regression",
-                "metric": "rmse",
-                "verbosity": -1,
-                "num_leaves": 15,
-                "learning_rate": 0.05,
-                "feature_fraction": 0.8,
-            }
-
-            model = lgb.train(
-                params,
-                train_data,
-                num_boost_round=50,
-                valid_sets=[train_data],
-                callbacks=[lgb.early_stopping(10, verbose=False)],
-            )
-
-            # Generate forecast
-            forecast = []
-            last_values = list(historical_values[-max(lags) :])
-
-            for i in range(horizon):
-                features = []
-                for lag in lags:
-                    if lag <= len(last_values):
-                        features.append(last_values[-lag])
-                    else:
-                        features.append(last_values[0])
-                features.append((n + i) % 7)
-
-                pred = model.predict([features])[0]
-                pred = max(0, pred)  # Ensure non-negative
-                forecast.append(pred)
-                last_values.append(pred)
-
-            forecast = np.array(forecast)
-
-            # Calculate confidence bands based on model's historical performance
-            # Use RMSE from training as uncertainty estimate
-            y_pred = model.predict(X)
-            rmse = np.sqrt(np.mean((y - y_pred) ** 2))
-
-            confidence_multiplier = np.sqrt(np.arange(1, horizon + 1))
-            lower_bound = forecast - 1.96 * rmse * confidence_multiplier
-            upper_bound = forecast + 1.96 * rmse * confidence_multiplier
-
-            lower_bound = np.maximum(lower_bound, 0)
-            upper_bound = np.maximum(upper_bound, forecast)
-
-            return forecast, lower_bound, upper_bound
-
-        except ImportError:
-            logger.info("LightGBM not available, using moving average")
-            return None
-        except Exception as e:
-            logger.warning(f"LightGBM forecast failed: {e}, falling back to moving average")
-            return None
-
-    def _forecast(self, values: np.ndarray, horizon: int) -> Tuple[str, np.ndarray, np.ndarray, np.ndarray]:
-        """The forecast with its bounds, after the name of the model that produced it."""
-        if len(values) >= MIN_DATA_POINTS_FOR_ML:
-            result = self._lightgbm_forecast(values, horizon)
-            if result is not None:
-                return ("lightgbm", *result)
-        return ("moving_average", *self._moving_average_forecast(values, horizon))
-
     def forecast_usage(
         self,
         team_id: Optional[UUID] = None,
@@ -368,8 +265,7 @@ class ForecastingService:
         values = np.array([v for _, v in history_filled])
 
         # Generate forecast
-        method, forecast_values, lower, upper = self._forecast(values, horizon_days)
-        logger.info(f"Forecast made with {method}")
+        forecast_values, lower, upper = self._moving_average_forecast(values, horizon_days)
 
         # Generate forecast dates
         forecast_start = end_date + timedelta(days=1)
@@ -380,7 +276,7 @@ class ForecastingService:
             "provider": provider,
             "gpu_type": gpu_type,
             "horizon_days": horizon_days,
-            "forecast_method": method,
+            "forecast_method": "moving_average",
             "historical": [{"date": str(d), "value": float(v)} for d, v in zip(dates, values)],
             "forecast": [
                 {
@@ -462,8 +358,7 @@ class ForecastingService:
         values = np.array([v for _, v in history_filled])
 
         # Generate forecast
-        method, forecast_values, lower, upper = self._forecast(values, horizon_days)
-        logger.info(f"Forecast made with {method}")
+        forecast_values, lower, upper = self._moving_average_forecast(values, horizon_days)
 
         # Generate forecast dates
         forecast_start = end_date + timedelta(days=1)
@@ -474,7 +369,7 @@ class ForecastingService:
             "provider": provider,
             "gpu_type": gpu_type,
             "horizon_days": horizon_days,
-            "forecast_method": method,
+            "forecast_method": "moving_average",
             "historical": [{"date": str(d), "value": float(v)} for d, v in zip(dates, values)],
             "forecast": [
                 {

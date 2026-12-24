@@ -17,9 +17,11 @@ import app.integrations.daily_costs as daily_costs
 from app.integrations.base import IntegrationProvider, IntegrationStatus, IntegrationSyncError, SyncStatus
 from app.integrations.daily_costs import SyncProgress, save_daily_costs
 from app.integrations.models import IntegrationConnection, IntegrationSyncRun
+from app.integrations.transient import is_transient
 from app.integrations.providers import aws_cost_explorer, azure_cost_management, gcp_billing_bigquery
 from app.models.cost import CostSnapshot
 from app.models.team import Team
+from app.services.integration_health import plain_error
 from app.tasks import integration_tasks
 
 NOW = datetime(2026, 5, 10, 15, 0, tzinfo=timezone.utc)
@@ -143,6 +145,7 @@ def test_gcp_costs_stay_with_the_connections_team(db_session, teams, monkeypatch
             service_name="Compute Engine",
             project_id="p",
             team_label="ml-research",
+            currency="USD",
             total_cost=10,
         )
     ]
@@ -415,3 +418,44 @@ def test_one_failed_sync_does_not_end_automatic_syncs(db_session, run, cost_expl
     clock.current = NOW + timedelta(hours=2)
     integration_tasks.run_scheduled_syncs()
     assert queued == [str(run.connection.id)]
+
+
+def _refused(integration, team_id, currency):
+    with pytest.raises(IntegrationSyncError, match=f"billed in {currency}, not in US dollars") as refused:
+        _sync(integration, team_id)
+    assert "isn't billed in US dollars" in plain_error(str(refused.value))["message"]
+    assert not is_transient(refused.value)  # trying again a minute later changes nothing
+
+
+def test_a_euro_aws_account_is_refused_and_nothing_is_added(db_session, teams, cost_explorer, monkeypatch):
+    answer = cost_explorer.get_cost_and_usage
+
+    def last_day_in_euros(**kwargs):
+        page = answer(**kwargs)
+        if "NextPageToken" not in page:
+            page["ResultsByTime"][0]["Groups"][0]["Metrics"]["UnblendedCost"]["Unit"] = "EUR"
+        return page
+
+    monkeypatch.setattr(cost_explorer, "get_cost_and_usage", last_day_in_euros)
+    _refused(aws_cost_explorer.AWSCostExplorerIntegration(AWS_CONFIG), teams[0], "EUR")
+    assert _rows(db_session) == {}  # not the 29 days in dollars either
+
+
+def test_a_euro_gcp_account_is_refused_and_nothing_is_added(db_session, teams, monkeypatch):
+    def row(currency):
+        return SimpleNamespace(
+            usage_date=NOW.date() - timedelta(days=1),
+            service_name="Compute Engine",
+            project_id="p",
+            currency=currency,
+            total_cost=10,
+        )
+
+    client = MagicMock()
+    client.query.return_value.result.return_value = [row("USD"), row("EUR")]
+    integration = gcp_billing_bigquery.GCPBillingBigQueryIntegration(GCP_CONFIG)
+    monkeypatch.setattr(integration, "_get_bigquery_client", lambda: client)
+    _refused(integration, teams[0], "EUR")
+    assert _rows(db_session) == {}
+    # Without this, one row could hold euros and dollars added together
+    assert "project_id, currency" in client.query.call_args.args[0].split("GROUP BY")[1]

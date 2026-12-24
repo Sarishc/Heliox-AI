@@ -147,6 +147,8 @@ class CRUDUser(CRUDBase[User, UserCreate, UserUpdate]):
         user.hashed_password = get_password_hash(new_password)
         user.password_reset_token = None
         user.password_reset_token_expires_at = None
+        user.email_verified = True  # the link was sent to that address
+        user.email_verification_token = None
         db.add(user)
         db.commit()
         db.refresh(user)

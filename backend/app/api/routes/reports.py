@@ -31,6 +31,7 @@ from app.schemas.reporting import (
     SavedReportUpdate,
 )
 from app.services.reports import ReportService
+from app.services.sample_data import SampleDataRefused, has_sample_data
 
 router = APIRouter()
 settings = get_settings()
@@ -140,12 +141,14 @@ def run_report(
     if not report:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
     service = ReportService(db)
-    report_run = service.generate_report(
-        team_id=team_id,
-        report=report,
-        file_type=payload.file_type.value,
-    )
-    return report_run
+    try:
+        return service.generate_report(
+            team_id=team_id,
+            report=report,
+            file_type=payload.file_type.value,
+        )
+    except SampleDataRefused as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
 
 @router.get("/runs/{run_id}/download")
@@ -183,6 +186,11 @@ def create_share_link(
     report = db.query(SavedReport).filter(SavedReport.id == report_id, SavedReport.team_id == team_id).first()
     if not report:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+    if has_sample_data(db, team_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Reports need your own data. This workspace is showing sample data.",
+        )
     expires_in_days = payload.expires_in_days or settings.REPORT_SHARE_DEFAULT_TTL_DAYS
     max_days = settings.REPORT_SHARE_MAX_TTL_DAYS
     if expires_in_days > max_days:

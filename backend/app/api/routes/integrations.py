@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.auth.confirmed_email import require_confirmed_admin_or_api_key
 from app.auth.rbac import require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
 from app.core.audit import record_change
@@ -38,7 +39,7 @@ logger = logging.getLogger(__name__)
 async def test_aws_credentials(
     *,
     config: Dict[str, Any],
-    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_confirmed_admin_or_api_key),
 ):
     """
     Test AWS credentials before saving.
@@ -87,7 +88,7 @@ async def test_aws_credentials(
 async def connect_aws(
     *,
     db: Session = Depends(get_db),
-    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_confirmed_admin_or_api_key),
     connection_data: IntegrationConnectionCreate,
 ):
     """
@@ -197,7 +198,7 @@ def list_available_integrations():
 def create_integration_connection(
     *,
     db: Session = Depends(get_db),
-    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_confirmed_admin_or_api_key),
     connection_create: IntegrationConnectionCreate,
 ):
     """
@@ -585,7 +586,7 @@ def delete_integration(
 async def test_gcp_credentials(
     *,
     config: Dict[str, Any],
-    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_confirmed_admin_or_api_key),
 ):
     """
     Test GCP BigQuery credentials before saving.
@@ -638,7 +639,7 @@ async def test_gcp_credentials(
 async def test_azure_credentials(
     *,
     config: Dict[str, Any],
-    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_confirmed_admin_or_api_key),
 ):
     """
     Test Azure Cost Management credentials before saving.
@@ -687,7 +688,7 @@ async def test_azure_credentials(
 async def connect_azure(
     *,
     db: Session = Depends(get_db),
-    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_confirmed_admin_or_api_key),
     connection_data: IntegrationConnectionCreate,
 ):
     """
@@ -774,7 +775,7 @@ async def connect_azure(
 async def connect_gcp(
     *,
     db: Session = Depends(get_db),
-    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_team_admin_or_api_key),
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_confirmed_admin_or_api_key),
     connection_data: IntegrationConnectionCreate,
 ):
     """

@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import logging
 import statistics
+from collections import Counter
 from collections.abc import Collection
 from contextlib import nullcontext
 from datetime import datetime, timezone
+from itertools import takewhile
 from uuid import UUID
 
 from sqlalchemy import Insert, event, insert, update
@@ -112,7 +114,7 @@ def _steps_in_flush(session: Session) -> set[tuple[UUID, str]]:
             found.add((obj.id, "signed_up"))
         elif isinstance(obj, TeamAPIKey):
             found.add((obj.team_id, "first_api_key"))
-        elif isinstance(obj, (CostSnapshot, UsageSnapshot)):
+        elif isinstance(obj, (CostSnapshot, UsageSnapshot)) and not obj.is_sample:
             found.add((obj.team_id, "first_data"))
         elif isinstance(obj, BudgetPolicy):
             found.add((obj.team_id, "first_alert"))
@@ -156,10 +158,22 @@ def forget_cache() -> None:
     _known.clear()
 
 
-def summary(db: Session, exclude_team_ids: Collection[UUID] = frozenset()) -> dict:
-    """How many teams reached each step, and the median hours from sign-up to it."""
-    rows = [r for r in db.query(TeamActivation).all() if r.team_id not in exclude_team_ids]
+def summary(db: Session, exclude_team_ids: Collection[UUID] = frozenset(), since: datetime | None = None) -> dict:
+    """How many teams reached each step, the median hours from sign-up to it, and where teams stopped.
+
+    A team stopped just before the first step of STEPS that it hasn't reached: "stopped at first_api_key"
+    is a team with a key that never sent data, even if it looked at the empty dashboard.
+    ``since`` keeps only teams that signed up from then on.
+    """
+    query = db.query(TeamActivation)
+    if since is not None:
+        query = query.filter(TeamActivation.signed_up_at >= since)
+    rows = [r for r in query.all() if r.team_id not in exclude_team_ids]
     signed = [r for r in rows if r.signed_up_at is not None]
+    stopped: Counter[str] = Counter()
+    for r in signed:
+        reached = list(takewhile(lambda step: getattr(r, STEPS[step]) is not None, STEPS))
+        stopped[reached[-1]] += 1  # never empty: these teams signed up
     steps = []
     for step, column in STEPS.items():
         if step == "signed_up":
@@ -173,8 +187,9 @@ def summary(db: Session, exclude_team_ids: Collection[UUID] = frozenset()) -> di
             {
                 "step": step,
                 "teams_reached": len(hours),
+                "teams_stopped_here": stopped[step],
                 "share_of_teams": round(len(hours) / len(signed), 4) if signed else None,
                 "median_hours_after_signup": round(statistics.median(hours), 2) if hours else None,
             }
         )
-    return {"teams_signed_up": len(signed), "steps": steps}
+    return {"teams_signed_up": len(signed), "teams_stopped_after_signup": stopped["signed_up"], "steps": steps}

@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
+MAX_JOB_GPUS = 100_000
 JOB_STATUSES = ("pending", "running", "completed", "failed", "cancelled")
 
 # External job identifier: what a client's scheduler calls the job (jobs.job_id, VARCHAR(100), unique)
@@ -46,6 +47,13 @@ class JobBase(BaseModel):
         min_length=1,
         max_length=100,
         description="Cloud provider or platform (e.g., AWS, GCP, Azure)",
+    )
+
+    gpu_count: Optional[int] = Field(
+        None,
+        ge=1,
+        le=MAX_JOB_GPUS,
+        description="GPUs the job runs on, all nodes together. A job that doesn't say counts as one.",
     )
 
     job_type: Optional[str] = Field(None, max_length=100, description="Job type (e.g., training, inference)")
@@ -94,6 +102,7 @@ class JobUpdate(BaseModel):
     model_name: Optional[str] = Field(None, min_length=1, max_length=255)
     gpu_type: Optional[str] = Field(None, min_length=1, max_length=100)
     provider: Optional[str] = Field(None, min_length=1, max_length=100)
+    gpu_count: Optional[int] = Field(None, ge=1, le=MAX_JOB_GPUS)
     project: Optional[str] = Field(None, max_length=120)
     start_time: Optional[datetime] = None
     end_time: Optional[datetime] = None

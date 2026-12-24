@@ -14,12 +14,12 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models.cost import CostSnapshot
-from app.models.job import Job
 from app.models.reporting import ReportFileType, ReportRun, ReportRunStatus, SavedReport
 from app.schemas.recommendation import RecommendationFilters
 from app.schemas.reporting import ReportConfig, ReportSection
-from app.services.gpu_cost_attribution import measure_idle_waste
+from app.services.gpu_cost_attribution import attribute_cost_by_model, measure_idle_waste
 from app.services.recommendations import RecommendationEngine
+from app.services.sample_data import SampleDataRefused, has_sample_data
 
 settings = get_settings()
 
@@ -31,6 +31,8 @@ class ReportService:
         self.db = db
 
     def generate_report(self, team_id: UUID, report: SavedReport, file_type: str) -> ReportRun:
+        if has_sample_data(self.db, team_id):
+            raise SampleDataRefused("Reports need your own data. This workspace is showing sample data.")
         run = ReportRun(
             team_id=team_id,
             report_id=report.id,
@@ -304,101 +306,10 @@ class ReportService:
         return round(float(recs.total_estimated_savings_usd), 2)
 
     def _get_top_models(self, team_id: UUID, start: date, end: date) -> list[dict[str, Any]]:
-        dialect_name = self.db.bind.dialect.name if self.db.bind else ""
-        daily_runtime = {}
-        daily_job_count = {}
-        model_runtime = {}
-        model_job_count = {}
-        model_job_count_by_day = {}
-
-        if dialect_name == "sqlite":
-            jobs = (
-                self.db.query(Job)
-                .filter(
-                    Job.team_id == team_id,
-                    Job.start_time.isnot(None),
-                    Job.end_time.isnot(None),
-                    func.date(Job.start_time) >= start,
-                    func.date(Job.start_time) <= end,
-                )
-                .all()
-            )
-            if not jobs:
-                return []
-            for job in jobs:
-                day = job.start_time.date()
-                runtime = (job.end_time - job.start_time).total_seconds()
-                daily_runtime[day] = daily_runtime.get(day, 0.0) + runtime
-                daily_job_count[day] = daily_job_count.get(day, 0) + 1
-                model_runtime[(day, job.model_name)] = model_runtime.get((day, job.model_name), 0.0) + runtime
-                model_job_count[job.model_name] = model_job_count.get(job.model_name, 0) + 1
-                model_job_count_by_day[(day, job.model_name)] = model_job_count_by_day.get((day, job.model_name), 0) + 1
-        else:
-            runtime_expr = func.sum(func.extract("epoch", Job.end_time - Job.start_time))
-            runtime_stmt = (
-                select(
-                    func.date(Job.start_time).label("day"),
-                    Job.model_name,
-                    func.count(Job.id).label("job_count"),
-                    runtime_expr.label("runtime_seconds"),
-                )
-                .where(
-                    Job.team_id == team_id,
-                    Job.start_time.isnot(None),
-                    Job.end_time.isnot(None),
-                    func.date(Job.start_time) >= start,
-                    func.date(Job.start_time) <= end,
-                )
-                .group_by(func.date(Job.start_time), Job.model_name)
-            )
-            runtime_rows = self.db.execute(runtime_stmt).all()
-            if not runtime_rows:
-                return []
-            for day, model_name, job_count, runtime_seconds in runtime_rows:
-                runtime = float(runtime_seconds or 0.0)
-                daily_runtime[day] = daily_runtime.get(day, 0.0) + runtime
-                daily_job_count[day] = daily_job_count.get(day, 0) + int(job_count)
-                model_runtime[(day, model_name)] = model_runtime.get((day, model_name), 0.0) + runtime
-                model_job_count[model_name] = model_job_count.get(model_name, 0) + int(job_count)
-                model_job_count_by_day[(day, model_name)] = model_job_count_by_day.get((day, model_name), 0) + int(
-                    job_count
-                )
-
-        daily_cost_rows = self.db.execute(
-            select(CostSnapshot.date, func.sum(CostSnapshot.cost_usd))
-            .where(
-                CostSnapshot.team_id == team_id,
-                CostSnapshot.date >= start,
-                CostSnapshot.date <= end,
-            )
-            .group_by(CostSnapshot.date)
-        ).all()
-        daily_costs = {row[0]: float(row[1] or 0.0) for row in daily_cost_rows}
-
-        model_costs = {}
-        for (day, model_name), runtime in model_runtime.items():
-            daily_cost = daily_costs.get(day, 0.0)
-            if daily_cost <= 0:
-                continue
-            total_runtime = daily_runtime.get(day, 0.0)
-            if total_runtime > 0 and runtime > 0:
-                share = runtime / total_runtime
-            else:
-                total_jobs = daily_job_count.get(day, 0)
-                model_jobs = model_job_count_by_day.get((day, model_name), 0)
-                share = (model_jobs / total_jobs) if total_jobs > 0 else 0.0
-            model_costs[model_name] = model_costs.get(model_name, 0.0) + (daily_cost * share)
-
-        results = [
-            {
-                "model_name": model_name,
-                "total_cost_usd": round(model_costs.get(model_name, 0.0), 2),
-                "job_count": model_job_count.get(model_name, 0),
-            }
-            for model_name in model_job_count.keys()
+        return [
+            {"model_name": m.model_name, "total_cost_usd": round(m.cost_usd, 2), "job_count": m.job_count}
+            for m in attribute_cost_by_model(self.db, team_id, start, end).models[:5]
         ]
-        results.sort(key=lambda item: item["total_cost_usd"], reverse=True)
-        return results[:5]
 
     def _get_top_recommendations(self, team_id: UUID, start: date, end: date) -> list[dict[str, Any]]:
         filters = RecommendationFilters(start_date=start, end_date=end, team_id=team_id)

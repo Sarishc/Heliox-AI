@@ -5,10 +5,13 @@
 
 import { ReactNode } from "react";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
+import type { Metric } from "@/lib/metric-help";
 import { Card } from "./Card";
+import { MetricHelp } from "./MetricHelp";
 
 interface KPIProps {
   label: string;
+  metric: Metric;
   value: string | number;
   change?: number;
   changeLabel?: string;
@@ -21,6 +24,7 @@ interface KPIProps {
 
 export function KPI({
   label,
+  metric,
   value,
   change,
   changeLabel = "vs last period",
@@ -63,8 +67,8 @@ export function KPI({
   }
 
   return (
-    <Card className={className} hoverable>
-      <div className="flex items-start justify-between">
+    <Card className={className}>
+      <div className="flex items-start justify-between" data-kpi={label}>
         <div className="flex-1">
           <div className="flex items-center gap-2 mb-2">
             {icon && (
@@ -96,6 +100,7 @@ export function KPI({
               {description && ` • ${description}`}
             </p>
           )}
+          <MetricHelp metric={metric} label={label} />
         </div>
       </div>
     </Card>

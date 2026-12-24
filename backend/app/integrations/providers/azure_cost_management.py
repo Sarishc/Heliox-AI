@@ -21,6 +21,7 @@ from app.integrations.base import (
     IntegrationSyncError,
     IntegrationHealthStatus,
 )
+from app.core.currency import refuse_other_currencies
 from app.integrations.daily_costs import DailyCosts, SyncProgress, save_daily_costs
 from app.integrations.registry import integration_registry
 
@@ -437,14 +438,7 @@ class AzureCostManagementIntegration(IntegrationBase):
                             continue
 
                         if not cost_is_usd and currency_idx is not None:
-                            currency = str(row[currency_idx] or "").upper()
-                            if currency and currency != "USD":
-                                # cost_usd must hold dollars; no conversion rate is available here
-                                records_skipped += 1
-                                msg = f"Subscription {sub_id}: skipped {currency} amounts (not USD)"
-                                if msg not in errors:
-                                    errors.append(msg)
-                                continue
+                            refuse_other_currencies("azure", f"Azure subscription {sub_id}", {row[currency_idx]})
 
                         service_name = str(row[service_idx]) if service_idx is not None else "Unknown"
                         date_val = row[date_idx] if date_idx is not None else None

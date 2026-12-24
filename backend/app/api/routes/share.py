@@ -10,6 +10,7 @@ from app.core.db import get_db
 from app.models.reporting import ReportShareLink, SavedReport
 from app.schemas.reporting import PublicReportResponse
 from app.services.reports import ReportService
+from app.services.sample_data import has_sample_data
 
 router = APIRouter()
 
@@ -29,6 +30,8 @@ def get_shared_report(token: str, db: Session = Depends(get_db)) -> PublicReport
     link = db.query(ReportShareLink).filter(ReportShareLink.token_hash == token_hash).first()
     if not link or link.revoked_at or _as_utc(link.expires_at) <= datetime.now(timezone.utc):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Share link not found")
+    if has_sample_data(db, link.team_id):  # an outsider would take made-up figures for real ones
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not available")
     report = db.query(SavedReport).filter(SavedReport.id == link.report_id).first()
     if not report:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")

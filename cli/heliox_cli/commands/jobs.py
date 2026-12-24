@@ -85,6 +85,7 @@ def show(
             ["Status", _status_badge(job["status"])],
             ["Provider", job["provider"]],
             ["GPU Type", job["gpu_type"]],
+            ["GPUs", str(job.get("gpu_count") or "—")],
             ["Project", job["project"] or "—"],
             ["Environment", job["environment"] or "—"],
             ["Started", job["start_time"] or "—"],

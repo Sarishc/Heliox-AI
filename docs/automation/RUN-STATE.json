@@ -46,8 +46,7 @@
   "open_automation_prs": [
     110,
     111,
-    112,
-    113
+    112
   ],
   "pr_stack": {
     "26": "main",
@@ -205,6 +204,14 @@
       "commit": "cb3085d",
       "date": "2026-12-16",
       "by": "owner"
+    },
+    {
+      "pr": 113,
+      "step": "HLX-091",
+      "commit": "c2402ed",
+      "date": "2026-12-24",
+      "by": "owner",
+      "note": "merged after the owner's HLX-090 merge commit; the es-toolkit Security Scan advisory was not fixed in this PR"
     }
   ],
   "market_readiness_roadmap": {

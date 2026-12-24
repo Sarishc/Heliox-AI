@@ -2042,7 +2042,7 @@
       "source": "market-readiness-roadmap",
       "effort": "L",
       "impact": "**Proves Heliox's ROI** in the customer's own numbers: the renewal argument",
-      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual × days (test); no saving when cost did not drop; per-team isolation (test)",
+      "acceptance": "Apply, then a lower cost afterwards, gives a realized saving equal to baseline minus actual \u00d7 days (test); no saving when cost did not drop; per-team isolation (test)",
       "branch": "feature/HLX-089-realized-savings",
       "pr": 61,
       "evidence": [
@@ -2089,7 +2089,7 @@
       "depends_on": [
         "HLX-088"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2101,7 +2101,8 @@
       "evidence": [
         "commits 6520815 and 0ad0c30; new file 11 tests; CI Unit Tests failed on 6520815 (aware datetimes on PostgreSQL), fixed in 0ad0c30; full backend suite on PostgreSQL 16 (UTC) + Redis: 1802 passed, 7 skipped; black clean; ruff only existing E731. Earlier SQLite-only runs were mislabelled PostgreSQL in the first report"
       ],
-      "review": "independent subagent: no blocking findings; fixed team-name grouping, wording, test name, MEDIUM test; limits documented"
+      "review": "independent subagent: no blocking findings; fixed team-name grouping, wording, test name, MEDIUM test; limits documented",
+      "merge_commit": "c2402ed"
     },
     {
       "id": "HLX-092",

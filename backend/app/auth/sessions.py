@@ -148,6 +148,9 @@ def switch_session(db: Session, token: Optional[str], team_id: UUID) -> str:
         )
     if team_id == user.session_team:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This session is already for that team.")
-    expires_at = int(_read(token)["exp"])  # switching never extends the 12 hours
+    claims = _read(token)
+    if claims is None:  # it ran out while this request was served
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired. Please login again.")
+    expires_at = int(claims["exp"])  # switching never extends the 12 hours
     close_session(token)
     return open_session(user, only_team=team_id, expires_at=expires_at)

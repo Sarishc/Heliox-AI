@@ -43,11 +43,7 @@
     "HLX-061": null,
     "HLX-065": null
   },
-  "open_automation_prs": [
-    110,
-    112,
-    113
-  ],
+  "open_automation_prs": [],
   "pr_stack": {
     "26": "main",
     "27": "feature/HLX-011-postgres-api-utc-and-500s",
@@ -206,11 +202,20 @@
       "by": "owner"
     },
     {
+      "pr": 113,
+      "step": "HLX-091",
+      "commit": "c2402ed",
+      "date": "2026-12-24",
+      "by": "owner",
+      "note": "merged after the owner's HLX-090 merge commit; the es-toolkit Security Scan advisory was not fixed in this PR"
+    },
+    {
       "pr": 111,
       "step": "HLX-122",
       "commit": "c2402ed",
       "date": "2026-12-24",
-      "by": "owner"
+      "by": "owner",
+      "note": "landed in the combined merge #113 (#110 to #113 per the commit message); GitHub also shows #111 as merged"
     }
   ],
   "market_readiness_roadmap": {

@@ -19,7 +19,11 @@ test("no headline figure lacks an explanation", async ({ page }) => {
   await page.getByLabel("Confirm password").fill("MetricHelp123!");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page).toHaveURL(/\/onboarding/, { timeout: 60_000 });
-  const loaded = await page.request.post(`${BASE_URL}/api/v1/sample-data`, { headers: { Origin: BASE_URL } });
+  // The web app sends this token with every change; a server with CSRF protection on refuses one without it
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "heliox_csrf")?.value ?? "";
+  const loaded = await page.request.post(`${BASE_URL}/api/v1/sample-data`, {
+    headers: { Origin: BASE_URL, "X-CSRF-Token": csrf },
+  });
   expect(loaded.ok(), await loaded.text()).toBe(true);
 
   const missing: string[] = [];

@@ -36,6 +36,9 @@ const SSE_URL = "/api/v1/events/stream";
 const RECENT_URL = "/api/v1/events/recent";
 const READ_URL = (id: string) => `/api/v1/events/${id}/read`;
 
+/** Through fetchApi, which adds the CSRF token: without it a server that checks the token refuses this. */
+const markReadOnServer = (id: string) => fetchApi(READ_URL(id), { method: "POST", skipAuthRedirect: true });
+
 /** Route event_type → action path for click-through navigation. */
 export function eventPath(event: HelioxEvent): string {
   const t = event.event_type;
@@ -159,10 +162,7 @@ export function useEventStream({
 
   const markRead = useCallback(async (eventId: string) => {
     try {
-      await fetch(READ_URL(eventId), {
-        method: "POST",
-        credentials: "include",
-      });
+      await markReadOnServer(eventId);
     } catch {
       // non-fatal
     }
@@ -175,9 +175,7 @@ export function useEventStream({
   const markAllRead = useCallback(async () => {
     const unread = events.filter((e) => !e.read);
     await Promise.allSettled(
-      unread.map((e) =>
-        fetch(READ_URL(e.event_id), { method: "POST", credentials: "include" })
-      )
+      unread.map((e) => markReadOnServer(e.event_id))
     );
     setEvents((prev) => prev.map((e) => ({ ...e, read: true })));
     setUnreadCount(0);

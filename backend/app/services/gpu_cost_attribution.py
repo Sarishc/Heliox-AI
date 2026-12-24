@@ -1,8 +1,9 @@
 """
 GPU cost attribution and idle waste: the one place these numbers are computed.
 
-The analytics routes, reports, recommendations, the optimizer and the assistant
-all call this module, so the dashboard, exports and chat can't disagree.
+The analytics routes, reports, recommendations, the optimizer, the assistant, scoped
+budgets, the finance breakdown and experiments all call this module, so the
+dashboard, exports, alerts and chat can't disagree.
 
 Attribution
     Each day's spend for a (provider, gpu_type) is split between models by the
@@ -61,11 +62,14 @@ def jobs_between(db: Session, team_id: UUID, start: date, end: date) -> List[Row
     """The team's jobs that ran at any time in [start, end]: only the columns used here, as there can be many."""
     return (
         db.query(
+            Job.id,
             Job.job_id,
             Job.model_name,
             Job.provider,
             Job.gpu_type,
             Job.project,
+            Job.environment,
+            Job.job_type,
             Job.start_time,
             Job.end_time,
             func.coalesce(Job.gpu_count, 1).label("gpus"),
@@ -126,6 +130,14 @@ class ProjectCost:
 
 
 @dataclass
+class CostShare:
+    name: Any
+    cost_usd: float = 0.0
+    job_count: int = 0
+    gpu_hours: float = 0.0
+
+
+@dataclass
 class CostAttribution:
     models: List[ModelCost]
     unattributed_usd: float
@@ -153,6 +165,14 @@ def attribute_cost_by_project(
         db, team_id, start, end, lambda job: (job.project or "").strip() or None, ProjectCost, now
     )
     return sorted(projects, key=lambda p: (-p.cost_usd, p.project or ""))
+
+
+def attribute_cost_by(
+    db: Session, team_id: UUID, start: date, end: date, name_of: Callable[[Row], Any], now: Optional[datetime] = None
+) -> Dict[Any, CostShare]:
+    """The same split between whatever `name_of` calls a job, such as its own id."""
+    shares, _, _ = _attribute(db, team_id, start, end, name_of, CostShare, now)
+    return {share.name: share for share in shares}
 
 
 def _attribute(db: Session, team_id: UUID, start: date, end: date, name_of: Callable, share: Callable, now) -> tuple:

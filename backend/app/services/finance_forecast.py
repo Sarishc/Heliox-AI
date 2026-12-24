@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.cost import CostSnapshot
-from app.models.job import Job
+from app.services.gpu_cost_attribution import attribute_cost_by
 
 logger = logging.getLogger(__name__)
 
@@ -135,54 +135,21 @@ class FinanceForecastService:
         start_date: date,
         end_date: date,
     ) -> Tuple[List[Dict], float]:
-        job_stmt = (
-            select(
-                func.date(Job.start_time).label("day"),
-                Job.job_type,
-                Job.model_name,
-                Job.environment,
-                func.count(Job.id).label("job_count"),
-            )
-            .where(
-                Job.team_id == team_id,
-                Job.start_time.isnot(None),
-                func.date(Job.start_time) >= start_date,
-                func.date(Job.start_time) <= end_date,
-            )
-            .group_by("day", Job.job_type, Job.model_name, Job.environment)
+        """Spend per (job type, model, environment); spend that no job explains is left out."""
+        shares = attribute_cost_by(
+            self.db,
+            team_id,
+            start_date,
+            end_date,
+            lambda job: (job.job_type or "unknown", job.model_name, job.environment or "unknown"),
         )
-        job_rows = self.db.execute(job_stmt).all()
-        if not job_rows:
-            return [], 0.0
-
-        daily_costs = {str(day): total for day, total in self._fetch_daily_costs(team_id, start_date, end_date)}
-        if not daily_costs:
-            return [], 0.0
-
-        day_totals: Dict[date, int] = {}
-        for row in job_rows:
-            day_key = str(row.day)
-            day_totals[day_key] = day_totals.get(day_key, 0) + int(row.job_count)
-
-        allocation: Dict[str, float] = {}
-
-        for row in job_rows:
-            day_key = str(row.day)
-            day_cost = float(daily_costs.get(day_key, 0.0))
-            total_jobs = day_totals.get(day_key, 0)
-            if day_cost <= 0 or row.job_count <= 0 or total_jobs <= 0:
-                continue
-            key = f"{row.job_type or 'unknown'}|{row.model_name}|{row.environment or 'unknown'}"
-            share = day_cost * (row.job_count / total_jobs)
-            allocation[key] = allocation.get(key, 0.0) + share
-
+        allocation = {key: share.cost_usd for key, share in shares.items() if share.cost_usd > 0}
         if not allocation:
             return [], 0.0
 
         total_cost = sum(allocation.values())
         breakdown = []
-        for key, value in allocation.items():
-            job_type, model_name, environment = key.split("|", 2)
+        for (job_type, model_name, environment), value in allocation.items():
             breakdown.append(
                 {
                     "job_type": job_type,

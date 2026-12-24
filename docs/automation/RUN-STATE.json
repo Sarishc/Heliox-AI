@@ -35,15 +35,54 @@
       "answer": "People stay signed in while active, are signed out after 1 hour idle, and must sign in again 12 hours after signing in",
       "note": "Implemented with HLX-020 and HLX-014 in #90 (draft)"
     },
-    "HLX-023": null,
-    "HLX-032": null,
+    "HLX-023": {
+      "date": "2026-12-21",
+      "answer": "keys belong to the team; they keep working and are flagged",
+      "note": "Implemented on feature/HLX-109-api-key-hygiene"
+    },
+    "HLX-032": {
+      "date": "2026-12-21",
+      "answer": "limited until confirmed: no invites, API keys or cloud accounts",
+      "note": "Implemented on feature/HLX-032-unconfirmed-email"
+    },
     "HLX-037": null,
     "HLX-056": null,
-    "HLX-059": null,
+    "HLX-059": {
+      "date": "2026-12-21",
+      "answer": "hours x GPU count",
+      "note": "Implemented on feature/HLX-059-gpu-count"
+    },
     "HLX-061": null,
-    "HLX-065": null
+    "HLX-065": null,
+    "HLX-076": {
+      "date": "2026-12-21",
+      "answer": "a fictional ML team's month (30 days), labelled, removable in one click",
+      "note": "Implemented on feature/HLX-076-sample-data"
+    },
+    "HLX-108": {
+      "date": "2026-12-21",
+      "answer": "30 days to undo, then erased; access stops at once",
+      "note": "Implemented on feature/HLX-108-team-export-deletion"
+    },
+    "HLX-087": {
+      "date": "2026-12-21",
+      "answer": "refuse other currencies with a clear error; no FX source",
+      "note": "Implemented on feature/HLX-087-currency"
+    },
+    "HLX-028": {
+      "date": "2026-12-21",
+      "answer": "top projects",
+      "note": "Implemented on feature/HLX-028-top-projects"
+    },
+    "HLX-128": {
+      "date": "2026-12-21",
+      "answer": "remove LightGBM",
+      "note": "Implemented on feature/HLX-128-remove-lightgbm"
+    }
   },
-  "open_automation_prs": [],
+  "open_automation_prs": [
+    126
+  ],
   "pr_stack": {
     "26": "main",
     "27": "feature/HLX-011-postgres-api-utc-and-500s",
@@ -216,6 +255,104 @@
       "date": "2026-12-24",
       "by": "owner",
       "note": "landed in the combined merge #113 (#110 to #113 per the commit message); GitHub also shows #111 as merged"
+    },
+    {
+      "pr": 110,
+      "step": "HLX-057",
+      "commit": "c2402ed",
+      "date": "2026-12-23",
+      "by": "owner request"
+    },
+    {
+      "pr": 112,
+      "step": "HLX-090",
+      "commit": "c2402ed",
+      "date": "2026-12-23",
+      "by": "owner request"
+    },
+    {
+      "pr": 114,
+      "step": "HLX-076",
+      "commit": "9cddeb2",
+      "date": "2026-12-23",
+      "by": "owner request"
+    },
+    {
+      "pr": 115,
+      "step": "HLX-108",
+      "commit": "9cddeb2",
+      "date": "2026-12-23",
+      "by": "owner request"
+    },
+    {
+      "pr": 116,
+      "step": "HLX-109",
+      "commit": "9cddeb2",
+      "date": "2026-12-23",
+      "by": "owner request"
+    },
+    {
+      "pr": 116,
+      "step": "HLX-023",
+      "commit": "9cddeb2",
+      "date": "2026-12-23",
+      "by": "owner request"
+    },
+    {
+      "pr": 117,
+      "step": "HLX-087",
+      "commit": "9cddeb2",
+      "date": "2026-12-23",
+      "by": "owner request"
+    },
+    {
+      "pr": 119,
+      "step": "HLX-032",
+      "commit": "9cddeb2",
+      "date": "2026-12-23",
+      "by": "owner request"
+    },
+    {
+      "pr": 120,
+      "step": "HLX-059",
+      "commit": "9cddeb2",
+      "date": "2026-12-23",
+      "by": "owner request"
+    },
+    {
+      "pr": 121,
+      "step": "HLX-128",
+      "commit": "9cddeb2",
+      "date": "2026-12-23",
+      "by": "owner request"
+    },
+    {
+      "pr": 122,
+      "step": "HLX-028",
+      "commit": "9cddeb2",
+      "date": "2026-12-23",
+      "by": "owner request"
+    },
+    {
+      "pr": 123,
+      "step": "HLX-103",
+      "commit": "9cddeb2",
+      "date": "2026-12-23",
+      "by": "owner request"
+    },
+    {
+      "pr": 124,
+      "step": "HLX-115",
+      "commit": "9cddeb2",
+      "date": "2026-12-23",
+      "by": "owner request"
+    },
+    {
+      "pr": 125,
+      "step": "HLX-116",
+      "commit": "9cddeb2",
+      "date": "2026-12-23",
+      "by": "owner request"
     }
   ],
   "market_readiness_roadmap": {

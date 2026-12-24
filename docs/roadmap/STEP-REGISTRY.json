@@ -1190,16 +1190,17 @@
       "depends_on": [
         "HLX-050"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "0 errors",
       "branch": "feature/HLX-051-eslint-errors",
       "pr": 109,
-      "evidence": "PR #109 body: eslint 0 errors (28 warnings), tsc clean, next build OK, test:unit pass, 4 Playwright specs 6 passed locally; CI checks all success on head 72a2a4e (verified by this run via check-runs)",
+      "evidence": "PR #109 body: eslint 0 errors (28 warnings), tsc clean, next build OK, test:unit pass, 4 Playwright specs 6 passed locally; CI checks all success on head 72a2a4e (verified by this run via check-runs) PR #109 merged 2026-12-22T05:11Z as ae7824770cc6 (owner)",
       "review": "independent review: nothing blocking, one suggestion applied (per PR body)",
-      "note": "PR opened outside the scheduled run (2026-12-18 07:50Z); recorded by the 2026-12-18 run"
+      "note": "PR opened outside the scheduled run (2026-12-18 07:50Z); recorded by the 2026-12-18 run",
+      "merge_commit": "ae7824770cc6"
     },
     {
       "id": "HLX-052",
@@ -2110,7 +2111,7 @@
       "depends_on": [
         "HLX-088"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2122,7 +2123,8 @@
       "evidence": [
         "commits 6520815 and 0ad0c30; new file 11 tests; CI Unit Tests failed on 6520815 (aware datetimes on PostgreSQL), fixed in 0ad0c30; full backend suite on PostgreSQL 16 (UTC) + Redis: 1802 passed, 7 skipped; black clean; ruff only existing E731. Earlier SQLite-only runs were mislabelled PostgreSQL in the first report"
       ],
-      "review": "independent subagent: no blocking findings; fixed team-name grouping, wording, test name, MEDIUM test; limits documented"
+      "review": "independent subagent: no blocking findings; fixed team-name grouping, wording, test name, MEDIUM test; limits documented",
+      "merge_commit": "c2402ed"
     },
     {
       "id": "HLX-092",

@@ -559,7 +559,7 @@
       "depends_on": [
         "HLX-021"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: keys belong to the team; they keep working and are flagged",
       "source": "new",
@@ -569,7 +569,8 @@
       "evidence": [
         "0b6dcc2: docs/API_KEYS.md, tests/test_api_key_hygiene.py",
         "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run",
-        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"
+        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed",
+        "merged to main 2026-12-23 in 9cddeb2 (#116); CI passed on the merged code"
       ]
     },
     {
@@ -686,7 +687,7 @@
         "F-21"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: rank projects by attributed GPU cost",
       "source": "new",
@@ -695,7 +696,8 @@
       "pr": 122,
       "evidence": [
         "c295521: tests/test_top_projects.py",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally",
+        "merged to main 2026-12-23 in 9cddeb2 (#122); CI passed on the merged code"
       ]
     },
     {
@@ -784,7 +786,7 @@
       "depends_on": [
         "HLX-031"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: yes, but limited: people can look around; invites, API keys and cloud accounts wait",
       "source": "new",
@@ -793,7 +795,8 @@
       "pr": 119,
       "evidence": [
         "bed4311: tests/test_unconfirmed_email.py; invites, API keys and cloud connections wait for a confirmed email where email is configured",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally",
+        "merged to main 2026-12-23 in 9cddeb2 (#119); CI passed on the merged code"
       ]
     },
     {
@@ -1319,14 +1322,17 @@
       "area": "quality",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "new",
       "acceptance": "error count lower; policy documented",
       "branch": "feature/HLX-057-mypy",
       "pr": 110,
-      "evidence": "PR #110 body: mypy errors 248->124, backend suites SQLite 1799 / PostgreSQL 1801 passed; CI checks all success on head 26e5fb1 (verified by this run via check-runs)",
+      "evidence": [
+        "PR #110 body: mypy errors 248->124, backend suites SQLite 1799 / PostgreSQL 1801 passed; CI checks all success on head 26e5fb1 (verified by this run via check-runs)",
+        "merged to main 2026-12-23 in c2402ed (#110); CI passed on the merged code"
+      ],
       "review": "independent review: nothing blocking, three suggestions applied (per PR body)",
       "note": "PR opened outside the scheduled run (2026-12-18 07:50Z); recorded by the 2026-12-18 run"
     },
@@ -1362,7 +1368,7 @@
         "F-20"
       ],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: hours x GPU count; a job without a count is one GPU",
       "source": "new",
@@ -1371,7 +1377,9 @@
       "pr": 120,
       "evidence": [
         "e653aa2: tests/test_gpu_cost_attribution.py, migration 048; budget scopes, finance forecast breakdown and experiments still split by job count",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally",
+        "merged to main 2026-12-23 in 9cddeb2 (#120); CI passed on the merged code",
+        "follow-up #126 (open): budget scopes, the finance breakdown and experiments use the same split"
       ]
     },
     {
@@ -1728,7 +1736,7 @@
       "depends_on": [
         "HLX-060"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: a fictional ML team's month (30 days), labelled, removable in one click",
       "source": "market-readiness-roadmap",
@@ -1740,7 +1748,8 @@
       "evidence": [
         "633f57d: tests/test_sample_data.py, e2e/sample-data.spec.ts",
         "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run",
-        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"
+        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed",
+        "merged to main 2026-12-23 in 9cddeb2 (#114); CI passed on the merged code"
       ]
     },
     {
@@ -2009,7 +2018,7 @@
       "depends_on": [
         "HLX-029"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: refuse other currencies with a clear error; no FX source",
       "source": "market-readiness-roadmap",
@@ -2022,7 +2031,8 @@
         "145a859, d10b9cb (stacked on HLX-109): tests/test_currency.py, tests/test_cloud_sync_imports_once.py",
         "non-USD GCP or AWS costs imported before this change are not corrected",
         "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run",
-        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"
+        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed",
+        "merged to main 2026-12-23 in 9cddeb2 (#117); CI passed on the merged code"
       ]
     },
     {
@@ -2086,7 +2096,7 @@
         "HLX-089",
         "HLX-031"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2097,7 +2107,8 @@
       "pr": 112,
       "evidence": [
         "draft #112 at 56a4ca7 (base main); py3.11, PostgreSQL 16 UTC, Redis: tests/test_monthly_value_report.py 11 passed (hand-computed March: realized $6,400, spend $23,600; equals GET /recommendations/savings; outbox file checked)",
-        "full backend suite 1801 passed, 6 skipped on the commit before review fixes; after fixes 54 tests touching slack_tasks plus the new file pass (full suite not re-run: UNVERIFIED on the final commit); black clean; ruff only pre-existing E731"
+        "full backend suite 1801 passed, 6 skipped on the commit before review fixes; after fixes 54 tests touching slack_tasks plus the new file pass (full suite not re-run: UNVERIFIED on the final commit); black clean; ruff only pre-existing E731",
+        "merged to main 2026-12-23 in c2402ed (#112); CI passed on the merged code"
       ],
       "review": "subagent review, 3 findings fixed (failed send lost, 2-day dedupe TTL, ambiguous label); known limit: cumulative 30-day figure can overlap two reports"
     },
@@ -2121,7 +2132,8 @@
       "branch": "feature/HLX-091-more-recommendation-types",
       "pr": 113,
       "evidence": [
-        "commits 6520815 and 0ad0c30; new file 11 tests; CI Unit Tests failed on 6520815 (aware datetimes on PostgreSQL), fixed in 0ad0c30; full backend suite on PostgreSQL 16 (UTC) + Redis: 1802 passed, 7 skipped; black clean; ruff only existing E731. Earlier SQLite-only runs were mislabelled PostgreSQL in the first report"
+        "commits 6520815 and 0ad0c30; new file 11 tests; CI Unit Tests failed on 6520815 (aware datetimes on PostgreSQL), fixed in 0ad0c30; full backend suite on PostgreSQL 16 (UTC) + Redis: 1802 passed, 7 skipped; black clean; ruff only existing E731. Earlier SQLite-only runs were mislabelled PostgreSQL in the first report",
+        "merged to main 2026-12-23 in c2402ed (#113); CI passed on the merged code"
       ],
       "review": "independent subagent: no blocking findings; fixed team-name grouping, wording, test name, MEDIUM test; limits documented",
       "merge_commit": "c2402ed"
@@ -2391,7 +2403,7 @@
       "depends_on": [
         "HLX-059"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "market-readiness-roadmap",
@@ -2402,7 +2414,8 @@
       "pr": 123,
       "evidence": [
         "cd57f5a: tests/metric-help.test.mjs, e2e/metric-help.spec.ts",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally",
+        "merged to main 2026-12-23 in 9cddeb2 (#123); CI passed on the merged code"
       ]
     },
     {
@@ -2504,7 +2517,7 @@
       "area": "security",
       "matrix_ids": [],
       "depends_on": [],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: 30 days to undo, then erased; access stops at once",
       "source": "market-readiness-roadmap",
@@ -2517,7 +2530,8 @@
         "94bd64a (stacked on HLX-076): tests/test_team_deletion.py, e2e/team-deletion.spec.ts, docs/DATA_RETENTION.md",
         "UNVERIFIED: whether the worker shares report storage with the API in production; report files are erased only if it does",
         "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run",
-        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"
+        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed",
+        "merged to main 2026-12-23 in 9cddeb2 (#115); CI passed on the merged code"
       ]
     },
     {
@@ -2530,7 +2544,7 @@
       "depends_on": [
         "HLX-023"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "See HLX-023",
       "source": "market-readiness-roadmap",
@@ -2543,7 +2557,8 @@
         "0b6dcc2 (stacked on HLX-108): tests/test_api_key_hygiene.py, e2e/api-key-hygiene.spec.ts",
         "keys made before migration 047 have no recorded creator and cannot be flagged",
         "final branch d10b9cb: full backend suite 1831 passed, 7 skipped on PostgreSQL 15 and 1832 passed, 6 skipped on SQLite; frontend unit tests and production build pass; not pushed, so CI has not run",
-        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed"
+        "2026-12-21 interactive session; reviewed by its author only, no independent review; local branch, not pushed",
+        "merged to main 2026-12-23 in 9cddeb2 (#116); CI passed on the merged code"
       ]
     },
     {
@@ -2668,7 +2683,7 @@
       "depends_on": [
         "HLX-031"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "support inbox: still needed from the owner (SUPPORT_EMAIL)",
       "source": "market-readiness-roadmap",
@@ -2679,7 +2694,8 @@
       "pr": 124,
       "evidence": [
         "dab31c0: tests/test_problem_reports.py, e2e/report-problem.spec.ts; hidden until SUPPORT_EMAIL is set",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally",
+        "merged to main 2026-12-23 in 9cddeb2 (#124); CI passed on the merged code"
       ]
     },
     {
@@ -2692,7 +2708,7 @@
       "depends_on": [
         "HLX-078"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "tool choice: still open; nothing is sent to a third party",
       "source": "market-readiness-roadmap",
@@ -2703,7 +2719,8 @@
       "pr": 125,
       "evidence": [
         "d2efa2b: tests/test_activation.py seeds the teams and checks the counts; first-party data only",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally",
+        "merged to main 2026-12-23 in 9cddeb2 (#125); CI passed on the merged code"
       ]
     },
     {
@@ -2828,7 +2845,7 @@
         "HLX-118",
         "HLX-022"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
@@ -2840,9 +2857,13 @@
       "evidence": [
         "draft #111 at 6d6db7a (base main); py3.11, PostgreSQL 16 UTC, Redis: tests/test_session_one_team.py 11 passed; full backend suite 1803 passed, 6 skipped; black clean; ruff only pre-existing E731 in integrations/daily_costs.py",
         "independent review: 2 findings (switch-team renewed the 12h limit; new session opened before old closed), both fixed and tested",
-        "not done: web team switcher does not call /auth/switch-team yet; Google sign-in still refuses multi-team accounts"
+        "not done: web team switcher does not call /auth/switch-team yet; Google sign-in still refuses multi-team accounts",
+        "merged by owner as #111 (c2402ed) on 2026-12-24; not recorded as deployed",
+        "merged to main 2026-12-23 in c2402ed (#111); CI passed on the merged code",
+        "export, restore and the deleted-teams list respect the one-team limit too; the web team switcher still does not call /auth/switch-team"
       ],
-      "review": "subagent review, 2 findings fixed"
+      "review": "subagent review, 2 findings fixed",
+      "merge_commit": "c2402ed"
     },
     {
       "id": "HLX-123",
@@ -2968,7 +2989,7 @@
       "depends_on": [
         "HLX-027"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": "Owner 2026-12-21: remove LightGBM",
       "source": "local session 2026-12-15",
@@ -2979,7 +3000,8 @@
       "pr": 121,
       "evidence": [
         "0e6c76b: LightGBM removed from requirements, code, docs and tests",
-        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally"
+        "stack tip e002c1d: backend suite on d0aa086 1842 passed, 7 skipped on PostgreSQL 15 and 1843 passed, 6 skipped on SQLite; 50 frontend unit tests, production build and all 102 browser tests pass (one Settings failure from HLX-108 fixed in e002c1d); reviewed by its author only; then main (#109, frontend only) was merged in, which changed the commit ids: stack tip is now 43d1b65; unit tests, lint and build pass on it, browser tests not repeated locally",
+        "merged to main 2026-12-23 in 9cddeb2 (#121); CI passed on the merged code"
       ]
     },
     {

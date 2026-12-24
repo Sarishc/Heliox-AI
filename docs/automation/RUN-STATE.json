@@ -249,6 +249,14 @@
       "note": "merged after the owner's HLX-090 merge commit; the es-toolkit Security Scan advisory was not fixed in this PR"
     },
     {
+      "pr": 111,
+      "step": "HLX-122",
+      "commit": "c2402ed",
+      "date": "2026-12-24",
+      "by": "owner",
+      "note": "landed in the combined merge #113 (#110 to #113 per the commit message); GitHub also shows #111 as merged"
+    },
+    {
       "pr": 110,
       "step": "HLX-057",
       "commit": "c2402ed",
@@ -256,22 +264,8 @@
       "by": "owner request"
     },
     {
-      "pr": 111,
-      "step": "HLX-122",
-      "commit": "c2402ed",
-      "date": "2026-12-23",
-      "by": "owner request"
-    },
-    {
       "pr": 112,
       "step": "HLX-090",
-      "commit": "c2402ed",
-      "date": "2026-12-23",
-      "by": "owner request"
-    },
-    {
-      "pr": 113,
-      "step": "HLX-091",
       "commit": "c2402ed",
       "date": "2026-12-23",
       "by": "owner request"

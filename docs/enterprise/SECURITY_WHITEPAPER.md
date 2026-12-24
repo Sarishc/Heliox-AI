@@ -1,73 +1,66 @@
-# Heliox Security Whitepaper
+# Heliox security overview
 
-## Executive Summary
+What the product does today, for security reviews. Each control names the code or test behind it. Controls that depend on
+how Heliox is hosted are listed apart, because the code alone can't guarantee them.
 
-Heliox implements defense-in-depth security controls for multi-tenant SaaS, including authentication, authorization, data isolation, and compliance-ready practices.
+## Sign-in and sessions
 
-## Authentication & Authorization
+| Control | How it works | Where |
+|---|---|---|
+| Passwords | Stored as bcrypt hashes | `app/auth/security.py` |
+| Single sign-on | Google and SAML 2.0, set up per team. Google sign-in needs a verified email | `app/auth/oauth_google.py`, `app/auth/saml.py` |
+| Session cookie | `httpOnly`, `SameSite=Lax`, and `Secure` in production and staging | `app/auth/sessions.py` |
+| Session length | Ends after 1 hour without activity, and 12 hours after sign-in at the latest | `app/auth/sessions.py` |
+| Ending a session | Signing out ends it on the server. A password change or disabled account ends all of that person's sessions | `app/auth/sessions.py` |
+| Sign-in through a team's SAML provider | The session reaches that team only | `tests/test_session_one_team.py` |
+| Password guessing | 5 attempts a minute per account and client. 5 failures lock the account for 15 minutes | `app/auth/brute_force.py` |
 
-### API Key Security
+## Access and tenant isolation
 
-- **Hashing:** API keys stored as SHA-256 hashes (never plaintext)
-- **Constant-time comparison:** Prevents timing attacks
-- **Rotation:** Supported via create-new + revoke-old workflow
+- Every team's data is separate. A test calls the API's endpoints with another team's ids and fails if any data comes back
+  (`tests/test_wrong_tenant_sweep.py`). Another team's data answers 403 or 404.
+- Roles are owner, admin and viewer. A test checks that viewers can't make changes (`tests/test_rbac_viewer_matrix.py`).
+- Isolation is enforced in the application. Teams share one database, and PostgreSQL row-level security isn't used.
 
-### Session Security
+## API keys
 
-- **httpOnly cookies:** JWT stored in httpOnly, Secure, SameSite cookies
-- **Token blacklist:** Revoked tokens invalidated in Redis
-- **Expiration:** Configurable token TTL
+- Shown once and stored as SHA-256 hashes.
+- They belong to the team and can expire, be rotated and be revoked. Settings shows when each was last used and flags keys
+  made by people who have left. See [API_KEYS.md](../API_KEYS.md).
 
-### Multi-Tenant Isolation
+## Data protection
 
-- **Row-level scoping:** All queries filtered by `team_id`
-- **No cross-tenant access:** Tenant A cannot access Tenant B data
-- **404 on missing:** Returns 404 (not 403) to avoid existence leakage
+- Cloud credentials and sign-in tokens are encrypted before they are stored (Fernet: AES-128-CBC with HMAC-SHA256). Production
+  refuses to start without its own encryption key.
+- Owners can export all of their team's data and delete the team. Deleted data is erased after 30 days. See
+  [DATA_RETENTION.md](../DATA_RETENTION.md).
+- Error reports sent to Sentry have credentials and sign-in codes removed (`app/core/observability.py`).
 
-## Infrastructure Security
+## Application controls
 
-### Network
+- **Rate limit:** 600 requests a minute per person or API key.
+- **SQL injection:** queries go through SQLAlchemy with bound parameters.
+- **Response headers:** `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and HSTS in
+  production and staging.
+- **Activity log:** changes to members, invites, API keys, linked accounts, budgets and the team itself are recorded.
+- **Every change** to the code runs a dependency scan, a container and secret scan, and the tests above before it can merge.
 
-- **HTTPS only** in production (HSTS, redirect)
-- **VPC isolation** (AWS private subnets)
-- **Security groups** restrict traffic
+## Depends on how Heliox is hosted
 
-### Data at Rest
+Confirm these for the environment you are asked about before you state them to a customer.
 
-- **Database:** PostgreSQL with encryption at rest (RDS)
-- **Redis:** ElastiCache encryption
-- **Secrets:** SSM Parameter Store / Secrets Manager
+| Control | What has to be true |
+|---|---|
+| CSRF token check | `CSRF_PROTECTION_ENABLED=true`. It is **off** by default; the session cookie is `SameSite=Lax` either way |
+| HTTPS only | `ENV=production`, behind a proxy that ends TLS |
+| Encryption at rest, private network | The Terraform in this repository sets them for AWS (RDS, ElastiCache). Other hosts need their own answer |
+| Backups and restore | See [BACKUP_RESTORE_GUIDE.md](BACKUP_RESTORE_GUIDE.md) |
 
-### Data in Transit
+## Not available today
 
-- **TLS 1.2+** for all connections
-- **Certificate pinning** for external integrations (optional)
+- Two-factor sign-in in Heliox itself. Use SSO and require it at your identity provider.
+- A SOC 2 report or a third-party penetration test.
 
-## Application Security
+## Incidents
 
-### OWASP Controls
-
-| Control | Implementation |
-|---------|----------------|
-| Rate limiting | 600 req/min per client |
-| Brute force | 5 attempts/min, lockout after 5 failures |
-| CSRF | Double-submit cookie for cookie auth |
-| XSS | CSP, X-Content-Type-Options |
-| SQL injection | Parameterized queries (SQLAlchemy ORM) |
-
-### Security Headers
-
-- `Strict-Transport-Security`
-- `X-Frame-Options: DENY`
-- `X-Content-Type-Options: nosniff`
-- `Content-Security-Policy`
-
-## Audit & Compliance
-
-- **Audit log:** Team-scoped actions (api_key_created, team_onboarded, etc.)
-- **Correlation IDs:** Request tracing
-- **Structured logging:** JSON format, no PII in logs
-
-## Incident Response
-
-See [INCIDENT_RESPONSE_PLAN.md](./INCIDENT_RESPONSE_PLAN.md).
+See [INCIDENT_RESPONSE_PLAN.md](INCIDENT_RESPONSE_PLAN.md).

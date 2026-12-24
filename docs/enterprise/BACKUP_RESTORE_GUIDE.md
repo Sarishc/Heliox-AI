@@ -8,9 +8,10 @@ Heliox uses PostgreSQL for primary data and Redis for cache/sessions. This guide
 
 ### Automated Backups (RDS)
 
-- **Automated backups:** Enabled by default (7-day retention)
-- **Point-in-time recovery:** Within backup window
-- **Snapshot:** Manual snapshot before major changes
+The Terraform in this repository keeps automated backups for 7 days, with point-in-time recovery inside that window. On
+another host, check what it keeps: nothing in Heliox makes backups by itself.
+
+Take a manual snapshot before major changes.
 
 ### Manual Backup
 
@@ -27,13 +28,27 @@ pg_dump -h $DB_HOST -U $DB_USER -d heliox -a -F c -f heliox_data.dump
 
 ### Restore
 
-```bash
-# Restore from custom format
-pg_restore -h $DB_HOST -U $DB_USER -d heliox -c heliox_YYYYMMDD.dump
+Restore into a **new** database, check it, then point `DATABASE_URL` at it. The damaged database stays as it was until you
+are sure.
 
-# Restore from SQL
-psql -h $DB_HOST -U $DB_USER -d heliox -f heliox_schema.sql
+```bash
+createdb -h $DB_HOST -U $DB_USER heliox_restored
+pg_restore -h $DB_HOST -U $DB_USER -d heliox_restored --exit-on-error --no-owner heliox_YYYYMMDD.dump
 ```
+
+Keep `INTEGRATIONS_ENCRYPTION_KEY` with your secrets, apart from the backups. Without the same key, saved cloud
+connections can't be read after a restore and have to be connected again.
+
+### Drill
+
+`scripts/restore-drill.sh SOURCE_DB NEW_DB` dumps a database, restores it into a new one, and compares the rows and contents
+of every table. It only reads the source.
+
+| Date | Where | Result |
+|---|---|---|
+| 2026-12-24 | Local test database, PostgreSQL 15, schema 048 | 58 tables, 1,128 rows identical in under 2 seconds. The app ran on the restored copy |
+
+**No drill on production has been recorded yet.** Do one before the first customer, and note how long it takes.
 
 ## Redis Backup
 
@@ -69,6 +84,6 @@ redis-server
 # Check row counts
 psql -d heliox -c "SELECT 'teams' as tbl, count(*) FROM teams UNION ALL SELECT 'cost_snapshots', count(*) FROM cost_snapshots;"
 
-# Smoke test API
-curl https://api.heliox.ai/health
+# Smoke test API: checks the database and Redis too (/health only says that the process runs)
+curl --fail https://YOUR_APP_HOST/api/v1/health
 ```

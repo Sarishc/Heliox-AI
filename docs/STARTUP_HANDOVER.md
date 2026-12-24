@@ -68,7 +68,8 @@ celery -A app.celery_app.celery_app beat --loglevel=INFO
 ```
 
 ```bash
-pnpm --filter app dev
+# Without API_PROXY_TARGET the web app looks for the API on port 8001
+API_PROXY_TARGET=http://localhost:8000 pnpm --filter app dev
 ```
 
 Verify:
@@ -77,6 +78,7 @@ Verify:
 curl --fail http://localhost:8000/api/v1/health
 curl --fail http://localhost:8000/docs
 curl --fail http://localhost:3000
+curl --fail http://localhost:3000/api/v1/health # the web app reaches the API
 ```
 
 ## Production deployment contract

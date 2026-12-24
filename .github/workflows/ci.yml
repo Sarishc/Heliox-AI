@@ -321,6 +321,7 @@ jobs:
       STRIPE_SECRET_KEY: sk_test_ci_dummy_key_not_real
       STRIPE_WEBHOOK_SECRET: whsec_ci_dummy_not_real
       ADMIN_API_KEY: ci-admin-key-for-e2e-only
+      CSRF_PROTECTION_ENABLED: "true" # as in production (docs/DEPLOYMENT_CHECKLIST.md)
 
     steps:
       - uses: actions/checkout@v4
@@ -372,12 +373,13 @@ jobs:
         working-directory: apps/app
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Run the golden path
+      - name: Run the browser tests
         working-directory: apps/app
         env:
           PLAYWRIGHT_BASE_URL: http://localhost:3000
           PLAYWRIGHT_API_URL: http://localhost:8000
-        run: pnpm exec playwright test e2e/golden-path.spec.ts e2e/empty-states.spec.ts e2e/members.spec.ts e2e/accessibility.spec.ts --reporter=line,html
+          E2E_REDIS_URL: redis://localhost:6379/0
+        run: pnpm exec playwright test --workers=3 --reporter=line,html
 
       - name: Server logs on failure
         if: failure()

@@ -1,6 +1,8 @@
 """HLX-122: a session reaches only the team it was opened for, switching opens a new one, and a member of
 two teams can sign in with SAML."""
 
+from datetime import datetime, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -153,3 +155,41 @@ def test_switching_never_extends_the_twelve_hours_or_renews_the_same_team(client
     new = response.cookies[get_settings().AUTH_COOKIE_NAME]
     exp = lambda t: jwt.decode(t, options={"verify_signature": False})["exp"]  # noqa: E731
     assert exp(new) == exp(old)
+
+
+def _own_both(db_session, two_teams):
+    first, second, alice = two_teams
+    db_session.query(TeamMember).filter_by(user_id=alice.id).update({TeamMember.role: TeamRole.OWNER})
+    db_session.commit()
+    return first, second, alice
+
+
+def test_a_one_team_session_cannot_export_another_team_it_owns(client, db_session, two_teams):
+    first, second, alice = _own_both(db_session, two_teams)
+    token = open_session(alice, only_team=first.id)
+    assert _get(client, f"/api/v1/teams/{second.id}/export", token).status_code == 403
+    assert _get(client, f"/api/v1/teams/{first.id}/export", token).status_code == 200
+    assert _get(client, f"/api/v1/teams/{second.id}/export", open_session(alice)).status_code == 200
+
+
+def test_a_one_team_session_cannot_see_or_restore_another_deleted_team(client, db_session, two_teams):
+    first, second, alice = _own_both(db_session, two_teams)
+    second.deleted_at = datetime.now(timezone.utc)
+    db_session.commit()
+    token = open_session(alice, only_team=first.id)
+    assert _get(client, "/api/v1/teams/deleted", token).json() == []
+    restore = f"/api/v1/teams/{second.id}/restore"
+    assert client.post(restore, headers={"Authorization": f"Bearer {token}"}).status_code == 403
+
+    plain = open_session(alice)
+    assert [t["id"] for t in _get(client, "/api/v1/teams/deleted", plain).json()] == [str(second.id)]
+    assert client.post(restore, headers={"Authorization": f"Bearer {plain}"}).status_code == 200
+
+
+def test_switching_to_a_deleted_team_is_refused(client, db_session, two_teams):
+    first, second, alice = two_teams
+    second.deleted_at = datetime.now(timezone.utc)
+    db_session.commit()
+    token = open_session(alice, only_team=first.id)
+    response = client.post(SWITCH, headers={"Authorization": f"Bearer {token}"}, json={"team_id": str(second.id)})
+    assert response.status_code == 403

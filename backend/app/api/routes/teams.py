@@ -82,6 +82,7 @@ def list_deleted_teams(
     return [
         DeletedTeam(id=team.id, name=team.name, deleted_at=team.deleted_at, erase_at=erase_at(team))
         for team in deleted_teams_of(db, current_user.id)
+        if getattr(current_user, "session_team", None) in (None, team.id)
     ]
 
 
@@ -222,6 +223,8 @@ def delete_team(
 
 def _require_owner(db: Session, user: User, team_id: UUID) -> None:
     """Like require_team_access for owners, for deleted teams too."""
+    if getattr(user, "session_team", None) not in (None, team_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This session is for another team")
     owner = (
         db.query(TeamMember.id)
         .execution_options(**INCLUDE_DELETED)

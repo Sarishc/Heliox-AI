@@ -45,7 +45,6 @@
   },
   "open_automation_prs": [
     110,
-    111,
     112,
     113
   ],
@@ -204,6 +203,13 @@
       "step": "HLX-081",
       "commit": "cb3085d",
       "date": "2026-12-16",
+      "by": "owner"
+    },
+    {
+      "pr": 111,
+      "step": "HLX-122",
+      "commit": "c2402ed",
+      "date": "2026-12-24",
       "by": "owner"
     }
   ],

@@ -2786,7 +2786,7 @@
         "HLX-118",
         "HLX-022"
       ],
-      "status": "in_review",
+      "status": "done",
       "blocked_reason": null,
       "owner_decision": null,
       "source": "local session 2026-12-15",
@@ -2798,9 +2798,11 @@
       "evidence": [
         "draft #111 at 6d6db7a (base main); py3.11, PostgreSQL 16 UTC, Redis: tests/test_session_one_team.py 11 passed; full backend suite 1803 passed, 6 skipped; black clean; ruff only pre-existing E731 in integrations/daily_costs.py",
         "independent review: 2 findings (switch-team renewed the 12h limit; new session opened before old closed), both fixed and tested",
-        "not done: web team switcher does not call /auth/switch-team yet; Google sign-in still refuses multi-team accounts"
+        "not done: web team switcher does not call /auth/switch-team yet; Google sign-in still refuses multi-team accounts",
+        "merged by owner as #111 (c2402ed) on 2026-12-24; not recorded as deployed"
       ],
-      "review": "subagent review, 2 findings fixed"
+      "review": "subagent review, 2 findings fixed",
+      "merge_commit": "c2402ed"
     },
     {
       "id": "HLX-123",

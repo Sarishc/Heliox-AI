@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Optional
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Numeric, String, text
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Numeric, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin, UUIDMixin
@@ -52,6 +52,9 @@ class CostSnapshot(Base, UUIDMixin, TimestampMixin):
     completeness: Mapped[str] = mapped_column(String(12), nullable=False, default="legacy", server_default="legacy")
     unconverted_count: Mapped[int] = mapped_column(nullable=False, default=0, server_default=text("0"))
     ledger_updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+    # HLX-076: the made-up month a team can load before it has data; never next to real rows
+    is_sample: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
     # Composite index and unique constraint for efficient querying and upserts
     __table_args__ = (
@@ -139,6 +142,9 @@ class UsageSnapshot(Base, UUIDMixin, TimestampMixin):
         server_default="0",
         comment="Allocated (powered-on) GPU-hours reported by the agent",
     )
+
+    # HLX-076: the made-up month a team can load before it has data; never next to real rows
+    is_sample: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
     # Composite index for efficient querying
     __table_args__ = (

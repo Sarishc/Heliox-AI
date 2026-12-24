@@ -156,28 +156,28 @@ def _run_sync(connection_id: str, sync_run_id: str, *, tries: int) -> Exception 
 
         if not connection:
             logger.error(f"Connection {connection_id} not found")
-            return
+            return None
 
         sync_run = db.query(IntegrationSyncRun).filter(IntegrationSyncRun.id == UUID(sync_run_id)).first()
 
         if not sync_run:
             logger.error(f"Sync run {sync_run_id} not found")
-            return
+            return None
 
         if sync_run.status != SyncStatus.RUNNING:
             logger.warning(f"Sync run {sync_run_id} already finished; not running it again")
-            return
+            return None
 
         if not may_run:
             _close_run(db, sync_run, "Another sync of this connection was already running")
-            return
+            return None
 
         if sync_run.attempt - tries >= sync_run.max_attempts:
             connection.status = IntegrationStatus.ERROR
             connection.last_error = "The sync stopped before it finished, several times in a row"
             connection.last_sync_at = datetime.now(timezone.utc)
             _close_run(db, sync_run, connection.last_error)
-            return
+            return None
 
         # Start it only if no newer sync replaced it just now
         started = (
@@ -195,7 +195,7 @@ def _run_sync(connection_id: str, sync_run_id: str, *, tries: int) -> Exception 
         )
         db.commit()
         if not started:
-            return
+            return None
 
         # Get integration class
         provider = IntegrationProvider(connection.provider)
@@ -205,7 +205,7 @@ def _run_sync(connection_id: str, sync_run_id: str, *, tries: int) -> Exception 
             error_msg = f"Integration provider {provider.value} not available"
             logger.error(error_msg)
             _close_run(db, sync_run, error_msg)
-            return
+            return None
 
         # Decrypt config and create integration instance
         encryption = get_encryption()
@@ -296,7 +296,7 @@ def _run_sync(connection_id: str, sync_run_id: str, *, tries: int) -> Exception 
 
             if isinstance(sync_error, SyncOvertaken):
                 db.commit()
-                return
+                return None
 
             # Update connection
             connection.status = IntegrationStatus.ERROR
@@ -344,6 +344,7 @@ def _run_sync(connection_id: str, sync_run_id: str, *, tries: int) -> Exception 
         db.close()
         if lock is not None:
             lock.close()  # ends the transaction, which releases the lock
+    return None
 
 
 @celery_app.task

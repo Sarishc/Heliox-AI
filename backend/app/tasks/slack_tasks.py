@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import logging
 from datetime import date, datetime, timedelta, timezone
-from typing import Awaitable, Callable, Optional
+from typing import Any, Callable, Coroutine, Optional
 from uuid import UUID
 
 from redis.exceptions import RedisError
@@ -23,6 +23,7 @@ from app.services.slack_notifications import (
     check_and_send_anomaly_alert,
 )
 from app.models.alert_settings import AlertSettings
+from app.models.team import Team
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ def _today() -> str:
 
 
 def _team_ids_with_alerts_enabled(db) -> list[UUID]:
-    """Teams with Slack or email alerts enabled."""
+    """Teams with Slack or email alerts enabled, but not on sample data: nobody is alerted about made-up spend."""
     slack_teams = {
         r.team_id
         for r in db.query(AlertSettings)
@@ -54,7 +55,8 @@ def _team_ids_with_alerts_enabled(db) -> list[UUID]:
         )
         .all()
     }
-    return list(slack_teams | email_teams)
+    sample_teams = {team_id for (team_id,) in db.query(Team.id).filter(Team.sample_data_loaded_at.isnot(None))}
+    return list((slack_teams | email_teams) - sample_teams)
 
 
 def _utcnow() -> datetime:
@@ -144,7 +146,7 @@ def _daily_per_anomalies(db: Session, team_id: UUID) -> str:
 def _already_sent(key: str) -> bool:
     try:
         client = get_redis()
-        return client is not None and client.exists(key) > 0
+        return client is not None and bool(client.exists(key))
     except RedisError as e:
         logger.warning(f"Could not check whether an alert was already sent, sending it: {e}")
         return False
@@ -162,7 +164,7 @@ def _mark_sent(key: str) -> None:
 def _run_for_teams(
     task,
     what: str,
-    send: Callable[[Session, UUID], Awaitable[bool]],
+    send: Callable[[Session, UUID], Coroutine[Any, Any, bool]],
     team_ids: Optional[list[str]] = None,
     once_per: Optional[Callable[[Session, UUID], str]] = None,
     **task_kwargs,

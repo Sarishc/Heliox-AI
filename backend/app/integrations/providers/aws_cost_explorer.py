@@ -19,6 +19,7 @@ from app.integrations.base import (
     IntegrationSyncError,
     IntegrationHealthStatus,
 )
+from app.core.currency import refuse_other_currencies
 from app.integrations.daily_costs import DailyCosts, SyncProgress, save_daily_costs
 from app.integrations.registry import integration_registry
 
@@ -322,6 +323,8 @@ class AWSCostExplorerIntegration(IntegrationBase):
                     if cost == 0:
                         records_skipped += 1
                         continue
+
+                    refuse_other_currencies("aws", "This AWS account", {group["Metrics"]["UnblendedCost"].get("Unit")})
 
                     gpu_type = "unknown"
                     if "EC2" in service or "Elastic Compute" in service:

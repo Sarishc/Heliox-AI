@@ -68,16 +68,19 @@ function ForecastContent() {
         <KPIGrid columns={3} className="mb-8">
           <KPI
             label={`Next ${points.length} days`}
+            metric="forecastTotal"
             value={usd(total)}
             icon={<TrendingUp className="w-5 h-5" />}
           />
           <KPI
             label="Average per day"
+            metric="forecastAverage"
             value={usd(total / points.length)}
             icon={<DollarSign className="w-5 h-5" />}
           />
           <KPI
             label="Highest day"
+            metric="forecastPeak"
             value={usd(peak.value)}
             changeLabel={day(peak.date)}
             icon={<Calendar className="w-5 h-5" />}

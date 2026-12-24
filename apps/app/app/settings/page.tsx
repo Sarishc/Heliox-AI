@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { GoogleAccountCard } from "@/components/GoogleAccountCard";
 import { LoadError, reasonOf } from "@/components/ui/LoadError";
+import { DeletedTeams, TeamDataCard } from "@/components/TeamData";
 import { fetchJson } from "@/lib/api";
 
 interface MeResponse {
@@ -21,10 +22,31 @@ interface TeamApiKey {
   scope?: "full" | "ingest";
   created_at: string;
   last_used_at?: string | null;
+  expires_at?: string | null;
+  created_by?: string | null;
+  creator_left?: boolean;
+}
+
+const EXPIRY_WARNING_MS = 7 * 24 * 60 * 60 * 1000;
+
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
+
+/** What an owner or admin should do something about; null when the key is fine. */
+function keyWarning(key: TeamApiKey): string | null {
+  if (!key.is_active) return null;
+  if (key.creator_left) {
+    return `${key.created_by} created this key and is no longer on the team, but may still know it. Rotate or revoke it.`;
+  }
+  if (!key.expires_at) return null;
+  const left = new Date(key.expires_at).getTime() - Date.now();
+  if (left <= 0) return "This key has expired. Rotate it to get a new one.";
+  if (left <= EXPIRY_WARNING_MS) return "This key expires soon. Rotate it before then.";
+  return null;
 }
 
 interface TeamResponse {
   id: string;
+  name: string;
   monthly_budget_usd?: number | null;
 }
 
@@ -35,6 +57,7 @@ export default function SettingsPage() {
   const [meFailure, setMeFailure] = useState<{ reason: string | null } | null>(null);
   // What owners and admins manage; null until it is loaded
   const [managed, setManaged] = useState<{
+    teamName: string;
     keys: TeamApiKey[];
     budget: number | null;
   } | null>(null);
@@ -43,21 +66,21 @@ export default function SettingsPage() {
   const [newKeyName, setNewKeyName] = useState("Founder key");
   // Ingest-only keys work on every plan (agent/SDK); full access needs Growth+
   const [newKeyScope, setNewKeyScope] = useState<"ingest" | "full">("ingest");
+  const [newKeyDays, setNewKeyDays] = useState("");
   const [newKey, setNewKey] = useState<{ id: string; api_key: string } | null>(null);
   const [budgetInput, setBudgetInput] = useState("");
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const loadMe = async () => {
+  /** Fetch who is signed in and show it, or why it could not load. */
+  const showMe = () =>
+    fetchJson<MeResponse>("/api/v1/me").then(setMe, (err) => setMeFailure({ reason: reasonOf(err) }));
+  const loadMe = () => {
     setMeFailure(null);
-    try {
-      setMe(await fetchJson<MeResponse>("/api/v1/me"));
-    } catch (err) {
-      setMeFailure({ reason: reasonOf(err) });
-    }
+    return showMe();
   };
   useEffect(() => {
-    void loadMe();
+    void showMe();
   }, []);
 
   const teamId = me?.team_id;
@@ -73,7 +96,7 @@ export default function SettingsPage() {
     ])
       .then(([keys, team]) => {
         if (cancelled) return;
-        setManaged({ keys, budget: team.monthly_budget_usd ?? null });
+        setManaged({ teamName: team.name, keys, budget: team.monthly_budget_usd ?? null });
         setManagedFailure(null);
       })
       .catch((err) => {
@@ -105,7 +128,12 @@ export default function SettingsPage() {
     change("The key wasn't created.", async () => {
       const response = await fetchJson<{ id: string; api_key: string }>(`/api/v1/teams/${teamId}/api-keys`, {
         method: "POST",
-        body: JSON.stringify({ team_id: teamId, key_name: newKeyName, scope: newKeyScope }),
+        body: JSON.stringify({
+          team_id: teamId,
+          key_name: newKeyName,
+          scope: newKeyScope,
+          expires_in_days: newKeyDays ? Number(newKeyDays) : null,
+        }),
       });
       setNewKey(response);
       return "New API key created. Save it now: it isn't shown again.";
@@ -186,6 +214,7 @@ export default function SettingsPage() {
           </section>
         )}
 
+        <DeletedTeams />
         <GoogleAccountCard />
 
         {ready && (
@@ -230,6 +259,17 @@ export default function SettingsPage() {
                   <option value="ingest">Ingest only (agent/SDK)</option>
                   <option value="full">Full access (Growth plan)</option>
                 </select>
+                <select
+                  value={newKeyDays}
+                  onChange={(e) => setNewKeyDays(e.target.value)}
+                  className="border border-gray-300 rounded-md px-3 py-2 text-sm"
+                  aria-label="Key expiry"
+                >
+                  <option value="">Never expires</option>
+                  <option value="30">Expires in 30 days</option>
+                  <option value="90">Expires in 90 days</option>
+                  <option value="365">Expires in 1 year</option>
+                </select>
                 <button onClick={createApiKey} className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm">
                   Create key
                 </button>
@@ -244,14 +284,24 @@ export default function SettingsPage() {
                 {managed.keys.map((key) => (
                   <div
                     key={key.id}
-                    className="flex items-center justify-between border border-gray-200 rounded-md px-3 py-2 text-sm"
+                    className="flex flex-col items-start sm:flex-row sm:items-center justify-between gap-3 border border-gray-200 rounded-md px-3 py-2 text-sm"
                   >
-                    <div>
+                    <div className="min-w-0 max-w-full break-words">
                       <div className="font-medium text-gray-900">{key.key_name}</div>
                       <div className="text-gray-500">
                         {key.is_active ? "Active" : "Revoked"} •{" "}
                         {key.scope === "ingest" ? "Ingest only" : "Full access"} • {key.id.slice(0, 8)}
                       </div>
+                      <div className="text-gray-500">
+                        {key.last_used_at ? `Last used ${day(key.last_used_at)}` : "Never used"}
+                        {key.expires_at && ` • Expires ${day(key.expires_at)}`}
+                        {key.created_by && ` • Created by ${key.created_by}`}
+                      </div>
+                      {keyWarning(key) && (
+                        <p className="mt-1" style={{ color: "var(--warning-text)" }}>
+                          <strong>Check this key.</strong> {keyWarning(key)}
+                        </p>
+                      )}
                     </div>
                     {key.is_active && (
                       <div className="flex gap-2">
@@ -285,6 +335,8 @@ export default function SettingsPage() {
             </section>
           </>
         )}
+
+        {teamId && me?.role === "owner" && <TeamDataCard key={`data-${teamId}`} teamId={teamId} name={managed?.teamName} />}
 
         {teamId && canManage && <ActivityLog key={teamId} teamId={teamId} refreshKey={version} />}
 

@@ -58,31 +58,16 @@ export function generateExecutiveKPIs(config: DemoConfig = DEFAULT_DEMO_CONFIG) 
 }
 
 /**
- * Top Teams by GPU Spend (for enterprise table)
+ * Top projects by GPU cost
  */
-export function generateTopTeams() {
-  const teams = [
-    { name: "ML Research", lead: "Sarah Chen", budget: 850000 },
-    { name: "Production AI", lead: "Marcus Williams", budget: 620000 },
-    { name: "Computer Vision", lead: "Aisha Patel", budget: 480000 },
-    { name: "NLP Platform", lead: "James Rodriguez", budget: 320000 },
-    { name: "Data Engineering", lead: "Emily Zhang", budget: 180000 },
-    { name: "Experimentation", lead: "David Kim", budget: 145000 },
-    { name: "Recommendations", lead: "Lisa Johnson", budget: 98000 },
-    { name: "Search Infrastructure", lead: "Tom Anderson", budget: 87000 },
-    { name: "Model Serving", lead: "Anna Kowalski", budget: 72000 },
-    { name: "QA/Testing", lead: "Robert Singh", budget: 45000 },
-  ];
-
-  return teams.map((team, i) => ({
-    id: `team-${i}`,
-    team: team.name,
-    lead: team.lead,
-    spend: team.budget * (0.6 + Math.random() * 0.3), // 60-90% of budget used
-    budget: team.budget,
-    utilizationPercent: Math.floor(65 + Math.random() * 25),
-    activeJobs: Math.floor(5 + Math.random() * 45),
-    gpuHours: Math.floor(1000 + Math.random() * 8000),
+export function generateTopProjects() {
+  const names = ["ml-research", "support-llm", "computer-vision", "ranking", "search", "model-serving"];
+  return names.map((project, i) => ({
+    id: project,
+    project,
+    cost: Math.round(520000 / (i + 1)),
+    gpuHours: Math.round(130000 / (i + 1)),
+    jobs: 60 - i * 7,
   }));
 }
 

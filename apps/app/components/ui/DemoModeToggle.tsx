@@ -5,19 +5,15 @@
  * Loads realistic enterprise-scale mock data
  */
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Sparkles, X } from "lucide-react";
 import { isDemoMode, isDemoModeAvailable, setDemoMode } from "@/lib/demoData";
+import { useBrowserValue } from "@/hooks/useBrowserValue";
 
 export function DemoModeToggle() {
-  const [isDemo, setIsDemo] = useState(false);
-  const [showBanner, setShowBanner] = useState(false);
-
-  useEffect(() => {
-    const demoActive = isDemoMode();
-    setIsDemo(demoActive);
-    setShowBanner(demoActive);
-  }, []);
+  const isDemo = useBrowserValue(isDemoMode, false);
+  const [bannerClosed, setBannerClosed] = useState(false);
+  const showBanner = isDemo && !bannerClosed;
 
   const handleToggle = () => {
     setDemoMode(!isDemo);
@@ -64,7 +60,7 @@ export function DemoModeToggle() {
             </div>
             <button
               aria-label="Hide this message"
-              onClick={() => setShowBanner(false)}
+              onClick={() => setBannerClosed(true)}
               className="p-1 rounded hover:bg-white/20 transition-colors"
             >
               <X className="w-4 h-4" />

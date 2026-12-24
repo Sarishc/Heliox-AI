@@ -48,31 +48,33 @@ function BudgetsContent() {
   const [monthlyBudget, setMonthlyBudget] = useState("");
   const [thresholds, setThresholds] = useState("0.7,0.85,1.0");
 
+  /** Fetch policies and their status (sample data in demo mode) and show them, or the error. */
+  const showBudgets = () => {
+    const fetched: Promise<[BudgetPolicy[], BudgetStatus[]]> = isDemoMode()
+      ? Promise.resolve([DEMO_POLICIES, DEMO_STATUS])
+      : Promise.all([
+          fetchJson<BudgetPolicy[]>("/api/v1/budgets"),
+          fetchJson<BudgetStatus[]>("/api/v1/budgets/status"),
+        ]);
+    return fetched
+      .then(
+        ([policiesResponse, statusResponse]) => {
+          setPolicies(policiesResponse);
+          setStatus(statusResponse);
+        },
+        (err) => setError(err instanceof Error ? err.message : "Unable to load budgets.")
+      )
+      .finally(() => setLoading(false));
+  };
+
   const loadAll = async () => {
     setLoading(true);
     setError(null);
-    if (isDemoMode()) {
-      setPolicies(DEMO_POLICIES);
-      setStatus(DEMO_STATUS);
-      setLoading(false);
-      return;
-    }
-    try {
-      const [policiesResponse, statusResponse] = await Promise.all([
-        fetchJson<BudgetPolicy[]>("/api/v1/budgets"),
-        fetchJson<BudgetStatus[]>("/api/v1/budgets/status"),
-      ]);
-      setPolicies(policiesResponse);
-      setStatus(statusResponse);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load budgets.");
-    } finally {
-      setLoading(false);
-    }
+    await showBudgets();
   };
 
   useEffect(() => {
-    loadAll();
+    void showBudgets(); // loading already starts true
   }, []);
 
   const handleCreate = async () => {

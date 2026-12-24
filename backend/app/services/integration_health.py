@@ -66,6 +66,11 @@ _EXPLANATIONS: List[tuple[str, str]] = [
         "Azure refused access: the app registration needs the Cost Management Reader role on the subscription.",
     ),
     (
+        r"not in US dollars",
+        "This account isn't billed in US dollars. Heliox counts in USD and doesn't convert currencies, so nothing "
+        "was imported. Connect an account that is billed in USD, or upload its costs in USD as a CSV.",
+    ),
+    (
         r"timed? ?out|Timeout|ConnectError|Connection (refused|reset)",
         "The provider didn't respond in time. Heliox retries on the next sync; if this keeps happening, check "
         "the provider's status page.",

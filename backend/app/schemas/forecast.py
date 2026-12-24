@@ -36,7 +36,7 @@ class ForecastResponse(BaseModel):
     provider: Optional[str] = Field(None, description="Provider filter applied")
     gpu_type: Optional[str] = Field(None, description="GPU type filter applied")
     horizon_days: int = Field(..., description="Number of days forecasted")
-    forecast_method: str = Field(..., description="Method used for forecasting (moving_average or lightgbm)")
+    forecast_method: str = Field(..., description="Method used for forecasting: moving_average, or insufficient_data")
     historical: List[HistoricalPoint] = Field(..., description="Historical data points")
     forecast: List[ForecastPoint] = Field(..., description="Forecasted data points")
     metadata: ForecastMetadata = Field(..., description="Forecast metadata")

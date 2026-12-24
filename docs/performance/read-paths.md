@@ -11,7 +11,7 @@ Written by `backend/scripts/load_test_reads.py` on 2026-12-16.
 |---|---|---:|---:|---:|---|
 | Overview | `/costs/kpis` | 29 ms | 52 ms | 0 KB | yes |
 | Overview | `/costs/top-models` | 74 ms | 177 ms | 1 KB | yes |
-| Overview | `/costs/top-teams` | 20 ms | 35 ms | 0 KB | yes |
+| Overview | `/costs/top-projects` | 20 ms | 35 ms | 0 KB | yes |
 | Overview | `/recommendations/savings` | 21 ms | 23 ms | 0 KB | yes |
 | Overview | `/forecast/spend?horizon_days=7&allow_empty=true` | 27 ms | 98 ms | 14 KB | yes |
 | Alerts | `/anomalies?include_explain=true` | 128 ms | 241 ms | 26 KB | yes |

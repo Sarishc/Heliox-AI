@@ -24,6 +24,7 @@ from app.services.forecasting import (
 from app.core.cache import get_redis
 from app.services.gpu_cost_attribution import attribute_cost_by_model
 from app.services.optimizer import SelfOptimizingAdvisor
+from app.services.sample_data import has_sample_data
 
 
 @dataclass(frozen=True)
@@ -46,7 +47,7 @@ class AssistantQueryService:
     def handle(self, *, team_id: UUID, question: str) -> Dict[str, Any]:
         routed = self._route(question, team_id)
         if routed.tool == "analytics_cost_by_model":
-            redis_client = get_redis()
+            redis_client = self._cache(team_id)
             cache_key = self._cache_key(team_id, routed.tool, routed.params)
             cached = self._get_cached(redis_client, cache_key)
             if cached is not None:
@@ -86,7 +87,7 @@ class AssistantQueryService:
                 "fallback": False,
             }
         if routed.tool == "analytics_cost_by_team":
-            redis_client = get_redis()
+            redis_client = self._cache(team_id)
             cache_key = self._cache_key(team_id, routed.tool, routed.params)
             cached = self._get_cached(redis_client, cache_key)
             if cached is not None:
@@ -126,7 +127,7 @@ class AssistantQueryService:
                 "fallback": False,
             }
         if routed.tool == "forecast_spend":
-            redis_client = get_redis()
+            redis_client = self._cache(team_id)
             forecast_service = ForecastingService(self.db, redis_client)
             start = time.perf_counter()
             cache_key = forecast_service._generate_cache_key(
@@ -162,7 +163,7 @@ class AssistantQueryService:
                 "fallback": False,
             }
         if routed.tool == "forecast_usage":
-            redis_client = get_redis()
+            redis_client = self._cache(team_id)
             forecast_service = ForecastingService(self.db, redis_client)
             start = time.perf_counter()
             cache_key = forecast_service._generate_cache_key(
@@ -199,7 +200,7 @@ class AssistantQueryService:
             }
         if routed.tool == "optimizer_recommendations":
             advisor = SelfOptimizingAdvisor(self.db)
-            redis_client = get_redis()
+            redis_client = self._cache(team_id)
             cache_key = self._cache_key(team_id, routed.tool, routed.params)
             cached = self._get_cached(redis_client, cache_key)
             if cached is not None:
@@ -385,6 +386,10 @@ class AssistantQueryService:
             "forecast_usage",
             "optimizer_recommendations",
         ]
+
+    def _cache(self, team_id: UUID):
+        """None while the team looks at sample data: a cached answer would outlive it."""
+        return None if has_sample_data(self.db, team_id) else get_redis()
 
     def _cache_key(self, team_id: UUID, tool: str, params: Dict[str, Any]) -> str:
         normalized = json.dumps(

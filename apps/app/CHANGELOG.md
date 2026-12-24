@@ -8,6 +8,15 @@ Leave out internal work and security details.
 
 ## December 2026
 
+- **Confirm your email to invite people.** Until you open the link we send when you sign up, you can look around Heliox but not invite people, create API keys or connect cloud accounts.
+- **Report a problem.** The menu has a form that reaches support with the page you were on, so you don't have to describe where it went wrong.
+- **See how each figure is calculated.** Every headline figure has a "How is this calculated?" link that explains it in plain words.
+- **See what each project costs.** The overview ranks your projects by GPU cost over the last 30 days, using the project name your jobs carry. It replaces the list of teams, which was always empty.
+- **Costs follow the number of GPUs.** A job can now say how many GPUs it runs on (`gpu_count`), and it gets its share of the bill by hours times GPUs. Jobs that don't say count as one, as before. Reports now split costs between models the same way as the dashboard.
+- **Costs in other currencies are refused, not mixed in.** Heliox counts in US dollars. If a cloud account, CSV or API request uses another currency, you now get a clear message instead of a total that is wrong.
+- **See which API keys need attention.** Settings shows when each key was last used, when it expires and who created it, and warns you about keys made by people who have left the team. New keys can have an expiry date, and you get a reminder a week before.
+- **Download or delete your team's data.** Owners can download everything Heliox stores for their team and delete the team from Settings. A deletion can be undone for 30 days, then the data is erased for good.
+- **Try Heliox with sample data.** A new workspace can load a made-up month of GPU costs and jobs with one click. It is labelled on every page and disappears when your own data arrives.
 - **Upload costs as a CSV.** Team admins can add costs without connecting a cloud account. Rows with a problem are listed with the reason, and uploading a file again doesn't count it twice.
 - **Compare with your invoice.** Bill Reconciliation puts Heliox's monthly totals next to your provider's invoice and flags differences above 1%.
 - **See what drove a spike.** Spend spike alerts name the resource and what changed.

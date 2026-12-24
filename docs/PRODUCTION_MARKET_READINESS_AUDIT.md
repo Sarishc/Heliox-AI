@@ -38,7 +38,7 @@
 |------------------|--------|
 | AWS Cost Explorer | ✅ Implemented |
 | GCP BigQuery Billing | ✅ Implemented |
-| Cost Forecasting | ✅ Implemented (LightGBM) |
+| Cost Forecasting | ✅ Implemented (moving average + trend) |
 | Anomaly Detection | ✅ Implemented |
 | Idle GPU Detection | ✅ Implemented |
 | Kubernetes | Partial (agent DaemonSet) |

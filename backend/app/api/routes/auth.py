@@ -42,6 +42,7 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.crud import user as crud_user
 from app.schemas.user import UserCreate
+from app.services.team_data import deleted_teams_of
 
 logger = logging.getLogger(__name__)
 
@@ -200,7 +201,7 @@ def login(
 
     # Ensure user has a team (fixes users who registered before auto-team was added)
     membership = db.query(TeamMember).filter(TeamMember.user_id == user.id).first()
-    if not membership:
+    if not membership and not deleted_teams_of(db, user.id):  # HLX-108: they may want their deleted team back
         base = (user.full_name or user.email.split("@")[0] or "My").strip()
         team = Team(name=f"{base}'s Team")
         db.add(team)

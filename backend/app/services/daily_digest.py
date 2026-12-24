@@ -2,7 +2,7 @@
 
 import logging
 from datetime import date, timedelta
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
@@ -63,7 +63,7 @@ class DailyDigestGenerator:
             for row in result
         ]
 
-    def generate_daily_digest(self, target_date: date = None) -> DailyDigestPayload:
+    def generate_daily_digest(self, target_date: Optional[date] = None) -> DailyDigestPayload:
         """
         Generate simplified daily digest payload.
 

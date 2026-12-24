@@ -55,18 +55,21 @@ export default function MembersPage() {
   const canManage = isOwner || myRole === "admin";
   const grantable = ROLES.filter((r) => isOwner || r.value !== "owner");
 
-  const load = useCallback(async () => {
-    const me = await fetchJson<{ team_id: string; role: string }>("/api/v1/me");
-    setTeamId(me.team_id || null);
-    setMyRole(me.role);
-    if (!me.team_id || (me.role !== "owner" && me.role !== "admin")) return;
-    const [memberRows, inviteRows] = await Promise.all([
-      fetchJson<Member[]>(`/api/v1/teams/${me.team_id}/members`),
-      fetchJson<Invite[]>(`/api/v1/teams/${me.team_id}/invites`),
-    ]);
-    setMembers(memberRows);
-    setInvites(inviteRows);
-  }, []);
+  const load = useCallback(
+    () =>
+      fetchJson<{ team_id: string; role: string }>("/api/v1/me").then(async (me) => {
+        setTeamId(me.team_id || null);
+        setMyRole(me.role);
+        if (!me.team_id || (me.role !== "owner" && me.role !== "admin")) return;
+        const [memberRows, inviteRows] = await Promise.all([
+          fetchJson<Member[]>(`/api/v1/teams/${me.team_id}/members`),
+          fetchJson<Invite[]>(`/api/v1/teams/${me.team_id}/invites`),
+        ]);
+        setMembers(memberRows);
+        setInvites(inviteRows);
+      }),
+    []
+  );
 
   useEffect(() => {
     load()
@@ -115,7 +118,14 @@ export default function MembersPage() {
   const remove = async (member: Member) => {
     await change(async () => {
       await fetchJson(`/api/v1/teams/${teamId}/members/${member.id}`, { method: "DELETE" });
-      return `${member.email} was removed from the team.`;
+      const removed = `${member.email} was removed from the team.`;
+      const keys = await fetchJson<{ is_active: boolean; creator_left: boolean; created_by: string | null }[]>(
+        `/api/v1/teams/${teamId}/api-keys`
+      ).catch(() => []); // Settings shows it too
+      const left = keys.filter((key) => key.is_active && key.creator_left && key.created_by === member.email).length;
+      if (left === 0) return removed;
+      const count = left === 1 ? "An API key they created still works" : `${left} API keys they created still work`;
+      return `${removed} ${count}. Rotate or revoke ${left === 1 ? "it" : "them"} in Settings.`;
     });
     setRemoving(null);
   };

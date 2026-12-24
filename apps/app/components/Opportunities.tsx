@@ -1,5 +1,6 @@
 "use client";
 
+import { MetricHelp } from "@/components/ui/MetricHelp";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -166,7 +167,7 @@ export default function Opportunities() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startDate, endDate]);
 
-  const fetchRecommendations = async () => {
+  async function fetchRecommendations() {
     setLoading(true);
     setError(null);
 
@@ -193,7 +194,7 @@ export default function Opportunities() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const providers = useMemo(
     () =>
@@ -398,7 +399,7 @@ export default function Opportunities() {
               <div className="p-2 bg-green-100 rounded-lg">
                 <TrendingDown className="w-6 h-6 text-green-600" />
               </div>
-              <div>
+              <div data-kpi="Potential Savings">
                 <p className="text-sm text-gray-500">Potential Savings</p>
                 <p className="text-2xl font-bold text-gray-900">
                   $
@@ -427,6 +428,7 @@ export default function Opportunities() {
                     )}
                   </p>
                 )}
+                <MetricHelp metric="potentialSavings" label="Potential Savings" />
               </div>
             </div>
           </div>
@@ -436,7 +438,7 @@ export default function Opportunities() {
               <div className="p-2 bg-blue-100 rounded-lg">
                 <ShieldAlert className="w-6 h-6 text-blue-600" />
               </div>
-              <div>
+              <div data-kpi="Opportunities">
                 <p className="text-sm text-gray-500">Opportunities</p>
                 <p className="text-2xl font-bold text-gray-900">
                   {filteredRecommendations.length}
@@ -444,6 +446,7 @@ export default function Opportunities() {
                 <p className="text-xs text-gray-500">
                   {summary?.total ?? 0} overall in range
                 </p>
+                <MetricHelp metric="opportunities" label="Opportunities" />
               </div>
             </div>
           </div>
@@ -453,7 +456,7 @@ export default function Opportunities() {
               <div className="p-2 bg-red-100 rounded-lg">
                 <AlertCircle className="w-6 h-6 text-red-600" />
               </div>
-              <div>
+              <div data-kpi="High Severity">
                 <p className="text-sm text-gray-500">High Severity</p>
                 <p className="text-2xl font-bold text-gray-900">
                   {filteredSeverityCounts.high || 0}
@@ -461,6 +464,7 @@ export default function Opportunities() {
                 <p className="text-xs text-gray-500">
                   {summary?.by_severity?.high ?? 0} total high
                 </p>
+                <MetricHelp metric="highSeverity" label="High Severity" />
               </div>
             </div>
           </div>

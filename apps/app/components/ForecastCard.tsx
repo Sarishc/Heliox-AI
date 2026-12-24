@@ -68,6 +68,7 @@ interface RunwayResponse {
 import { fetchJson, getApiBaseUrl } from "@/lib/api";
 import MetricExplainDrawer from "@/components/ui/MetricExplainDrawer";
 import { isDemoMode, generateDemoForecastApiResponse } from "@/lib/demoData";
+import type { ChartTooltipProps } from "@/lib/chart";
 
 const formatLabel = (value: string) => {
   const date = new Date(value);
@@ -77,10 +78,10 @@ const formatLabel = (value: string) => {
 const formatCurrency = (value: number) =>
   `$${value.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 
-const CustomForecastTooltip = ({ active, payload, label }: any) => {
+const CustomForecastTooltip = ({ active, payload, label }: ChartTooltipProps) => {
   if (!active || !payload?.length) return null;
-  const historical = payload.find((p: any) => p.dataKey === "historical");
-  const forecast = payload.find((p: any) => p.dataKey === "forecast");
+  const historical = payload.find((p) => p.dataKey === "historical");
+  const forecast = payload.find((p) => p.dataKey === "forecast");
   const val = historical?.value ?? forecast?.value;
   if (!val) return null;
   return (
@@ -126,7 +127,10 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
   const [runway, setRunway] = useState<RunwayResponse | null>(null);
   const [runwayError, setRunwayError] = useState<string | null>(null);
   const [topN, setTopN] = useState<number | "all">("all");
-  const [runwayExpanded, setRunwayExpanded] = useState(false);
+  // Opened after the budget form sends people back here (the flag is cleared below)
+  const [runwayExpanded, setRunwayExpanded] = useState(
+    () => typeof window !== "undefined" && localStorage.getItem(RUNWAY_EXPAND_FLAG) !== null
+  );
   const [budgetMissing, setBudgetMissing] = useState(false);
 
   useEffect(() => {
@@ -141,12 +145,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
   }, [topN, runwayExpanded]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const shouldExpand = localStorage.getItem(RUNWAY_EXPAND_FLAG);
-    if (shouldExpand) {
-      localStorage.removeItem(RUNWAY_EXPAND_FLAG);
-      setRunwayExpanded(true);
-    }
+    localStorage.removeItem(RUNWAY_EXPAND_FLAG);
   }, []);
 
   const usable = !loading && !error && forecastData ? forecastData : null;
@@ -154,7 +153,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
     onData?.(usable);
   }, [usable, onData]);
 
-  const fetchForecast = async () => {
+  async function fetchForecast() {
     setLoading(true);
     setError(null);
 
@@ -179,9 +178,9 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
     } finally {
       setLoading(false);
     }
-  };
+  }
 
-  const fetchRunway = async () => {
+  async function fetchRunway() {
     setRunwayError(null);
     try {
       const topParam = topN === "all" ? "" : `&top_n=${topN}`;
@@ -197,7 +196,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
       setRunwayError(message);
       setBudgetMissing(message.toLowerCase().includes("budget"));
     }
-  };
+  }
 
   const chartData = useMemo(() => {
     if (!forecastData) return [];
@@ -547,8 +546,6 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
                 value:
                   forecastData.forecast_method === "moving_average"
                     ? "Moving Avg"
-                    : forecastData.forecast_method === "lightgbm"
-                    ? "LightGBM"
                     : forecastData.forecast_method,
               },
               {

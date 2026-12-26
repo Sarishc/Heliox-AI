@@ -1,6 +1,7 @@
 """Admin API endpoints for system management and data ingestion."""
 
 import logging
+import secrets
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 from uuid import UUID
@@ -13,7 +14,12 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.models.stripe_meter_export import StripeMeterExport
 from app.core.feature_flags import get_all_flags
+from app.auth import sessions
 from app.auth.admin_auth import require_admin
+from app.auth.security import get_password_hash
+from app.crud import user as crud_user
+from app.models.audit_log import AuditLog
+from app.models.user import User
 from app.services.api_keys import rotate
 from app.services.cost_ingestion import CostIngestionService, IngestionResult
 from app.services.job_ingestion import JobIngestionService
@@ -862,6 +868,106 @@ def list_stripe_meter_exports(
         }
         for r in rows
     ]
+
+
+class AccountRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255, description="The account's sign-in email")
+
+
+class EnableAccountRequest(AccountRequest):
+    cancel_password: bool = Field(
+        False,
+        description="Set after a leaked password: the old one stops working and the person sets a new one by email",
+    )
+
+
+class AccountKey(BaseModel):
+    id: UUID
+    team_id: UUID
+    key_name: str
+
+
+class AccountStatus(BaseModel):
+    email: str
+    is_active: bool
+    sessions_ended: int = 0
+    active_keys_created: list[AccountKey] = Field(
+        description="API keys this person made that still work: they belong to the team, so revoke them separately"
+    )
+
+
+def _set_account_active(db: Session, email: str, active: bool, admin: Any, password_hash: Optional[str] = None) -> User:
+    user = crud_user.get_by_email(db, email=email.strip())
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No account has this email")
+    if isinstance(admin, User) and admin.id == user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You can't change your own account here")
+    if password_hash:
+        user.hashed_password = password_hash
+    if user.is_active != active:
+        user.is_active = active
+        by_person = isinstance(admin, User)
+        for membership in user.memberships:
+            db.add(
+                AuditLog(
+                    team_id=membership.team_id,
+                    actor_type="admin",
+                    actor_id=str(admin.id) if by_person else None,
+                    action="account_enabled" if active else "account_disabled",
+                    event_metadata={"user_id": str(user.id), "email": user.email},
+                )
+            )
+    db.commit()
+    return user
+
+
+def _account_status(db: Session, user: User, sessions_ended: int = 0) -> AccountStatus:
+    keys = (
+        db.query(TeamAPIKey)
+        .filter(TeamAPIKey.created_by_user_id == user.id, TeamAPIKey.is_active.is_(True))
+        .order_by(TeamAPIKey.created_at)
+        .all()
+    )
+    return AccountStatus(
+        email=user.email,
+        is_active=user.is_active,
+        sessions_ended=sessions_ended,
+        active_keys_created=[AccountKey(id=key.id, team_id=key.team_id, key_name=key.key_name) for key in keys],
+    )
+
+
+@router.post(
+    "/accounts/disable",
+    response_model=AccountStatus,
+    summary="Disable a person's account (admin)",
+    description=(
+        "Ends the person's sessions and refuses every way to sign in. Their teams, data and API keys stay; the "
+        "answer lists the keys they made that still work. Safe to repeat."
+    ),
+)
+def disable_account(payload: AccountRequest, db: Session = Depends(get_db), admin: Any = Depends(require_admin)) -> Any:
+    user = _set_account_active(db, payload.email, False, admin)
+    try:
+        ended = sessions.close_all_sessions(user)
+    except HTTPException as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail="The account is disabled, but its sessions could not be ended. Send the request again.",
+        ) from exc
+    return _account_status(db, user, ended)
+
+
+@router.post(
+    "/accounts/enable",
+    response_model=AccountStatus,
+    summary="Enable a disabled account (admin)",
+    description="The person can sign in again. Sessions from before stay ended.",
+)
+def enable_account(
+    payload: EnableAccountRequest, db: Session = Depends(get_db), admin: Any = Depends(require_admin)
+) -> Any:
+    new_hash = get_password_hash(secrets.token_urlsafe(32)) if payload.cancel_password else None
+    return _account_status(db, _set_account_active(db, payload.email, True, admin, new_hash))
 
 
 @router.get(

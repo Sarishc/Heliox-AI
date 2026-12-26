@@ -208,3 +208,11 @@ without the token. It is fixed and passes. The 5 `sse-stream.spec.ts` tests pass
 - **L6:** a Stripe test-mode re-run, the pricing unit, the DPA.
 
 Every one of these needs the owner. PRs #126, #127 and #128 are open and not counted.
+
+## Added 2026-12-25
+
+Two more gaps, fixed in open PRs and not counted above:
+
+- **A stopped scheduler went unnoticed.** The health check covered the worker but not Celery Beat, which starts every sync,
+  alert and report. Fixed in #130, with a release and rollback runbook that was drilled locally.
+- **No way to disable an account** (F-10), although the incident plan relies on it. Fixed in #131.

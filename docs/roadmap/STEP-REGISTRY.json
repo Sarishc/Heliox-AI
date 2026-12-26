@@ -1091,7 +1091,9 @@
       "acceptance": "runbook reviewed by the owner; no deploy executed by automation",
       "branch": null,
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "2026-12-25: host-neutral release and rollback runbook, drilled locally between eb52072 (schema 039) and c2402ed (048): totals exact, no server errors (docs/RELEASE_RUNBOOK.md, PR #130, open). Still needed: the owner names the host, its commands are added, the owner reviews it."
+      ]
     },
     {
       "id": "HLX-047",
@@ -1131,7 +1133,9 @@
       "acceptance": "an alert fires in a test",
       "branch": null,
       "pr": null,
-      "evidence": []
+      "evidence": [
+        "2026-12-25: a stopped scheduler shows in /api/v1/health and fails scripts/synthetic_check.py, tested by killing a real Beat (PR #130, open). Still needed: a machine that runs the check every five minutes and someone it alerts."
+      ]
     },
     {
       "id": "HLX-049",

@@ -59,7 +59,7 @@ def open_session(user: User, only_team: Optional[UUID] = None, expires_at: Optio
     }
     if only_team is not None:
         claims[ONLY_TEAM_CLAIM] = str(only_team)
-    _redis(lambda r: r.setex(_KEY_PREFIX + claims["sid"], IDLE_SECONDS, "1"))
+    _redis(lambda r: r.setex(_KEY_PREFIX + claims["sid"], IDLE_SECONDS, str(user.id)))
     return jwt.encode(claims, SECRET_KEY, algorithm=ALGORITHM)
 
 
@@ -110,6 +110,20 @@ def close_session(token: Optional[str]) -> None:
     claims = _read(token)
     if claims is not None:
         _redis(lambda r: r.delete(_KEY_PREFIX + claims["sid"]))
+
+
+def close_all_sessions(user: User) -> int:
+    """End every session of one person, for good. Reads every open session: for rare admin actions only."""
+
+    def close(r: Any) -> int:
+        ended = 0
+        for key in r.scan_iter(match=_KEY_PREFIX + "*", count=1000):
+            value = r.get(key)
+            if (value.decode() if isinstance(value, bytes) else value) == str(user.id):
+                ended += r.delete(key)
+        return ended
+
+    return _redis(close)
 
 
 def set_session_cookie(response: Response, token: str) -> None:

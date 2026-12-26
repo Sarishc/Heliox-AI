@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.db import check_db_connection
 from app.core.cache import get_redis
+from app.core.scheduler_liveness import scheduler_is_alive
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,7 @@ VERSION = "1.0.0"
     "/health",
     summary="Health check",
     description=(
-        "Checks database, Redis, and Celery. "
+        "Checks the database, Redis, the background worker and the scheduler. "
         "Returns HTTP 200 when healthy, HTTP 503 when any critical check fails. "
         "Used as the ECS container health check target."
     ),
@@ -73,6 +74,16 @@ def health_check() -> Any:
         checks["celery"] = {"status": "degraded", "error": type(e).__name__}
         if overall == "healthy":
             overall = "degraded"
+
+    # Scheduler (Celery Beat): without it no sync, alert or report starts, and the worker still looks fine
+    try:
+        rc = get_redis()
+        alive = rc is not None and scheduler_is_alive(rc)
+        checks["scheduler"] = {"status": "ok" if alive else "degraded"}
+    except Exception as e:
+        checks["scheduler"] = {"status": "degraded", "error": type(e).__name__}
+    if checks["scheduler"]["status"] != "ok" and overall == "healthy":
+        overall = "degraded"
 
     body = {"status": overall, "checks": checks, "version": VERSION}
     http_status = 200 if overall in ("healthy", "degraded") else 503

@@ -33,7 +33,7 @@ environment variables**.
 ## 2. Decide where the web app runs
 
 The browser should only ever talk to the web app, which passes `/api/*` on to
-the API. Login cookies are `SameSite=Strict`, so a browser calling an API on a
+the API. Login cookies are `SameSite=Lax`, so a browser calling an API on a
 different site would not stay signed in.
 
 - **Recommended: web app and API on the same host, connected privately.** The
@@ -159,15 +159,14 @@ changing one.
 
 ## 7. In the first day
 
-- [ ] An uptime monitor on `https://app.example.com/health`, alerting a person.
+- [ ] `scripts/synthetic_check.py` every five minutes, alerting a person. It also
+      notices a stopped worker or scheduler, which `/health` doesn't
+      ([OBSERVABILITY.md](OBSERVABILITY.md)).
 - [ ] Automatic daily database backups, plus one tested restore.
 - [ ] A test error shows up in Sentry.
 - [ ] A spending limit on the hosting account.
 
 ## 8. If something goes wrong
 
-1. Stop beat first, so no scheduled job makes it worse.
-2. Put the previous image back for the API, worker and beat.
-3. Don't reverse database changes by hand. Older code may not run on the newer
-   schema; if it doesn't, restore the backup from section 4 and accept losing
-   anything written since.
+Follow "Roll back" in [RELEASE_RUNBOOK.md](RELEASE_RUNBOOK.md): stop Beat, put
+the previous images back, and leave the database as it is.

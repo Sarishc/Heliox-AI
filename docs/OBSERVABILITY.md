@@ -21,7 +21,7 @@ Phase 5 — Production reliability: tracing, metrics, logging, alerting.
 | `GET /ready` | Readiness — DB + Redis connected | readinessProbe |
 | `GET /readiness` | Alias for /ready | readinessProbe |
 | `GET /health/db` | Database-only health | — |
-| `GET /api/v1/health` | Database, Redis and background workers | — |
+| `GET /api/v1/health` | Database, Redis, background worker (`celery`) and scheduler (`scheduler`) | — |
 | `GET /metrics` | Prometheus metrics | — |
 
 ## Prometheus Metrics
@@ -69,11 +69,13 @@ Each alert has an `action` that says where to look first.
 
 ## Checking from outside
 
-Prometheus can't see a broken domain, certificate or web app, or stopped background workers. [`scripts/synthetic_check.py`](../scripts/synthetic_check.py) can. It opens the sign-in page, asks the API about its database, Redis and workers, and reads with an API key:
+Prometheus can't see a broken domain, certificate or web app, or a stopped worker or scheduler. [`scripts/synthetic_check.py`](../scripts/synthetic_check.py) can. It opens the sign-in page, asks the API about its database, Redis and workers, and reads with an API key:
 
 ```bash
 HELIOX_API_KEY=... python3 scripts/synthetic_check.py --web https://app.example.com --api https://api.example.com
 ```
+
+A stopped scheduler (Celery Beat) shows after 15 minutes: it leaves a mark in Redis each time it starts a job, at least every five minutes. `/api/v1/health` then says `degraded` with status 200, so the host doesn't restart a healthy API. An uptime monitor that looks only at the status code misses it.
 
 Run it every five minutes from a machine outside the production network, against staging as well as production, and alert when it exits with 1 twice in a row. Use a full-access key of a team made for testing.
 

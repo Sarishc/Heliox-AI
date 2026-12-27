@@ -65,7 +65,7 @@ def _session_team(request: Request, db: Session) -> TeamContext | None:
     return TeamContext(team_id=team_id, user_id=user.id) if team_id else None
 
 
-async def verify_team_api_key_or_session(
+def verify_team_api_key_or_session(
     request: Request,
     db: Session = Depends(get_db),
 ) -> TeamAPIKey | TeamContext:
@@ -101,7 +101,7 @@ async def verify_team_api_key_or_session(
     )
 
 
-async def get_team_api_key_or_session_optional(
+def get_team_api_key_or_session_optional(
     request: Request,
     db: Session = Depends(get_db),
 ) -> TeamAPIKey | TeamContext | None:

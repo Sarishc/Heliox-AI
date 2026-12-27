@@ -52,6 +52,25 @@ SECTIONS: Dict[str, List[Example]] = {
             "/ingest/cost",
             body={"records": [{"date": "2026-12-10", "provider": "aws", "gpu_type": "a100", "cost_usd": 250.5}]},
         ),
+        Example(
+            "POST",
+            "/ingest/jobs",
+            body={
+                "jobs": [
+                    {
+                        "job_id": "train-1042",
+                        "model_name": "llama-70b",
+                        "project": "search",
+                        "provider": "aws",
+                        "gpu_type": "a100",
+                        "gpu_count": 8,
+                        "status": "completed",
+                        "start_time": "2026-12-10T09:00:00Z",
+                        "end_time": "2026-12-10T17:00:00Z",
+                    }
+                ]
+            },
+        ),
     ],
     "Costs and usage": [
         Example("GET", "/costs/total", MONTH),

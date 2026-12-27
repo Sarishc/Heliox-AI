@@ -22,6 +22,7 @@ from app.integrations.base import (
     IntegrationHealthStatus,
 )
 from app.core.currency import refuse_other_currencies
+from app.core.gpu_names import gcp_sku_gpu
 from app.integrations.daily_costs import DailyCosts, SyncProgress, save_daily_costs
 from app.integrations.registry import integration_registry
 
@@ -287,6 +288,7 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
                 SELECT
                     DATE(usage_start_time) as usage_date,
                     service.description as service_name,
+                    sku.description as sku_name,
                     project.id as project_id,
                     currency,
                     SUM(cost) as total_cost
@@ -294,7 +296,7 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
                 WHERE DATE(usage_start_time) >= @start_date
                   AND DATE(usage_start_time) < @end_date
                   AND cost > 0
-                GROUP BY usage_date, service_name, project_id, currency
+                GROUP BY usage_date, service_name, sku_name, project_id, currency
                 ORDER BY usage_date DESC
             """
 
@@ -316,6 +318,7 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
             records_skipped = 0
             errors: List[str] = []
             costs: DailyCosts = defaultdict(Decimal)
+            metered = set()  # a project's service counts once a day, however many SKUs it has
 
             for row in results:
                 records_fetched += 1
@@ -328,7 +331,10 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
                     continue
 
                 service_lower = service_name.lower()
-                if "compute engine" in service_lower:
+                gpu = gcp_sku_gpu(row.sku_name)
+                if gpu:
+                    gpu_type = gpu
+                elif "compute engine" in service_lower:
                     gpu_type = "compute-engine"
                 elif "vertex ai" in service_lower or "ai platform" in service_lower:
                     gpu_type = "vertex-ai"
@@ -338,7 +344,9 @@ class GCPBillingBigQueryIntegration(IntegrationBase):
                     gpu_type = "unknown"
 
                 costs[(usage_date, gpu_type)] += total_cost
-                if not progress.is_correction(usage_date):  # these rows are metered, so each counts once
+                line = (usage_date, service_name, row.project_id)
+                if not progress.is_correction(usage_date) and line not in metered:
+                    metered.add(line)
                     records_saved += 1
 
             metrics = save_daily_costs(

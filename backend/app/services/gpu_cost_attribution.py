@@ -31,6 +31,7 @@ from uuid import UUID
 from sqlalchemy import Float, Row, and_, case, cast, func, literal_column, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.gpu_names import canonical_gpu
 from app.models.cost import CostSnapshot, UsageSnapshot
 from app.models.job import Job
 
@@ -47,6 +48,11 @@ def _norm(value: Optional[str]) -> str:
     return (value or "").lower().strip()
 
 
+def resource_key(provider: Optional[str], gpu_type: Optional[str]) -> Tuple[str, str]:
+    """What spend, usage and jobs are matched on: the provider, and one name per GPU type."""
+    return _norm(provider), canonical_gpu(gpu_type)
+
+
 def _naive_utc(dt: datetime) -> datetime:
     if dt.tzinfo is not None:
         return dt.astimezone(timezone.utc).replace(tzinfo=None)
@@ -54,7 +60,7 @@ def _naive_utc(dt: datetime) -> datetime:
 
 
 def _daily_costs(db: Session, team_id: UUID, start: date, end: date) -> Dict[Key, float]:
-    daily = _by_day_and_gpu(CostSnapshot, {"cost": CostSnapshot.cost_usd}, team_id, start, end)
+    daily = _by_day_and_gpu(db, CostSnapshot, {"cost": CostSnapshot.cost_usd}, team_id, start, end)
     return {(day, provider, gpu_type): cost for day, provider, gpu_type, cost in db.execute(select(daily))}
 
 
@@ -107,7 +113,7 @@ def job_hours_by_day(
         # Still-running jobs count up to now
         job_end = min(_naive_utc(job.end_time) if job.end_time else now, window_end)
         for day, seconds in seconds_by_day(job_start, job_end):
-            yield (day, _norm(job.provider), _norm(job.gpu_type)), job, seconds * job.gpus / 3600
+            yield (day, *resource_key(job.provider, job.gpu_type)), job, seconds * job.gpus / 3600
 
 
 # ── Attribution ────────────────────────────────────────────────────────────────
@@ -197,7 +203,7 @@ def _attribute(db: Session, team_id: UUID, start: date, end: date, name_of: Call
         entry.gpu_hours += (job_end - job_start).total_seconds() * job.gpus / 3600
 
         for day, overlap in seconds_by_day(job_start, job_end):
-            seconds[(day, _norm(job.provider), _norm(job.gpu_type))][name] += overlap * job.gpus
+            seconds[(day, *resource_key(job.provider, job.gpu_type))][name] += overlap * job.gpus
 
     unattributed = 0.0
     for key, cost in costs.items():
@@ -271,8 +277,8 @@ class IdleWaste:
         return self.measured_cost_usd / total if total > 0 else 0.0
 
 
-def _by_day_and_gpu(model, metrics: Dict[str, Any], team_id: Optional[UUID], start: date, end: date):
-    """Daily totals per provider and GPU type, with the names in lower case and trimmed."""
+def _by_day_and_gpu(db: Session, model, metrics: Dict[str, Any], team_id: Optional[UUID], start: date, end: date):
+    """Daily totals per provider and GPU type, by the names in `resource_key`."""
     raw = select(model.date, model.provider, model.gpu_type, *(func.sum(m).label(n) for n, m in metrics.items()))
     raw = raw.where(model.date >= start, model.date <= end)
     if team_id is not None:
@@ -280,6 +286,15 @@ def _by_day_and_gpu(model, metrics: Dict[str, Any], team_id: Optional[UUID], sta
     # Summed by the stored names first: the index answers that, and leaves few rows to rename
     daily = raw.group_by(model.date, model.provider, model.gpu_type).subquery()
     provider, gpu_type = (func.lower(func.trim(name, WHITESPACE)) for name in (daily.c.provider, daily.c.gpu_type))
+    names = select(model.gpu_type).where(model.date >= start, model.date <= end).distinct()
+    if team_id is not None:
+        names = names.where(model.team_id == team_id)
+    stored = [name for name in db.scalars(names) if name]
+    renamed = {name: canonical_gpu(name) for name in stored if canonical_gpu(name) != name.lower().strip()}
+    if renamed:
+        # Written into the query for the same reason as WHITESPACE. The names come from canonical_gpu: a-z, 0-9, "-"
+        whens = [(daily.c.gpu_type == name, literal_column(f"'{gpu}'")) for name, gpu in sorted(renamed.items())]
+        gpu_type = case(*whens, else_=gpu_type)
     return (
         select(
             daily.c.date,
@@ -295,8 +310,8 @@ def _by_day_and_gpu(model, metrics: Dict[str, Any], team_id: Optional[UUID], sta
 def measure_idle_waste(db: Session, team_id: Optional[UUID], start: date, end: date) -> IdleWaste:
     """Idle waste per (provider, gpu_type) over [start, end]; see the module docstring."""
     hours = {"busy": UsageSnapshot.gpu_hours, "allocated": UsageSnapshot.allocated_gpu_hours}
-    spend = _by_day_and_gpu(CostSnapshot, {"cost": CostSnapshot.cost_usd}, team_id, start, end)
-    usage = _by_day_and_gpu(UsageSnapshot, hours, team_id, start, end)
+    spend = _by_day_and_gpu(db, CostSnapshot, {"cost": CostSnapshot.cost_usd}, team_id, start, end)
+    usage = _by_day_and_gpu(db, UsageSnapshot, hours, team_id, start, end)
 
     measured = usage.c.allocated > 0
     busy = case((usage.c.busy > usage.c.allocated, usage.c.allocated), else_=usage.c.busy)

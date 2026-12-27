@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.auth.rbac import require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
 from app.core.db import get_db
+from app.core.gpu_names import canonical_gpu, is_gpu
 from app.core.tenant import get_effective_team_id
 from app.core.usage_tracking import record_api_usage
 from app.crud import cost_snapshot as crud_cost
@@ -78,15 +79,15 @@ def get_cost_kpis(
         or 0
     )
 
-    gpu_count = (
-        db.query(func.count(func.distinct(CostSnapshotModel.gpu_type)))
+    billed = (
+        db.query(CostSnapshotModel.gpu_type)
         .filter(
             CostSnapshotModel.team_id == team_id,
             CostSnapshotModel.date >= month_start,
         )
-        .scalar()
-        or 0
+        .distinct()
     )
+    gpu_count = len({canonical_gpu(name) for (name,) in billed if is_gpu(name)})
 
     total_all_time = (
         db.query(func.coalesce(func.sum(CostSnapshotModel.cost_usd), 0))
@@ -247,7 +248,7 @@ def get_top_models(
             "cost": row["cost_usd"],
             "utilizationPercent": row["utilization_percent"],
         }
-        for row in _resource_breakdown(db, team_id, today - timedelta(days=30), today)["resources"][:10]
+        for row in _resource_breakdown(db, team_id, today - timedelta(days=29), today)["resources"][:10]
     ]
 
 
@@ -262,7 +263,7 @@ def get_top_projects(
     explains is left out.
     """
     today = date.today()
-    projects = attribute_cost_by_project(db, get_effective_team_id(api_key), today - timedelta(days=30), today)
+    projects = attribute_cost_by_project(db, get_effective_team_id(api_key), today - timedelta(days=29), today)
     return [
         {
             "id": p.project or "",

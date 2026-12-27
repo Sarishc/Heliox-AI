@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.gpu_names import canonical_gpu
 from app.models.cost import CostSnapshot
 from app.models.recommendation_action import RecommendationAction
 
@@ -32,25 +33,24 @@ MEASURING_DAYS = 7
 
 
 def _daily_costs(db: Session, team_id: UUID, provider: str, gpu_type: str, start: date, end: date) -> dict:
-    """{date: cost} for one team's provider/GPU group, inclusive range, matched case-insensitively."""
+    """{date: cost} for one team's provider/GPU group, inclusive range, however the bill spells the GPU."""
     if end < start:
         return {}
     stmt = (
-        select(CostSnapshot.date, func.sum(CostSnapshot.cost_usd))
+        select(CostSnapshot.date, func.sum(CostSnapshot.cost_usd), CostSnapshot.gpu_type)
         .where(
             CostSnapshot.team_id == team_id,
             func.lower(CostSnapshot.provider) == provider.lower().strip(),
-            func.lower(CostSnapshot.gpu_type) == gpu_type.lower().strip(),
             CostSnapshot.date >= start,
             CostSnapshot.date <= end,
         )
-        .group_by(CostSnapshot.date)
+        .group_by(CostSnapshot.date, CostSnapshot.gpu_type)
     )
-    out = {}
+    out: dict = {}
     for row in db.execute(stmt).all():
         day, cost = row[0], row[1]
-        if isinstance(day, date) and cost is not None:
-            out[day] = float(cost)
+        if isinstance(day, date) and cost is not None and canonical_gpu(row[2]) == canonical_gpu(gpu_type):
+            out[day] = out.get(day, 0.0) + float(cost)
     # Days the team sent data for other groups but not this one: the group cost nothing
     live_days = db.execute(
         select(CostSnapshot.date)
@@ -173,7 +173,7 @@ def realized_savings(db: Session, team_id: UUID, today: Optional[date] = None) -
     for item in items:
         if item.status == "no_baseline":
             continue
-        key = ((item.provider or "").lower().strip(), (item.gpu_type or "").lower().strip())
+        key = ((item.provider or "").lower().strip(), canonical_gpu(item.gpu_type))
         if key not in best or item.realized_savings_usd > best[key].realized_savings_usd:
             best[key] = item
     for item in best.values():

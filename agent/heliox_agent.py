@@ -19,12 +19,14 @@ import os
 import signal
 import sys
 import time
+from collections import deque
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
 import requests
 
 METADATA_TIMEOUT_SECONDS = 0.5
+MAX_UNSENT_REPORTS = 24 * 60  # a day at the default interval; the oldest go first
 
 # Rough on-demand $/GPU-hour, used only with --send-costs. Real spend should come
 # from a cloud billing connector; don't enable both or costs are counted twice.
@@ -245,15 +247,45 @@ def resolve_provider(args: argparse.Namespace, http) -> str:
 # ── Main loop ──────────────────────────────────────────────────────────────────
 
 
-def post(http, url: str, payload: Dict, headers: Dict, what: str) -> None:
+def post(http, url: str, payload: Dict, headers: Dict, what: str) -> bool:
+    """Send one report. False means that Heliox certainly didn't take it, so it can be sent again.
+
+    Reports add up on the server. After a timeout or an unclear error the report may have arrived,
+    and sending it twice would count its hours twice, so those are not repeated.
+    """
     try:
         resp = http.request("POST", url, json=payload, headers=headers, timeout=10)
+        if resp.status_code in (429, 503):
+            print(f"[heliox-agent] {what} not taken: HTTP {resp.status_code}; will send it again", flush=True)
+            return False
         if resp.status_code >= 400:
             print(f"[heliox-agent] {what} rejected: HTTP {resp.status_code}: {resp.text}", flush=True)
         else:
             print(f"[heliox-agent] Sent {what}", flush=True)
+    except requests.ConnectionError as exc:
+        print(f"[heliox-agent] Could not reach Heliox, will send {what} again: {exc}", flush=True)
+        return False
     except requests.RequestException as exc:
         print(f"[heliox-agent] Failed to send {what}: {exc}", flush=True)
+    return True
+
+
+class Outbox:
+    """Reports waiting to be sent, oldest first. An outage at Heliox doesn't lose the hours measured in it."""
+
+    def __init__(self, http, headers: Dict):
+        self._http, self._headers = http, headers
+        self._waiting = deque(maxlen=MAX_UNSENT_REPORTS)
+
+    def add(self, url: str, payload: Dict, what: str) -> None:
+        self._waiting.append((url, payload, what))
+
+    def send(self) -> None:
+        while self._waiting:
+            url, payload, what = self._waiting[0]
+            if not post(self._http, url, payload, self._headers, what):
+                return  # still down: keep the rest for the next report
+            self._waiting.popleft()
 
 
 def run(args: argparse.Namespace, env: Dict[str, str]) -> None:
@@ -267,22 +299,34 @@ def run(args: argparse.Namespace, env: Dict[str, str]) -> None:
     print(f"[heliox-agent] Reporting as provider={provider} every {args.interval}s", flush=True)
 
     acc = IntervalAccumulator()
+    outbox = Outbox(http, headers)
     interval_start = time.monotonic()
-    while True:
-        acc.add(reader.read())
-        time.sleep(args.sample_seconds)
-        elapsed = time.monotonic() - interval_start
-        if elapsed < args.interval:
-            continue
 
+    def report(elapsed: float) -> None:
         gpu_hours = acc.flush(elapsed_seconds=elapsed)
-        interval_start = time.monotonic()
+        if not gpu_hours:
+            return
         now = datetime.now(timezone.utc)
-        post(http, f"{base}/api/v1/ingest/usage", build_usage_payload(gpu_hours, provider, tags, now), headers, "usage")
+        outbox.add(f"{base}/api/v1/ingest/usage", build_usage_payload(gpu_hours, provider, tags, now), "usage")
         if args.send_costs:
             cost_payload = build_cost_payload(gpu_hours, provider, now)
             if cost_payload:
-                post(http, f"{base}/api/v1/ingest/cost", cost_payload, headers, "cost estimates")
+                outbox.add(f"{base}/api/v1/ingest/cost", cost_payload, "cost estimates")
+
+    try:
+        while True:
+            acc.add(reader.read())
+            time.sleep(args.sample_seconds)
+            elapsed = time.monotonic() - interval_start
+            if elapsed < args.interval:
+                continue
+            interval_start = time.monotonic()
+            report(elapsed)
+            outbox.send()
+    except SystemExit:  # SIGTERM: a node that drains still reports its last minute
+        report(time.monotonic() - interval_start)
+        outbox.send()
+        raise
 
 
 def install_signal_handlers() -> None:

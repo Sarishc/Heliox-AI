@@ -43,7 +43,7 @@ def get_redis_client():
     response_model=ForecastResponse,
     summary="Forecast GPU usage",
     description="Generate GPU usage forecast based on historical UsageSnapshot data. "
-    "Uses a moving average plus the trend. forecast_method names the model used.",
+    "Uses a moving average plus the trend, with the usual weekday pattern. forecast_method names the model used.",
 )
 def forecast_usage(
     provider: Optional[str] = Query(
@@ -73,15 +73,15 @@ def forecast_usage(
     This endpoint forecasts future GPU usage (in GPU hours) based on historical patterns.
 
     **Forecasting Method:**
-    - **Moving Average + Trend**, from at least 7 days of historical data
+    - **Moving average** plus the trend, with the usual weekday pattern, from at least 7 days of historical data
 
     **Confidence Bands:**
-    - 95% confidence intervals based on historical volatility
+    - 95% confidence intervals based on how far off the same method was on recent days
     - Bands widen over forecast horizon
 
     **Caching:**
     - Results cached for 1 hour in Redis
-    - Cache key includes provider, gpu_type, and horizon
+    - Cache key includes the history, provider, gpu_type, and horizon
 
     **Example Use Cases:**
     - Capacity planning
@@ -135,7 +135,7 @@ def forecast_usage(
                         source="usage_snapshots",
                     ),
                 ],
-                assumptions=["Forecast is a moving average plus the trend."],
+                assumptions=["Forecast is last week's average plus the trend, with the usual weekday pattern."],
                 inputs=inputs,
             )
         record_api_usage(db, team_id=team_id, endpoint="forecast_usage")
@@ -156,7 +156,7 @@ def forecast_usage(
     response_model=ForecastResponse,
     summary="Forecast GPU spending",
     description="Generate GPU cost forecast based on historical CostSnapshot data. "
-    "Uses a moving average plus the trend. forecast_method names the model used.",
+    "Uses a moving average plus the trend, with the usual weekday pattern. forecast_method names the model used.",
 )
 def forecast_spend(
     provider: Optional[str] = Query(
@@ -190,15 +190,15 @@ def forecast_spend(
     This endpoint forecasts future GPU costs (in USD) based on historical patterns.
 
     **Forecasting Method:**
-    - **Moving Average + Trend**, from at least 7 days of historical data
+    - **Moving average** plus the trend, with the usual weekday pattern, from at least 7 days of historical data
 
     **Confidence Bands:**
-    - 95% confidence intervals based on historical volatility
+    - 95% confidence intervals based on how far off the same method was on recent days
     - Bands widen over forecast horizon
 
     **Caching:**
     - Results cached for 1 hour in Redis
-    - Cache key includes provider, gpu_type, and horizon
+    - Cache key includes the history, provider, gpu_type, and horizon
 
     **Example Use Cases:**
     - Budget planning
@@ -266,7 +266,7 @@ def forecast_spend(
                         source="cost_snapshots",
                     ),
                 ],
-                assumptions=["Forecast is a moving average plus the trend."],
+                assumptions=["Forecast is last week's average plus the trend, with the usual weekday pattern."],
                 inputs=inputs,
             )
         record_api_usage(db, team_id=team_id, endpoint="forecast_spend")

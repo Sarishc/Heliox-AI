@@ -88,6 +88,7 @@ Heliox computes spend and efficiency metrics from three sources:
 
 Key formulas (all computed in `backend/app/services/gpu_cost_attribution.py`, so the dashboard, reports, recommendations, optimizer and assistant agree):
 - **Total spend**: `sum(cost_usd)` across the selected date window.
+- **GPU names**: bills, the agent and jobs name the same GPU differently (`p5.48xlarge`, `NVIDIA H100 80GB HBM3`, `H100`). They are matched under one name (`h100`); see `backend/app/core/gpu_names.py`.
 - **Idle waste**: per `(day, provider, gpu_type)` with agent data, `cost_usd * (1 - busy_gpu_hours / allocated_gpu_hours)`. Spend without agent data is reported as *unmeasured*, not idle, and lowers the metric's confidence.
 - **Cost per model**: each `(day, provider, gpu_type)`'s spend is split between models by the job GPU-seconds (seconds run × `gpu_count`, or 1 when a job doesn't report it) overlapping that day on the same provider and GPU type (jobs spanning midnight are split). Spend with no matching jobs is *unattributed*, so models + unattributed = total spend.
 

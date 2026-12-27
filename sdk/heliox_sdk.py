@@ -21,6 +21,22 @@ def send_usage(
     return response.json()
 
 
+def send_jobs(*, endpoint: str, api_key: str, jobs: List[Dict], timeout: int = 10) -> dict:
+    """Send training and inference runs, so spend is split by model and project. Safe to repeat.
+
+    Each job needs job_id, model_name, provider, gpu_type, status and start_time. Send the same
+    job_id again when the job ends, with its end_time.
+    """
+    response = requests.post(
+        f"{endpoint.rstrip('/')}/api/v1/ingest/jobs",
+        json={"jobs": jobs},
+        headers={"X-API-Key": api_key},
+        timeout=timeout,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
 def build_metric(
     provider: str,
     gpu_type: str,

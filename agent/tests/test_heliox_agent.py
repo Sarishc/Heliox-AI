@@ -224,3 +224,56 @@ def test_invalid_tags_json_is_an_error():
 
     with pytest.raises(agent.AgentError, match="--tags"):
         agent.build_tags(args, env={})
+
+
+# ── Outages ────────────────────────────────────────────────────────────────────
+
+
+class FakeHeliox:
+    """Answers each request with the next of `answers` (a status or an exception), then with 200."""
+
+    def __init__(self, *answers):
+        self.answers, self.received = list(answers), []
+
+    def request(self, method, url, json=None, **_):
+        answer = self.answers.pop(0) if self.answers else 200
+        if isinstance(answer, Exception):
+            raise answer
+        if answer == 200:
+            self.received.append(json)
+        return type("Response", (), {"status_code": answer, "text": ""})
+
+
+@pytest.mark.parametrize("outage", [agent.requests.ConnectionError("refused"), 503, 429])
+def test_reports_from_an_outage_arrive_later_in_order(outage):
+    heliox = FakeHeliox(outage, outage)
+    outbox = agent.Outbox(heliox, {})
+    for n in (1, 2, 3):
+        outbox.add("url", {"n": n}, "usage")
+        outbox.send()
+    assert heliox.received == [{"n": 1}, {"n": 2}, {"n": 3}]
+
+
+@pytest.mark.parametrize("unclear", [agent.requests.ReadTimeout("slow"), 500, 422])
+def test_a_report_that_may_have_arrived_or_is_refused_is_not_repeated(unclear):
+    heliox = FakeHeliox(unclear)
+    outbox = agent.Outbox(heliox, {})
+    outbox.add("url", {"n": 1}, "usage")
+    outbox.send()
+    outbox.add("url", {"n": 2}, "usage")
+    outbox.send()
+    assert heliox.received == [{"n": 2}]
+
+
+def test_shutdown_sends_the_hours_measured_so_far(monkeypatch):
+    heliox = FakeHeliox()
+    monkeypatch.setattr(agent.requests, "Session", lambda: heliox)
+
+    def stop(_):
+        raise SystemExit(0)
+
+    monkeypatch.setattr(agent.time, "sleep", stop)
+    args = agent.parse_args(["--endpoint", "http://heliox", "--mock", "--provider", "aws"])
+    with pytest.raises(SystemExit):
+        agent.run(args, {"HELIOX_API_KEY": "k"})
+    assert [metric["gpu_type"] for metric in heliox.received[0]["metrics"]] == ["mock-gpu"]

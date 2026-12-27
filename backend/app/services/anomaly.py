@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.models.cost import CostSnapshot, UsageSnapshot
 from app.models.team import Team
-from app.services.gpu_cost_attribution import job_hours_by_day
+from app.services.gpu_cost_attribution import job_hours_by_day, resource_key
 
 
 @dataclass(frozen=True)
@@ -140,10 +140,11 @@ class AnomalyDetectionService:
             .group_by(model.date, model.provider, model.gpu_type)
             .order_by(model.date)
         )
-        series: Dict[tuple[str, str], List[tuple[date, float]]] = {}
+        totals: Dict[tuple[str, str], Dict[date, float]] = {}
         for day, provider, gpu_type, total in self.db.execute(stmt).all():
-            series.setdefault((provider, gpu_type), []).append((day, float(total or 0.0)))
-        return series
+            by_day = totals.setdefault(resource_key(provider, gpu_type), {})
+            by_day[day] = by_day.get(day, 0.0) + float(total or 0.0)  # two spellings of one GPU are one series
+        return {resource: list(by_day.items()) for resource, by_day in totals.items()}
 
     def _detect_spikes(
         self,
@@ -235,7 +236,7 @@ class AnomalyDetectionService:
         for anomaly in anomalies:
             day, baseline_days = date.fromisoformat(anomaly["date"]), anomaly.pop("_baseline_days")
             if anomaly["type"] == "spend_spike":
-                resource = (anomaly["provider"].lower().strip(), anomaly["gpu_type"].lower().strip())
+                resource = resource_key(anomaly["provider"], anomaly["gpu_type"])
                 by_model = jobs.get((day, *resource), {})
                 before = [
                     {model: sum(by_job.values()) for model, by_job in jobs.get((d, *resource), {}).items()}

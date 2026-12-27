@@ -51,6 +51,10 @@ spec:
             - --provider
             - {{ . | quote }}
             {{- end }}
+            {{- with .Values.agent.cluster }}
+            - --cluster
+            - {{ . | quote }}
+            {{- end }}
             {{- if .Values.agent.sendCosts }}
             - --send-costs
             {{- end }}

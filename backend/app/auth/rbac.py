@@ -18,7 +18,7 @@ from app.core.db import get_db
 from app.core.security import _get_team_api_key_by_value, get_request_id
 from app.core.tenant import require_team_access
 from app.models.team_api_key import TeamAPIKey
-from app.models.team_member import TeamRole
+from app.models.team_member import TeamMember, TeamRole
 from app.models.user import User
 
 
@@ -72,6 +72,16 @@ def require_team_admin_or_api_key(
     )
     request.state.tenant_id = team_id
     return TeamContext(team_id=team_id, user_id=current_user.id)
+
+
+def is_team_admin(db: Session, person: TeamContext) -> bool:
+    """Whether the signed-in person is an owner or admin of the team, for showing them the right controls."""
+    found = db.query(TeamMember.id).filter(
+        TeamMember.team_id == person.team_id,
+        TeamMember.user_id == person.user_id,
+        TeamMember.role.in_([TeamRole.OWNER, TeamRole.ADMIN]),
+    )
+    return found.first() is not None
 
 
 def get_team_id_from_context(

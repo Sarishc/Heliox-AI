@@ -42,6 +42,9 @@ export const METRIC_HELP = {
     "Each day's GPU bill shared between that day's requests by seconds times GPUs, plus what API models charged. If jobs show that part of the GPUs' time went to training, that part is left out.",
   customerProfit: "Revenue less the cost to serve, including requests that name no customer. Salaries and other costs are not in it.",
   customersAtLoss: "Customers that cost more to serve than they pay in the days shown. Customers without revenue on record are not counted.",
+  autoStopSaved: "What the GPUs of stopped workloads would have cost, from the moment your cluster removed their machines until they were started again, for at most 30 days each. The price per GPU-hour comes from your own bills and the agent's hours. Requests from the last 90 days.",
+  autoStopRate: "What the GPUs of workloads that are stopped now, and whose machines are gone, cost per hour before.",
+  autoStopWaiting: "Workloads whose machines had no GPU activity at all for the time you set. Nothing stops until a team admin approves it.",
   // Sample figures of the demo mode (lib/demoData.ts)
   demo: "A made-up figure for the demo. It isn't calculated from any data.",
 } as const;

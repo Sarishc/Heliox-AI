@@ -4,7 +4,7 @@ import asyncio
 import html
 import logging
 from datetime import timedelta, date
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 import httpx
@@ -949,3 +949,50 @@ async def check_and_send_anomaly_alert(db: Session, team_id: UUID) -> bool:
         pass  # SSE publish never disrupts existing Slack/email flow
 
     return sent
+
+
+async def send_stop_requests(db: Session, team_id: UUID, requests: List[Any]) -> bool:
+    """Ask the team, by Slack and email, whether these idle workloads may be stopped."""
+    from app.services.email_notifications import send_stop_requests_email
+
+    webhook_url, _, slack_enabled = _get_team_slack_config(db, team_id)
+    recipients, email_enabled = _get_team_email_config(db, team_id)
+    url = f"{settings.FRONTEND_URL.rstrip('/')}/auto-stop"
+    lines = [describe_stop_request(request) for request in requests[:10]]
+    if len(requests) > 10:
+        lines.append(f"and {len(requests) - 10} more")
+    title = "1 idle GPU workload" if len(requests) == 1 else f"{len(requests)} idle GPU workloads"
+    sent = False
+    if slack_enabled and webhook_url:
+        blocks = [
+            {"type": "header", "text": {"type": "plain_text", "text": f"Stop {title}?"}},
+            {"type": "section", "text": {"type": "plain_text", "text": "\n".join(lines)}},
+            {
+                "type": "actions",
+                "elements": [
+                    {
+                        "type": "button",
+                        "style": "primary",
+                        "text": {"type": "plain_text", "text": "Review in Heliox"},
+                        "url": url,
+                    }
+                ],
+            },
+            {
+                "type": "context",
+                "elements": [{"type": "plain_text", "text": "Nothing stops until a team admin approves it."}],
+            },
+        ]
+        sent = await SlackNotificationService(webhook_url=webhook_url)._send_slack_message(blocks, f"Stop {title}?")
+    if email_enabled and recipients:
+        sent = await send_stop_requests_email(to_emails=recipients, title=title, lines=lines, url=url) or sent
+    return sent
+
+
+def describe_stop_request(request: Any) -> str:
+    hours = request.idle_seconds / 3600
+    idle = f"{hours:.0f} hours" if hours >= 2 else f"{request.idle_seconds // 60} minutes"
+    gpus = "1 GPU" if request.gpus == 1 else f"{request.gpus} GPUs"
+    price = f", ${request.hourly_usd:,.2f} an hour" if request.hourly_usd else ""
+    where = f"{request.namespace} on {request.cluster}"
+    return f"{request.name} ({where}): {gpus} ({request.gpu_type}) idle for {idle}{price}"

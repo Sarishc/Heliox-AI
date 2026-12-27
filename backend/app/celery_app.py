@@ -87,6 +87,11 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.integration_tasks.run_scheduled_syncs",
         "schedule": crontab(minute="*/5"),
     },
+    # Ask about GPU workloads that sit idle, and end requests that no longer apply
+    "auto-stop": {
+        "task": "app.tasks.auto_stop_tasks.auto_stop_tick",
+        "schedule": crontab(minute="*/5"),
+    },
     # HLX-079: alert once when a data source has not synced successfully for 36 h
     "integration-stale-check": {
         "task": "app.tasks.integration_tasks.check_stale_integrations_task",
@@ -142,6 +147,7 @@ celery_app.conf.beat_schedule = {
 import app.core.scheduler_liveness  # noqa: E402,F401  (records that Beat is alive)
 
 # Import task modules after celery_app exists (for Beat/worker autodiscovery)
+import app.tasks.auto_stop_tasks  # noqa: F401
 import app.tasks.budget_tasks  # noqa: F401
 import app.tasks.demo_tasks  # noqa: F401
 import app.tasks.inference_tasks  # noqa: F401

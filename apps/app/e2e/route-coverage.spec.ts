@@ -22,6 +22,7 @@ const protectedRoutes = [
   "/reports",
   "/roi",
   "/customers",
+  "/auto-stop",
   "/settings",
   "/settings/authentication",
   "/settings/integrations",

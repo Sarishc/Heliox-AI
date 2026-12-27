@@ -22,6 +22,7 @@ from uuid import UUID
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
+from app.models.auto_stop import GpuNode, StopRequest
 from app.models.cost import CostSnapshot, UsageSnapshot
 from app.models.customer_margin import CustomerRevenue, ModelPrice
 from app.models.inference import InferenceSpan
@@ -97,7 +98,7 @@ def clear_sample_data(db: Session, team_id: UUID) -> bool:
     )
     if not cleared.rowcount:  # another writer cleared it while this one waited for the row
         return False
-    tagged: tuple[Any, ...] = (CostSnapshot, UsageSnapshot, Job, InferenceSpan, CustomerRevenue, ModelPrice)
+    tagged: tuple[Any, ...] = (CostSnapshot, UsageSnapshot, Job, InferenceSpan, CustomerRevenue, ModelPrice, StopRequest)
     for model in tagged:
         db.execute(
             delete(model)
@@ -115,6 +116,7 @@ def clear_sample_data(db: Session, team_id: UUID) -> bool:
 
 def _has_real_data(db: Session, team_id: UUID) -> bool:
     models: tuple[Any, ...] = (CostSnapshot, UsageSnapshot, Job, InferenceSpan, CustomerRevenue, ModelPrice)
+    models += (GpuNode, StopRequest)
     return any(db.execute(select(model.id).where(model.team_id == team_id).limit(1)).first() for model in models)
 
 
@@ -125,7 +127,9 @@ def load_sample_data(db: Session, team_id: UUID) -> bool:
         return False
     if team.platform_role or _has_real_data(db, team_id):
         raise SampleDataRefused("This workspace already has its own data, so sample data can't be added to it.")
-    db.add_all(_sample_rows(team_id, datetime.now(timezone.utc).date()))
+    now = datetime.now(timezone.utc)
+    db.add_all(_sample_rows(team_id, now.date()))
+    db.add_all(_stop_requests(team_id, now))
     team.sample_data_loaded_at = func.now()
     db.flush()
     return True
@@ -199,6 +203,43 @@ def _sample_rows(team_id: UUID, today: date) -> list:
     job("pretrain", spike_day, "support-llm-70b-pretrain", TRAINING, "training", 0, 52)
     job("tune-now", days[-1], "support-llm-70b", TRAINING, "finetune", 22, None, "running")
     return rows
+
+
+def _stop_requests(team_id: UUID, now: datetime) -> list:
+    """The idle research GPUs: one request to decide on, one that is saving money and one that was started again."""
+
+    def request(name: str, kind: str, gpus: int, idle_hours: int, status: str, asked_days_ago: float, **more):
+        asked = now - timedelta(days=asked_days_ago)
+        return StopRequest(
+            team_id=team_id,
+            cluster="research-gcp",
+            namespace="vision",
+            kind=kind,
+            name=name,
+            uid=f"sample-{name}",
+            replicas=1,
+            gpus=gpus,
+            nodes=[f"sample-{name}"],
+            provider=RESEARCH.provider,
+            gpu_type=RESEARCH.gpu_type,
+            idle_seconds=idle_hours * 3600,
+            hourly_usd=round(gpus * RESEARCH.usd_per_gpu_hour, 2),
+            status=status,
+            created_at=asked,
+            changed_at=more.get("started_at") or more.get("stopped_at") or asked,
+            is_sample=True,
+            **more,
+        )
+
+    def off(days_ago: float) -> dict:
+        at = now - timedelta(days=days_ago)
+        return {"stopped_at": at, "released_at": at + timedelta(minutes=10)}
+
+    return [
+        request("vision-notebook", "StatefulSet", 2, 9, "pending", 0.02),
+        request("detector-demo", "Deployment", 1, 31, "stopped", 6.1, **off(6)),
+        request("label-tool", "Deployment", 1, 14, "started", 12.1, **off(12), started_at=now - timedelta(days=9)),
+    ]
 
 
 def _customer_rows(team_id: UUID, days: list[date], noise: random.Random) -> list:

@@ -26,6 +26,7 @@ from typing import Dict, List, Optional
 import requests
 
 METADATA_TIMEOUT_SECONDS = 0.5
+IDLE_PERCENT = 1.0  # at or below this a sample counts as idle
 MAX_UNSENT_REPORTS = 24 * 60  # a day at the default interval; the oldest go first
 
 # Rough on-demand $/GPU-hour, used only with --send-costs. Real spend should come
@@ -61,6 +62,7 @@ def normalize_gpu_name(name: str) -> str:
 class NvmlReader:
     def __init__(self, pynvml):
         self._nvml = pynvml
+        self.gpu_count = pynvml.nvmlDeviceGetCount()
         self._unreadable: set = set()  # told about once, not at every sample
         self._handles = [
             pynvml.nvmlDeviceGetHandleByIndex(i)
@@ -92,16 +94,21 @@ class NvmlReader:
 
 
 class MockReader:
-    """Fake 50%-busy GPU for local testing. Used only when --mock is passed."""
+    """Fake GPU for local testing, 50% busy unless told otherwise. Used only when --mock is passed."""
+
+    gpu_count = 1
+
+    def __init__(self, utilization: float = 50.0):
+        self._utilization = utilization
 
     def read(self) -> List[Dict]:
-        return [{"index": 0, "gpu_type": "mock-gpu", "utilization": 50.0}]
+        return [{"index": 0, "gpu_type": "mock-gpu", "utilization": self._utilization}]
 
 
-def open_reader(mock: bool):
+def open_reader(mock: bool, mock_utilization: float = 50.0):
     """Return a GPU reader. Without --mock, a missing or broken NVML is fatal."""
     if mock:
-        return MockReader()
+        return MockReader(mock_utilization)
     try:
         import pynvml
     except ImportError as exc:
@@ -146,6 +153,40 @@ class IntervalAccumulator:
             )
         self._samples.clear()
         return result
+
+
+class IdleClock:
+    """How long every GPU of this machine has been idle, for auto-stop.
+
+    It starts at zero when the agent starts, and any GPU that is busy or can't be read resets it: a machine
+    is only called idle when all of it was seen idle all the time.
+    """
+
+    def __init__(self, gpu_count: int, now: float):
+        self._gpu_count = gpu_count
+        self._since = now
+        self._readable = True
+        self._type = "unknown"
+
+    def add(self, samples: List[Dict], now: float) -> None:
+        self._readable = len(samples) == self._gpu_count
+        if samples:
+            self._type = samples[0]["gpu_type"]
+        if not self._readable or any(s["utilization"] > IDLE_PERCENT for s in samples):
+            self._since = now
+
+    def idle_for(self, now: float) -> float:
+        return now - self._since
+
+    def payload(self, cluster: str, node: str, provider: str, now: float) -> Dict:
+        return {
+            "cluster": cluster,
+            "node": node,
+            "provider": provider,
+            "gpu_type": self._type,
+            "gpu_count": self._gpu_count,
+            "idle_seconds": int(now - self._since) if self._readable else None,
+        }
 
 
 def build_usage_payload(gpu_hours: List[Dict], provider: str, tags: Dict, now: datetime) -> Dict:
@@ -195,6 +236,10 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         help="Cloud provider; auto-detected from instance metadata when omitted",
     )
     parser.add_argument("--mock", action="store_true", help="Report a fake GPU instead of reading NVML")
+    parser.add_argument("--mock-utilization", type=float, default=50.0, help="With --mock: how busy the fake GPU is")
+    parser.add_argument(
+        "--cluster", help="Cluster name; with it, the agent also reports how long this machine has been idle"
+    )
     parser.add_argument(
         "--send-costs",
         action="store_true",
@@ -225,6 +270,8 @@ def build_tags(args: argparse.Namespace, env: Dict[str, str]) -> Dict:
         raise AgentError(f"--tags is not valid JSON: {exc}") from exc
     if args.environment:
         tags["environment"] = args.environment
+    if args.cluster:
+        tags["cluster"] = args.cluster
     if args.project:
         tags["project"] = args.project
     # Set from the downward API (spec.nodeName) in the Helm chart
@@ -305,7 +352,7 @@ class Outbox:
 def run(args: argparse.Namespace, env: Dict[str, str]) -> None:
     api_key = load_api_key(env, args.api_key_file)
     tags = build_tags(args, env)
-    reader = open_reader(args.mock)
+    reader = open_reader(args.mock, args.mock_utilization)
     http = requests.Session()
     provider = resolve_provider(args, http)
     base = args.endpoint.rstrip("/")
@@ -315,6 +362,8 @@ def run(args: argparse.Namespace, env: Dict[str, str]) -> None:
     acc = IntervalAccumulator()
     outbox = Outbox(http, headers)
     interval_start = time.monotonic()
+    idle = IdleClock(reader.gpu_count, interval_start)
+    node = env.get("NODE_NAME")
 
     def report(elapsed: float) -> None:
         gpu_hours = acc.flush(elapsed_seconds=elapsed)
@@ -327,9 +376,19 @@ def run(args: argparse.Namespace, env: Dict[str, str]) -> None:
             if cost_payload:
                 outbox.add(f"{base}/api/v1/ingest/cost", cost_payload, "cost estimates")
 
+    def report_idle_time() -> None:
+        if args.cluster and node:  # only the latest counts, so it is never sent late
+            state = idle.payload(args.cluster, node, provider, time.monotonic())
+            post(http, f"{base}/api/v1/ingest/gpu-node", state, headers, "idle time")
+
     try:
         while True:
-            acc.add(reader.read())
+            samples = reader.read()
+            acc.add(samples)
+            was_idle = idle.idle_for(time.monotonic()) >= args.interval
+            idle.add(samples, time.monotonic())
+            if was_idle and idle.idle_for(time.monotonic()) < 1:
+                report_idle_time()  # work began: say so now, so nobody stops it
             time.sleep(args.sample_seconds)
             elapsed = time.monotonic() - interval_start
             if elapsed < args.interval:
@@ -337,6 +396,7 @@ def run(args: argparse.Namespace, env: Dict[str, str]) -> None:
             interval_start = time.monotonic()
             report(elapsed)
             outbox.send()
+            report_idle_time()
     except SystemExit:  # SIGTERM: a node that drains still reports its last minute
         report(time.monotonic() - interval_start)
         outbox.send()

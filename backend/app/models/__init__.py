@@ -7,6 +7,7 @@ from app.models.billing import TeamSubscription, TeamEntitlement
 from app.models.budget import BudgetPolicy, BudgetEvent
 from app.models.base import Base, TimestampMixin, UUIDMixin
 from app.models.cost import CostSnapshot, UsageSnapshot
+from app.models.auto_stop import AutoStopSettings, GpuNode, GpuWorkload, StopRequest
 from app.models.customer_margin import CustomerRevenue, ModelPrice
 from app.models.business_metric import BusinessMetric
 from app.models.experiment import Experiment, ExperimentAssignment, ExperimentResult
@@ -93,6 +94,10 @@ __all__ = [
     "IntegrationConnection",
     "IntegrationSyncRun",
     "InferenceSpan",
+    "AutoStopSettings",
+    "GpuNode",
+    "GpuWorkload",
+    "StopRequest",
     "CustomerRevenue",
     "ModelPrice",
     "ModelCostSummary",

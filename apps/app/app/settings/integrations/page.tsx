@@ -31,6 +31,7 @@ import CostCsvUploadCard from "@/components/CostCsvUploadCard";
 import AWSIntegrationForm from "@/components/AWSIntegrationForm";
 import AzureIntegrationForm from "@/components/AzureIntegrationForm";
 import GCPIntegrationForm from "@/components/GCPIntegrationForm";
+import { GPU_CLOUDS, GpuCloudForm, type GpuCloud } from "@/components/GpuCloudForm";
 
 interface AvailableIntegration {
   provider: string;
@@ -58,7 +59,7 @@ interface IntegrationConnection {
 }
 
 /** Providers with a connect form. The API also lists names that customers can't use yet, like SSO_OKTA. */
-const CONNECTABLE = new Set(["aws", "aws_cost_explorer", "azure", "gcp_billing_bigquery"]);
+const CONNECTABLE = new Set(["aws", "aws_cost_explorer", "azure", "gcp_billing_bigquery", "nebius", "coreweave"]);
 
 // HLX-079: per-connection health from GET /api/v1/integrations/health-summary
 interface ConnectionHealth {
@@ -91,6 +92,7 @@ function IntegrationsContent() {
   const [showAWSForm, setShowAWSForm] = useState(false);
   const [showAzureForm, setShowAzureForm] = useState(false);
   const [showGCPForm, setShowGCPForm] = useState(false);
+  const [gpuCloud, setGpuCloud] = useState<GpuCloud | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
   const [loadFailure, setLoadFailure] = useState<{ reason: string | null } | null>(null);
@@ -203,6 +205,8 @@ function IntegrationsContent() {
                     setShowAzureForm(true);
                   } else if (integration.provider === "gcp_billing_bigquery") {
                     setShowGCPForm(true);
+                  } else if (integration.provider in GPU_CLOUDS) {
+                    setGpuCloud(integration.provider as GpuCloud);
                   }
                 }}
               />
@@ -336,6 +340,28 @@ function IntegrationsContent() {
         />
       </Modal>
 
+      {/* Nebius and CoreWeave */}
+      <Modal
+        isOpen={gpuCloud !== null}
+        onClose={() => setGpuCloud(null)}
+        title={gpuCloud ? GPU_CLOUDS[gpuCloud].title : undefined}
+        description={gpuCloud ? GPU_CLOUDS[gpuCloud].description : undefined}
+        size="lg"
+      >
+        {gpuCloud && (
+          <GpuCloudForm
+            key={gpuCloud}
+            cloud={gpuCloud}
+            onSuccess={() => {
+              setGpuCloud(null);
+              void loadData();
+              showSuccess("Connected", "The first import has been requested. This page shows how it goes.");
+            }}
+            onCancel={() => setGpuCloud(null)}
+          />
+        )}
+      </Modal>
+
       {/* Delete Confirmation */}
       <ConfirmDialog
         isOpen={deleteConfirm !== null}
@@ -366,6 +392,8 @@ function IntegrationCard({
     aws_cost_explorer: "AWS",
     gcp_billing_bigquery: "GCP",
     azure: "Az",
+    nebius: "Nb",
+    coreweave: "CW",
     azure_cost_management: "Az",
     kubernetes: "K8s",
     datadog: "DD",

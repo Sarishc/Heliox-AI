@@ -61,8 +61,8 @@ export default function CostCsvUploadCard() {
           <CardTitle>Upload cost CSV</CardTitle>
           <CardDescription>
             No cloud API access? Upload daily costs as a CSV with the columns{" "}
-            <code>date,provider,gpu_type,cost_usd</code> (date as YYYY-MM-DD). Costs must be in
-            US dollars: rows in another currency are refused. Re-uploading the same file
+            <code>date,provider,gpu_type,cost_usd</code> (date as YYYY-MM-DD), or upload a FOCUS bill from any cloud as it is.
+            Costs must be in US dollars: other currencies are refused. Re-uploading the same file
             does not double count, but it replaces any existing figure for the same day, provider and GPU type.
           </CardDescription>
         </CardHeader>

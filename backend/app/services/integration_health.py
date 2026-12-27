@@ -35,6 +35,22 @@ _DETAIL_MAX = 300
 
 # (pattern, plain message). First match wins; patterns are matched case-insensitively.
 _EXPLANATIONS: List[tuple[str, str]] = [
+    # Nebius and CoreWeave errors are written for the customer already
+    (
+        r"storage\.viewer|Nebius doesn't accept this key",
+        "Nebius refused access. Check the key and that its service "
+        "account has the role storage.viewer on the export bucket.",
+    ),
+    (
+        r"Enter your price per GPU-hour",
+        "CoreWeave reports hours, not dollars, and a GPU you used has no price yet. "
+        "Remove this connection and add it again with a price for every GPU type.",
+    ),
+    (
+        r"CoreWeave (refused|doesn't accept)",
+        "CoreWeave refused access. The token needs the Billing Viewer role, and "
+        "CoreWeave support has to turn on the FOCUS export for your organization.",
+    ),
     (r"decrypt", "Heliox couldn't read this connection's saved credentials. Re-enter them."),
     (
         r"ExpiredToken|InvalidClientTokenId|SignatureDoesNotMatch|UnrecognizedClientException"

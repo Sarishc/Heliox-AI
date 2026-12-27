@@ -1,6 +1,18 @@
 const GUIDES = "https://github.com/Sarishc/Heliox-AI/blob/main/docs/integrations";
 
 const ACCESS = {
+  nebius: (
+    <ul className="list-disc pl-5">
+      <li>The periodic billing export turned on in the Nebius console, in FOCUS format</li>
+      <li>A service account with the role storage.viewer on the export bucket, and an access key for it</li>
+    </ul>
+  ),
+  coreweave: (
+    <ul className="list-disc pl-5">
+      <li>The FOCUS billing export, a preview that CoreWeave support turns on for your organization</li>
+      <li>An API access token of a user with the Billing Viewer role</li>
+    </ul>
+  ),
   aws: (
     <>
       <p>An access key of a user with only this IAM policy:</p>

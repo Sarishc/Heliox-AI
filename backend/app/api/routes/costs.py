@@ -1,6 +1,9 @@
 """Cost snapshot endpoints."""
 
-from datetime import date as date_type, timedelta, date
+import csv
+import io
+from datetime import date as date_type, datetime, timedelta, timezone, date
+from decimal import Decimal
 from typing import Any, List, Optional
 from uuid import UUID
 
@@ -11,15 +14,17 @@ from sqlalchemy.orm import Session
 
 from app.auth.rbac import require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
+from app.core.currency import REFUSED
 from app.core.db import get_db
 from app.core.gpu_names import canonical_gpu, is_gpu
 from app.core.tenant import get_effective_team_id
 from app.core.usage_tracking import record_api_usage
 from app.crud import cost_snapshot as crud_cost
+from app.integrations.focus import is_focus, read_text as read_focus
 from app.models.cost import CostSnapshot as CostSnapshotModel
 from app.models.team_api_key import TeamAPIKey
 from app.schemas.cost import CostSnapshot, CostSnapshotCreate
-from app.services.cost_ingestion import CostIngestionService, CsvRowError
+from app.services.cost_ingestion import CostDataRecord, CostIngestionService, CsvRowError
 from app.services.gpu_cost_attribution import attribute_cost_by_project, measure_idle_waste
 from app.services.sample_data import clear_sample_data
 from pydantic import BaseModel
@@ -30,6 +35,7 @@ router = APIRouter()
 CSV_IMPORT_MAX_BYTES = 10 * 1024 * 1024
 # Rows are stored in one request and one commit, so the count is bounded too
 CSV_IMPORT_MAX_ROWS = 20_000
+CENT = Decimal("0.01")
 
 
 class CsvImportResponse(BaseModel):
@@ -400,6 +406,24 @@ def create_cost_snapshot(
     return snapshot
 
 
+def _focus_rows(text: str) -> List[tuple[int, CostDataRecord]]:
+    """A FOCUS bill added up per finished day and GPU type, for import like any other CSV."""
+    charges = read_focus(text)
+    refuse = charges.currencies - {"USD"}
+    if refuse:
+        raise ValueError(f"The file has amounts in {', '.join(sorted(refuse)) or 'an unknown currency'}. {REFUSED}.")
+    today = datetime.now(timezone.utc).date()
+    costs = {
+        key: round(cost, 2) for key, cost in sorted(charges.daily_costs().items()) if key[1] < today and cost >= CENT
+    }
+    if not costs:
+        raise ValueError("The file has no costs for a finished day.")
+    return [
+        (0, CostDataRecord(date=day, provider=provider, gpu_type=gpu, cost_usd=cost))
+        for (provider, day, gpu), cost in costs.items()
+    ]
+
+
 @router.post(
     "/import-csv",
     response_model=CsvImportResponse,
@@ -407,7 +431,7 @@ def create_cost_snapshot(
 )
 def import_cost_csv(
     *,
-    file: UploadFile = File(..., description="CSV with columns date,provider,gpu_type,cost_usd"),
+    file: UploadFile = File(..., description="CSV with columns date,provider,gpu_type,cost_usd, or a FOCUS bill"),
     db: Session = Depends(get_db),
     auth_ctx: TeamAPIKey | TeamContext = Depends(require_team_admin_or_api_key),
 ) -> Any:
@@ -432,7 +456,10 @@ def import_cost_csv(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The CSV file is empty.")
 
     try:
-        records, rejected = CostIngestionService.parse_csv_rows(text)
+        if is_focus(next(csv.reader(io.StringIO(text)), [])):
+            records, rejected = _focus_rows(text), []
+        else:
+            records, rejected = CostIngestionService.parse_csv_rows(text)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     if not records:

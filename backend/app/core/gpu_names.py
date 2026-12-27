@@ -67,7 +67,7 @@ _AZURE_SERIES = (
 
 # What the connectors call spend on something other than a GPU machine, or not known to be on one
 NOT_GPU = frozenset(
-    "ec2 sagemaker compute-engine vertex-ai gke azure_vm azure_ml azure_aks azure_batch azure_other unknown".split()
+    "ec2 sagemaker compute-engine vertex-ai gke azure_vm azure_ml azure_aks azure_batch azure_other compute other unknown".split()
 )
 
 
@@ -93,6 +93,15 @@ def is_gpu(gpu_type: Optional[str]) -> bool:
     name = canonical_gpu(gpu_type)
     # An AWS instance type that kept its name has no GPU we know of
     return bool(name) and name not in NOT_GPU and not _AWS_INSTANCE.match(name)
+
+
+_CARD = re.compile(rf"(?<![a-z0-9])(?:\d+x)?(?:hgx|dgx)?-?({'|'.join(_CARDS)})(?:ib)?(?![a-z0-9])", re.I)
+
+
+def card_in(text: Optional[str]) -> Optional[str]:
+    """The GPU named anywhere in a text such as "gd-8xh100ib-i128" or "NVIDIA H200 NVLink", or None."""
+    found = _CARD.search(text or "")
+    return found.group(1).lower() if found else None
 
 
 def aws_instance_gpu(instance_type: Optional[str]) -> Optional[str]:

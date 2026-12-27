@@ -149,3 +149,70 @@ the tenant-isolation sweep is now also a CI test (HLX-025, #44).
 - **L6:** Stripe test-mode re-run (needs network access to Stripe), the pricing unit, the DPA.
 
 Open PRs not yet merged and therefore not counted above: #109 (HLX-051), #110 (HLX-057).
+
+# Re-run 2026-12-24 (HLX-063)
+
+Commit `c2402ed` (`main`, after PRs #110–#117 and #119–#125). Same evidence kinds as above. What this run executed:
+
+- **CI on `c2402ed`:** all 13 checks `success`. Its Unit Tests job ran the backend suite on PostgreSQL: 1896 passed, 1 skipped.
+- **Browser suite against a production build** of the web app, the real API, PostgreSQL 15 (schema 048) and Redis, no Celery
+  worker: 97 passed, 5 skipped (`sse-stream.spec.ts`, which needs `E2E_REDIS_URL`), no HTTP 500 in the API log. CI runs only
+  4 of these spec files.
+- **Agent tests:** 24 passed. **CLI tests:** 9 passed.
+- **Backup and restore** of that database into a new one: all 58 tables identical by row count and content hash.
+
+Nothing here is verified in production.
+
+## Summary
+
+| Level | 2026-12-18 | 2026-12-24 |
+|---|---|---|
+| L1 Developer-ready | PASS | **PASS** (the guide without Docker needs a one-line fix, below) |
+| L2 Internal demo-ready | PASS on code | **PASS**, now against a running app (the one-hour session is still by its tests only) |
+| L3 Private beta | FAIL / BLOCKED | **FAIL / BLOCKED** (cloud sandbox and GPU node) |
+| L4 Public beta | FAIL / BLOCKED | **FAIL / BLOCKED** (email delivery, terms and privacy policy) |
+| L5 Production-ready | FAIL / BLOCKED | **FAIL / BLOCKED** (deploy and rollback, production backups, monitoring) |
+| L6 Commercial launch | FAIL / BLOCKED | **FAIL / BLOCKED** (Stripe re-run, pricing unit, DPA) |
+
+## Checks that changed
+
+| Level | Check | Was | Now | Evidence |
+|---|---|---|---|---|
+| L1 | Agent and CLI tests | not re-run | PASS | RAN: 24 and 9 passed |
+| L1 | Local run without Docker documented | NOT RE-CHECKED | PASS with a fault | `docs/STARTUP_HANDOVER.md` covers it, but starts the API on 8000 while the web app looks on 8001 unless `API_PROXY_TARGET` is set. Fixed in #128 (open) |
+| L2 | Every main page loads without 4xx/5xx | PASS (code) | PASS | RAN: `route-coverage.spec.ts` opens every page, empty and with demo data |
+| L2 | Signup → onboarding → first data | PASS | PASS | RAN: `golden-path.spec.ts` |
+| L3 | SSO cannot be used for account takeover | PASS (code), partial | PASS (code) | MERGED: HLX-122 (#111), one-team sessions. No sign-in through a real identity provider was made |
+| L3 | Multi-team users see the selected team only | PASS (code), partial | PASS | MERGED: HLX-122 (#111). RAN: `team-switcher.spec.ts` |
+| L5 | Backups and a tested restore | BLOCKED | PARTIAL | RAN on a local test database. The production drill is the owner's |
+| L5 | Session revocation on reset or deactivation | PARTIAL | PARTIAL | MERGED: HLX-023 (#116), keys belong to the team and are flagged when their maker leaves. Disabling an account ends its sessions, but the product has no way to disable one |
+
+## Found in this run
+
+1. **Marking notifications as read ignores CSRF protection.** The bell sent no CSRF token, so with
+   `CSRF_PROTECTION_ENABLED=true`, as the deployment checklist asks, the server refuses it and the bell doesn't say so.
+2. **The security whitepaper claimed controls that don't exist** (certificate pinning) or that depend on settings and hosting
+   (CSRF on, encryption at rest). It must not go to a customer in that form.
+3. **The backup guide restored over the live database** and checked a hard-coded address.
+4. **CI runs 4 of the browser spec files.** The rest only run by hand.
+
+Items 1–4 and the guide in L1 are fixed in #128, which is open, so they are not counted above. With #128 and
+`CSRF_PROTECTION_ENABLED=true`, the browser suite gave 97 passed and 1 failed, because `metric-help.spec.ts` called the API
+without the token. It is fixed and passes. The 5 `sse-stream.spec.ts` tests pass with `E2E_REDIS_URL` set.
+
+## What blocks each level now
+
+- **L3:** a company-owned cloud sandbox per provider and a GPU host.
+- **L4:** a Resend sending domain; published terms and privacy policy.
+- **L5:** where production runs (HLX-003), then the deploy and rollback runbook, a production restore drill and monitoring.
+- **L6:** a Stripe test-mode re-run, the pricing unit, the DPA.
+
+Every one of these needs the owner. PRs #126, #127 and #128 are open and not counted.
+
+## Added 2026-12-25
+
+Two more gaps, fixed in open PRs and not counted above:
+
+- **A stopped scheduler went unnoticed.** The health check covered the worker but not Celery Beat, which starts every sync,
+  alert and report. Fixed in #130, with a release and rollback runbook that was drilled locally.
+- **No way to disable an account** (F-10), although the incident plan relies on it. Fixed in #131.

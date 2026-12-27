@@ -1,8 +1,9 @@
 """Tests for budget guardrails."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+import pytest
 
 from app.api.routes.budgets import list_policies
 from app.integrations.encryption import get_encryption
@@ -290,3 +291,48 @@ def test_scoped_budget_splits_one_gpu_type_by_its_own_hours_and_matches_case(db_
     db_session.commit()
 
     assert BudgetGuardrailsService(db_session).evaluate_policy(prod, as_of=day).mtd_spend == 80.0
+
+
+def test_month_end_forecast_covers_today_and_only_the_budgets_share(db_session):
+    """
+    By hand: the team spends $100 a day, a quarter of it on "search", billed through 14 January.
+    On the 15th, search has spent 14 x 25 = $350. The 17 days from the 15th to the 31st add 17 x 25.
+    """
+    team = Team(name="Shared Month")
+    db_session.add(team)
+    db_session.commit()
+    for i in range(1, 29):
+        day = date(2026, 1, 15) - timedelta(days=i)
+        db_session.add(
+            CostSnapshot(team_id=team.id, date=day, provider="aws", gpu_type="a100", cost_usd=Decimal("100"))
+        )
+        for project, hours in (("search", 5), ("ads", 15)):
+            start = datetime(day.year, day.month, day.day, 1)
+            db_session.add(
+                Job(
+                    job_id=f"{project}-{i}",
+                    team_id=team.id,
+                    model_name=project,
+                    project=project,
+                    environment="prod",
+                    provider="aws",
+                    gpu_type="a100",
+                    start_time=start,
+                    end_time=start + timedelta(hours=hours),
+                    status="completed",
+                )
+            )
+    scoped = BudgetPolicy(
+        team_id=team.id, environment="prod", project="search", monthly_budget_usd=Decimal("600"), is_enabled=True
+    )
+    whole = BudgetPolicy(team_id=team.id, environment="prod", monthly_budget_usd=Decimal("5000"), is_enabled=True)
+    db_session.add_all([scoped, whole])
+    db_session.commit()
+
+    service = BudgetGuardrailsService(db_session)
+    search = service.evaluate_policy(scoped, as_of=date(2026, 1, 15))
+    assert search.mtd_spend == pytest.approx(350)
+    assert search.forecasted_eom_spend == pytest.approx(31 * 25)
+    assert search.predicted_breach_date == date(2026, 1, 24)  # 24 x 25 = 600
+    team_wide = service.evaluate_policy(whole, as_of=date(2026, 1, 15))
+    assert team_wide.forecasted_eom_spend == pytest.approx(3100) and team_wide.predicted_breach_date is None

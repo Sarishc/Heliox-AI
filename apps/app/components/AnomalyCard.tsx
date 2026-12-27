@@ -82,9 +82,19 @@ const DEMO_ANOMALIES: AnomalyResponse = {
   budget_usd_monthly: 1_620_000,
 };
 
+const TYPE_NAMES: Record<string, string> = {
+  spend_spike: "Spend jumped",
+  utilization_spike: "GPU use jumped",
+  idle_gpu_detected: "Idle GPUs",
+  cost_forecast_breach: "Budget at risk",
+};
+
+const typeName = (type: string) =>
+  TYPE_NAMES[type] ?? (type.charAt(0).toUpperCase() + type.slice(1)).replace(/_/g, " ");
+
 const confidenceBadge = (score: number) => {
   if (score >= 0.8) return { label: "High", classes: "bg-emerald-100 text-emerald-700" };
-  if (score >= 0.6) return { label: "Med", classes: "bg-amber-100 text-amber-700" };
+  if (score >= 0.6) return { label: "Medium", classes: "bg-amber-100 text-amber-700" };
   return { label: "Low", classes: "bg-rose-100 text-rose-700" };
 };
 
@@ -135,7 +145,7 @@ export default function AnomalyCard() {
         </div>
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-lg font-semibold text-slate-900">Anomaly Alerts</h2>
+            <h2 className="text-lg font-semibold text-slate-900">Unusual activity</h2>
             {data?.breach_probability_explain && (
               <MetricExplainDrawer
                 title="Budget breach risk"
@@ -144,7 +154,7 @@ export default function AnomalyCard() {
             )}
           </div>
           <p className="text-sm text-slate-500">
-            Early warnings on abnormal spend or utilization
+            Days that stand out from the two weeks before them
           </p>
         </div>
       </div>
@@ -197,7 +207,7 @@ export default function AnomalyCard() {
                   className="border border-slate-200 rounded-lg p-3"
                 >
                   <div className="flex items-center justify-between">
-                    <p className="font-medium text-slate-900">{item.type}</p>
+                    <p className="font-medium text-slate-900">{typeName(item.type)}</p>
                     <div className="flex items-center gap-2 text-xs text-slate-500">
                       {explainOf(item, data) && (
                         <span
@@ -205,10 +215,10 @@ export default function AnomalyCard() {
                             confidenceBadge(explainOf(item, data)!.confidence).classes
                           }`}
                         >
-                          {confidenceBadge(explainOf(item, data)!.confidence).label}
+                          {confidenceBadge(explainOf(item, data)!.confidence).label} confidence
                         </span>
                       )}
-                      <span>{item.severity}</span>
+                      <span>{item.severity} severity</span>
                     </div>
                   </div>
                   <p className="text-slate-600 mt-1">{item.message}</p>
@@ -260,8 +270,10 @@ export default function AnomalyCard() {
                   )}
                   {(item.baseline_mean !== undefined || item.baseline_std !== undefined) && (
                     <p className="text-xs text-slate-500 mt-2">
-                      Baseline μ={item.baseline_mean?.toFixed(2) ?? "—"}, σ={item.baseline_std?.toFixed(2) ?? "—"}
-                      {item.baseline_window_days ? ` over ${item.baseline_window_days}d` : ""}
+                      Usual level {item.baseline_mean?.toLocaleString("en-US", { maximumFractionDigits: 0 }) ?? "unknown"}
+                      {item.baseline_std !== undefined &&
+                        `, give or take ${item.baseline_std.toLocaleString("en-US", { maximumFractionDigits: 0 })}`}
+                      {item.baseline_window_days ? `, over ${item.baseline_window_days} days` : ""}
                     </p>
                   )}
                 </div>

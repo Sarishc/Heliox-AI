@@ -275,3 +275,72 @@ def test_a_longer_history_gets_the_same_method(db_session, sample_team, kind):
     assert result["forecast_method"] == "moving_average"
     assert [point["value"] for point in result["forecast"]] == pytest.approx([140, 141, 142])
     assert forecast_health(db=None)["features"]["forecast_methods"] == ["moving_average"]
+
+
+def _spend(db_session, team, costs, last=date(2026, 3, 1)):
+    for i, cost in enumerate(reversed(costs)):
+        db_session.add(
+            CostSnapshot(
+                team_id=team.id,
+                date=last - timedelta(days=i),
+                provider="aws",
+                gpu_type="a100",
+                cost_usd=Decimal(str(cost)),
+            )
+        )
+    db_session.commit()
+
+
+def _values(db_session, team, **options):
+    result = ForecastingService(db_session, redis_client=None).forecast_spend(team_id=team.id, **options)
+    return [point["value"] for point in result["forecast"]], result
+
+
+def test_one_spike_does_not_become_the_forecast(db_session, sample_team):
+    _spend(db_session, sample_team, [100] * 27 + [300])
+    values, _ = _values(db_session, sample_team, horizon_days=30)
+    assert sum(values) < 30 * 145  # continuing from the spike gave more than 30 x 300
+
+
+def test_quiet_weekends_are_expected_again(db_session, sample_team):
+    week = [100, 100, 100, 100, 100, 40, 40]
+    _spend(db_session, sample_team, week * 4)
+    values, _ = _values(db_session, sample_team, horizon_days=14)
+    assert values == pytest.approx(week * 2, rel=0.03)
+
+
+def test_the_unfinished_day_is_not_history(db_session, sample_team):
+    today = date(2026, 3, 1)
+    _spend(db_session, sample_team, [100] * 14 + [8], last=today)
+    values, result = _values(db_session, sample_team, horizon_days=2, as_of=today)
+    assert values == pytest.approx([100, 100])
+    assert result["forecast"][0]["date"] == str(today)
+
+
+def test_new_data_is_not_answered_from_the_old_forecast(db_session, sample_team):
+    class Cache(dict):
+        def setex(self, key, ttl, value):
+            self[key] = value
+
+    service = ForecastingService(db_session, redis_client=Cache())
+    _spend(db_session, sample_team, [100] * 10)
+    before = service.forecast_spend(team_id=sample_team.id)["forecast"][0]["value"]
+    _spend(db_session, sample_team, [500] * 7, last=date(2026, 3, 8))
+    after = service.forecast_spend(team_id=sample_team.id)["forecast"][0]["value"]
+    assert after > before
+
+
+def test_a_gpu_filter_finds_every_spelling(db_session, sample_team):
+    for i in range(10):
+        db_session.add(
+            CostSnapshot(
+                team_id=sample_team.id,
+                date=date(2026, 3, 1) - timedelta(days=i),
+                provider="aws",
+                gpu_type="p5.48xlarge" if i % 2 else "h100",
+                cost_usd=Decimal("50"),
+            )
+        )
+    db_session.commit()
+    values, _ = _values(db_session, sample_team, gpu_type="H100", horizon_days=1)
+    assert values == pytest.approx([50])

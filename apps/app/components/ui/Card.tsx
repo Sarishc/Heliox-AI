@@ -33,7 +33,7 @@ export function Card({
   const paddingStyles = {
     none: "",
     sm: "p-3",
-    md: "p-4",
+    md: "p-5",
     lg: "p-5",
   };
 
@@ -73,7 +73,7 @@ export function Card({
         ${variantStyles[variant]}
         ${paddingStyles[padding]}
         ${hoverStyles}
-        transition-colors
+        panel
         ${className}
       `}
     >
@@ -90,7 +90,7 @@ export function CardHeader({
   className?: string;
 }) {
   return (
-    <div className={`-mx-4 -mt-4 mb-3 border-b border-border px-3 py-2 ${className}`}>
+    <div className={`mb-4 ${className}`}>
       {children}
     </div>
   );
@@ -104,7 +104,7 @@ export function CardTitle({
   className?: string;
 }) {
   return (
-    <h3 className={`text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground ${className}`}>
+    <h3 className={`text-base font-medium text-foreground ${className}`}>
       {children}
     </h3>
   );
@@ -118,7 +118,7 @@ export function CardDescription({
   className?: string;
 }) {
   return (
-    <p className={`text-[11px] text-muted-foreground mt-0.5 ${className}`}>
+    <p className={`mt-0.5 text-xs text-muted-foreground ${className}`}>
       {children}
     </p>
   );

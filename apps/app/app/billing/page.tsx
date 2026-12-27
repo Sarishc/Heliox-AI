@@ -15,7 +15,6 @@ import {
   Zap,
   AlertCircle,
   ExternalLink,
-  Sparkles,
 } from "lucide-react";
 import { LoadError, reasonOf } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
@@ -168,11 +167,7 @@ function BillingContent() {
       {/* Page Header */}
       <PageHeader
         title="Billing & Subscriptions"
-        description="Choose the perfect plan for your GPU monitoring and optimization needs"
-        breadcrumbs={[
-          { label: "Home", href: "/" },
-          { label: "Billing" },
-        ]}
+        description="Your plan, its limits, and what the others include"
         actions={
           <Link
             href="/billing/usage"
@@ -316,40 +311,32 @@ function BillingContent() {
                 variant={isPopular ? "elevated" : "default"}
                 className={`
                   relative overflow-hidden
-                  ${isCurrentPlan ? "ring-2 ring-brand-500" : ""}
-                  ${isPopular ? "scale-105" : ""}
+                  ${isCurrentPlan ? "!border-brand-400" : ""}
                 `}
               >
                 {/* Popular Badge */}
                 {isPopular && (
-                  <div className="absolute top-0 right-0 bg-gradient-to-r from-brand-600 to-brand-500 text-white px-3 py-1 text-xs font-bold rounded-bl-lg">
-                    <Sparkles className="w-3 h-3 inline mr-1" />
-                    POPULAR
+                  <div className="absolute right-4 top-4 rounded-full border border-brand-300 bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
+                    Popular
                   </div>
                 )}
 
                 {/* Current Plan Badge */}
-                {isCurrentPlan && (
-                  <div className="bg-brand-600 text-white text-center py-2 text-sm font-semibold">
-                    ✓ Current Plan
-                  </div>
-                )}
-
                 <CardContent className="p-6">
                   {/* Plan Name */}
-                  <h3 className="text-2xl font-bold text-foreground mb-2">{plan.name}</h3>
+                  <h3 className="text-base font-semibold text-foreground mb-2">{plan.name}</h3>
 
                   {/* Price */}
                   <div className="mb-4">
                     {typeof plan.price === "number" ? (
                       <div className="flex items-baseline gap-1">
-                        <span className="text-4xl font-bold text-foreground">
+                        <span className="text-3xl font-semibold tabular-nums text-foreground">
                           ${plan.price}
                         </span>
                         <span className="text-muted-foreground">/month</span>
                       </div>
                     ) : (
-                      <span className="text-4xl font-bold text-foreground">{plan.price}</span>
+                      <span className="text-3xl font-semibold tabular-nums text-foreground">{plan.price}</span>
                     )}
                   </div>
 
@@ -450,8 +437,8 @@ function LimitItem({ icon, label, value }: { icon: React.ReactNode; label: strin
   return (
     <div className="flex items-center justify-between text-sm">
       <div className="flex items-center gap-2 text-muted-foreground">
-        <span className="w-4 h-4">{icon}</span>
-        <span>{label}:</span>
+        <span aria-hidden="true" className="[&>svg]:h-4 [&>svg]:w-4">{icon}</span>
+        <span>{label}</span>
       </div>
       <span className="font-semibold text-foreground">{value}</span>
     </div>

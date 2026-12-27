@@ -43,7 +43,6 @@ export default function ForgotPasswordPage() {
       {!submitted ? (
         <>
           <header className="auth-card-header">
-            <p className="auth-eyebrow">Account recovery</p>
             <h2 className="auth-title mt-3">Reset your password</h2>
             <p className="auth-subtitle">We’ll send a secure, time-limited link to your account email.</p>
           </header>

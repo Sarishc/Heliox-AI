@@ -8,22 +8,28 @@ export const METRIC_HELP = {
     "All imported spend dated from the 1st of this month to today. The change compares it with the same days of last month.",
   activeGpuTypes: "How many different GPU types have spend this month.",
   spendAllTime: "All spend Heliox has ever imported for this team.",
+  // lib/overview.ts: expectedThisMonth
+  expectedMonth:
+    "Spend on the finished days of this month plus the forecast for the days left. It is an estimate and changes as bills arrive.",
   // costs.py: _resource_breakdown
   totalSpend:
     "All imported spend in the selected dates. The change compares it with the period of the same length just before.",
   costPerGpuHour:
     "Spend divided by allocated GPU-hours. Only days with usage from the Heliox agent count, on both sides, so days without it don't distort the price.",
   allocatedGpuHours: "Hours that GPUs were available to you, busy or idle, as reported by the Heliox agent.",
+  idleSpend:
+    "For each day and GPU type the Heliox agent measured: that day's spend times the share of GPU-hours that were idle. Days it didn't measure are left out.",
+  utilization: "Busy GPU-hours divided by the GPU-hours available to you, as measured by the Heliox agent in the selected dates.",
   gpuTypes: "How many combinations of cloud provider and GPU type have spend in the selected dates.",
   // services/forecasting.py
   forecastTotal:
-    "The sum of the daily forecasts. Each day starts from recent spend and adds the trend of your past days. It needs at least 7 days of data.",
+    "The sum of the daily forecasts. Each day starts from the average of your last week, follows your recent trend as far as it is steady, and adds your usual weekday pattern. It needs at least 7 days of data.",
   forecastAverage: "The forecast total divided by its number of days.",
   forecastPeak: "The day with the highest forecast spend.",
   // services/roi_dashboard.py, services/recommendations.py, services/anomaly.py
   roiSpend: "All imported spend in the selected dates.",
   potentialSavings:
-    "The sum of the estimates of all savings opportunities found in the selected dates. Open an opportunity to see its own calculation. These are estimates, not money already saved.",
+    "The sum of the estimates of all savings opportunities found in the selected dates. Open an opportunity to see its own calculation. Opportunities can overlap, so acting on all of them may save less. These are estimates, not money already saved.",
   savingsRate: "Potential savings divided by total spend, at most 100%.",
   anomalies:
     "Unusual rises in spend or usage on the latest day of data: at least 25% above the average of the 14 days before, and more than their normal variation.",

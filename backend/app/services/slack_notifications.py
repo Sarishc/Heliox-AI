@@ -776,12 +776,16 @@ async def send_daily_summary_report(db: Session, team_id: UUID) -> bool:
     daily_cost = float(db.execute(yesterday_query).scalar_one_or_none() or 0)
 
     weekly_query = select(func.sum(CostSnapshot.cost_usd)).where(
-        CostSnapshot.team_id == team_id, CostSnapshot.date >= week_ago
+        CostSnapshot.team_id == team_id,
+        CostSnapshot.date >= week_ago,
+        CostSnapshot.date <= yesterday,
     )
     weekly_cost = float(db.execute(weekly_query).scalar_one_or_none() or 0)
 
     monthly_query = select(func.sum(CostSnapshot.cost_usd)).where(
-        CostSnapshot.team_id == team_id, CostSnapshot.date >= month_ago
+        CostSnapshot.team_id == team_id,
+        CostSnapshot.date >= month_ago,
+        CostSnapshot.date <= yesterday,
     )
     monthly_cost = float(db.execute(monthly_query).scalar_one_or_none() or 0)
 

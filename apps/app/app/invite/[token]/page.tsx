@@ -110,7 +110,7 @@ export default function InviteAcceptPage({
       <div className="min-h-screen bg-slate-50 px-6 py-16 text-center">
         <h1 className="text-2xl font-semibold text-slate-900">Invite unavailable</h1>
         <p className="mt-2 text-sm text-slate-500">{error}</p>
-        <a href="/login" className="mt-4 inline-block text-blue-600 hover:underline">
+        <a href="/login" className="mt-4 inline-block text-brand-600 hover:underline">
           Go to login
         </a>
       </div>
@@ -122,7 +122,7 @@ export default function InviteAcceptPage({
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-xs uppercase tracking-wide text-slate-500">Team invite</p>
+        <p className="text-xs text-slate-500">Team invite</p>
         <h1 className="text-xl font-semibold text-slate-900 mt-1">
           Join {invite.team_name}
         </h1>
@@ -170,7 +170,7 @@ export default function InviteAcceptPage({
           <button
             onClick={handleAccept}
             disabled={accepting}
-            className="w-full px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full px-4 py-2 bg-brand-600 text-white rounded-md text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {accepting ? "Accepting..." : "Accept invite"}
           </button>
@@ -178,7 +178,7 @@ export default function InviteAcceptPage({
 
         <p className="mt-4 text-xs text-slate-500">
           Already have an account?{" "}
-          <a href={`/login?redirect=${encodeURIComponent(`/invite/${token}`)}`} className="text-blue-600 hover:underline">
+          <a href={`/login?redirect=${encodeURIComponent(`/invite/${token}`)}`} className="text-brand-600 hover:underline">
             Log in
           </a>{" "}
           and you&apos;ll come back here to accept.

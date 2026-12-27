@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useEffect, useState } from "react";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { fetchJson } from "@/lib/api";
@@ -57,15 +58,7 @@ function IngestionErrorsContent() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-xs uppercase tracking-wide text-slate-500">Ingestion errors</p>
-        <h1 className="text-2xl font-semibold text-slate-900">Data Heliox refused</h1>
-        <p className="mt-2 text-sm text-slate-500">
-          Each row is one request from your API keys that Heliox could not accept, with the field and the reason, so
-          you can fix the sender. The values you sent are not stored.
-          {data ? ` The newest ${data.kept_per_team} are kept.` : ""}
-        </p>
-      </div>
+      <PageHeader title="Data Heliox refused" description={<>Each row is one request from your API keys that Heliox could not accept, with the field and the reason, so you can fix the sender. The values you sent are not stored. {data ? ` The newest ${data.kept_per_team} are kept.` : ""}</>} />
 
       {error && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800" role="alert">
@@ -89,7 +82,7 @@ function IngestionErrorsContent() {
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="min-w-full text-sm">
             <caption className="sr-only">Rejected ingestion requests, newest first</caption>
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-left text-xs text-slate-500">
               <tr>
                 <th scope="col" className="px-4 py-3">Received</th>
                 <th scope="col" className="px-4 py-3">Endpoint</th>

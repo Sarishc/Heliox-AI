@@ -20,6 +20,7 @@ from app.integrations.base import (
     IntegrationHealthStatus,
 )
 from app.core.currency import refuse_other_currencies
+from app.core.gpu_names import aws_instance_gpu
 from app.integrations.daily_costs import DailyCosts, SyncProgress, save_daily_costs
 from app.integrations.registry import integration_registry
 
@@ -278,7 +279,7 @@ class AWSCostExplorerIntegration(IntegrationBase):
 
             group_by = [
                 {"Type": "DIMENSION", "Key": "SERVICE"},
-                {"Type": "DIMENSION", "Key": "LINKED_ACCOUNT"},
+                {"Type": "DIMENSION", "Key": "INSTANCE_TYPE"},  # names the GPU; the API takes two groupings
             ]
 
             kwargs: Dict[str, Any] = {
@@ -309,6 +310,7 @@ class AWSCostExplorerIntegration(IntegrationBase):
             records_skipped = 0
             errors: List[str] = []
             costs: DailyCosts = defaultdict(Decimal)
+            metered = set()  # a service counts once a day, however many instance types it has
 
             for result_by_time in results_by_time:
                 date_str = result_by_time["TimePeriod"]["Start"]
@@ -327,13 +329,17 @@ class AWSCostExplorerIntegration(IntegrationBase):
                     refuse_other_currencies("aws", "This AWS account", {group["Metrics"]["UnblendedCost"].get("Unit")})
 
                     gpu_type = "unknown"
-                    if "EC2" in service or "Elastic Compute" in service:
+                    gpu = aws_instance_gpu(keys[1] if len(keys) > 1 else None)
+                    if gpu:
+                        gpu_type = gpu
+                    elif "EC2" in service or "Elastic Compute" in service:
                         gpu_type = "ec2"
                     elif "SageMaker" in service:
                         gpu_type = "sagemaker"
 
                     costs[(date, gpu_type)] += cost
-                    if not progress.is_correction(date):  # these rows are metered, so each counts once
+                    if not progress.is_correction(date) and (date, service) not in metered:
+                        metered.add((date, service))
                         records_saved += 1
 
             metrics = save_daily_costs(

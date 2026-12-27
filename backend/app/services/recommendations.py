@@ -11,7 +11,7 @@ import logging
 from app.core.config import get_settings
 from app.models.job import Job
 from app.models.team import Team
-from app.services.gpu_cost_attribution import IdleWaste, measure_idle_waste
+from app.services.gpu_cost_attribution import IdleWaste, measure_idle_waste, resource_key
 from app.schemas.recommendation import (
     Recommendation,
     RecommendationEvidence,
@@ -86,7 +86,7 @@ class RecommendationEngine:
 
     def _rate(self, provider: Optional[str], gpu_type: Optional[str]) -> tuple:
         """($/GPU-hour, "measured" | "default") for a provider and GPU type."""
-        key = ((provider or "").lower().strip(), (gpu_type or "").lower().strip())
+        key = resource_key(provider, gpu_type)
         if key in self._rates:
             return self._rates[key], "measured"
         return self.HOURLY_GPU_COST_ESTIMATE, "default"

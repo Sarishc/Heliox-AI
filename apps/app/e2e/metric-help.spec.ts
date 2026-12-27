@@ -3,7 +3,14 @@ import { test, expect } from "@playwright/test";
 /** HLX-103: every headline figure says how it is calculated. Needs the real API (see golden-path.spec.ts). */
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000";
 const FIGURES = {
-  "/": ["GPU Spend (MTD)", "Active GPU Types", "Total Spend (All Time)"],
+  "/": [
+    "GPU Spend (MTD)",
+    "Expected this month",
+    "Paid for idle time",
+    "GPU utilization",
+    "Active GPU Types",
+    "Total Spend (All Time)",
+  ],
   "/analytics": ["Total Spend", "Cost per GPU-hour", "Allocated GPU-hours", "GPU Types"],
   "/forecast": ["Next 7 days", "Average per day", "Highest day"],
   "/roi": ["Total Spend", "Potential Savings", "Savings Rate", "Anomalies"],

@@ -67,7 +67,6 @@ export default function SignupPage() {
   return (
     <AuthShell title="Make every GPU dollar explainable." description="Start with a secure workspace, then connect the cloud and workload signals your team already owns.">
       <header className="auth-card-header">
-        <p className="auth-eyebrow">Create your workspace</p>
         <h2 className="auth-title mt-3">Start with Heliox</h2>
         <p className="auth-subtitle">No payment method required for local evaluation.</p>
       </header>
@@ -87,7 +86,7 @@ export default function SignupPage() {
             onChange={(event) => setPassword(event.target.value)} onBlur={() => setTouched((value) => ({ ...value, password: true }))}
             aria-invalid={Boolean(errors.password)} />
           <div className="mt-2 grid grid-cols-4 gap-1" role="img" aria-label={`Password strength ${strength.score} of 4`}>
-            {[0, 1, 2, 3].map((part) => <span key={part} className={`h-1 rounded-full ${part < strength.score ? "bg-violet-500" : "bg-slate-800"}`} />)}
+            {[0, 1, 2, 3].map((part) => <span key={part} className={`h-1 rounded-full ${part < strength.score ? "bg-brand-500" : "bg-slate-800"}`} />)}
           </div>
         </AuthField>
         <AuthField id="confirm-password" label="Confirm password" error={errors.confirm}>
@@ -96,7 +95,7 @@ export default function SignupPage() {
             aria-invalid={Boolean(errors.confirm)} />
         </AuthField>
         <div className="flex items-start gap-2 text-[11px] leading-5 text-slate-500">
-          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-400" />
+          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-400" />
           By continuing, you agree to use Heliox responsibly and protect credentials issued to your workspace.
         </div>
         {emailWarning && <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">{emailWarning}</div>}

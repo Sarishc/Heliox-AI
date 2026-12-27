@@ -1,7 +1,7 @@
 """Job schemas for request/response validation."""
 
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
@@ -92,6 +92,28 @@ class JobCreate(JobBase):
     def _end_after_start(self) -> "JobCreate":
         check_chronology(self.start_time, self.end_time)
         return self
+
+
+class JobRecord(JobBase):
+    """One job run sent with an API key. Sending the same job_id again updates that job."""
+
+    job_id: str = Field(
+        ...,
+        max_length=100,
+        pattern=JOB_ID_PATTERN,
+        description="Your scheduler's ID for the job. Send it again to update the job, e.g. when it ends.",
+    )
+    start_time: datetime = Field(..., description="When the job started")
+    end_time: Optional[datetime] = Field(None, description="When the job ended; leave it out while it runs")
+
+    @model_validator(mode="after")
+    def _end_after_start(self) -> "JobRecord":
+        check_chronology(self.start_time, self.end_time)
+        return self
+
+
+class JobIngestRequest(BaseModel):
+    jobs: List[JobRecord] = Field(..., min_length=1, max_length=1000)
 
 
 class JobUpdate(BaseModel):

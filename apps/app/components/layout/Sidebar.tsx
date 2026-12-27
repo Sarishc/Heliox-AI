@@ -30,7 +30,7 @@ import {
   X,
   Megaphone,
 } from "lucide-react";
-import { BrandMark } from "@/components/brand/BrandLogo";
+import { BrandMark, BrandWordmark } from "@/components/brand/BrandLogo";
 import { ReportProblem } from "../ReportProblem";
 import { SystemStatus } from "./SystemStatus";
 
@@ -135,10 +135,10 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         className="flex items-center gap-2.5 px-4 py-3"
         style={{ borderBottom: "1px solid var(--border)" }}
       >
-        <BrandMark className="h-7 w-7 shrink-0" />
+        <BrandMark className="h-8 w-8 shrink-0" />
         <div className="min-w-0">
-          <p className="text-[14px] font-semibold tracking-[-0.04em] text-foreground">heliox<span className="ml-0.5 text-violet-400">.</span></p>
-          <p className="text-[10px] font-medium text-muted-foreground">Infrastructure Intelligence</p>
+          <BrandWordmark className="block text-[19px] leading-6" />
+          <p className="text-[11px] text-muted-foreground">GPU cost intelligence</p>
         </div>
         {open && (
           <button
@@ -163,7 +163,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 className="group mb-1 flex w-full items-center justify-between px-2 py-1"
               >
                 <span
-                  className="text-[10px] font-bold uppercase tracking-[0.1em]"
+                  className="text-[11px] font-medium"
                   style={{ color: "var(--heliox-text-muted)" }}
                 >
                   {section.title}
@@ -188,25 +188,22 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                     className="overflow-hidden"
                   >
                     <div className="space-y-[2px]">
-                      {section.items.map((item, i) => {
+                      {section.items.map((item) => {
                         const active = item.href === activeHref;
                         return (
                           <motion.div
                             key={item.href}
-                            initial={{ opacity: 0, x: -6 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{ duration: 0.12, delay: i * 0.025 }}
                           >
                             <Link
                               href={item.href}
                               onClick={onClose}
                               aria-current={active ? "page" : undefined}
-                              className="group relative flex items-center gap-2 rounded-sm px-2.5 py-[6px] text-[12px] font-medium transition-colors duration-150"
+                              className="group relative flex items-center gap-2 rounded-full px-3 py-2 text-[13px] font-medium transition-colors duration-150"
                               style={
                                 active
                                   ? {
-                                      background: "rgba(99,102,241,0.08)",
-                                      color: "var(--brand-text)",
+                                      background: "var(--foreground)",
+                                      color: "var(--background)",
                                     }
                                   : {
                                       color: "var(--heliox-text-secondary)",
@@ -229,19 +226,10 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                                 }
                               }}
                             >
-                              {/* Active left indicator */}
-                              {active && (
-                                <motion.span
-                                  layoutId="sidebar-active-indicator"
-                                  className="absolute left-0 inset-y-[5px] w-[2px]"
-                                  style={{ background: "#8b5cf6" }}
-                                  transition={{ type: "spring", stiffness: 460, damping: 38 }}
-                                />
-                              )}
 
                               <span
                                 style={{
-                                  color: active ? "var(--brand-text)" : "var(--heliox-text-muted)",
+                                  color: active ? "inherit" : "var(--heliox-text-muted)",
                                 }}
                               >
                                 {item.icon}
@@ -249,8 +237,8 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                               <span className="flex-1 leading-none">{item.label}</span>
                               {item.badge && (
                                 <span
-                                  className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white"
-                                  style={{ background: "#6366f1" }}
+                                  className="rounded-md px-1.5 py-0.5 text-[10px] font-bold"
+                                  style={{ background: "var(--action)", color: "var(--on-action)" }}
                                 >
                                   {item.badge}
                                 </span>

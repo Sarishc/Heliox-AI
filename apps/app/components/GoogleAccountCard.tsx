@@ -128,7 +128,7 @@ export function GoogleAccountCard() {
           <button
             type="submit"
             disabled={busy}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm disabled:opacity-50"
+            className="px-4 py-2 bg-brand-600 text-white rounded-md text-sm disabled:opacity-50"
           >
             Link Google account
           </button>

@@ -612,7 +612,7 @@ def get_business_efficiency(
             detail="end_date must be >= start_date",
         )
     end_date = end or date.today()
-    start_date = start or (end_date - timedelta(days=30))
+    start_date = start or (end_date - timedelta(days=29))
     team_id = get_effective_team_id(team_api_key)
 
     total_cost = (

@@ -3,18 +3,7 @@
 import { LoadError } from "@/components/ui/LoadError";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  TrendingUp,
-  Calendar,
-  Sparkles,
-  Loader2,
-  Wallet,
-  BarChart3,
-  ArrowRight,
-  RefreshCw,
-  ChevronDown,
-  ChevronUp,
-} from "lucide-react";
+import { ArrowRight, BarChart3, ChevronDown, ChevronUp, Loader2, Wallet } from "lucide-react";
 import {
   Line,
   XAxis,
@@ -23,8 +12,7 @@ import {
   Tooltip,
   ResponsiveContainer,
   Area,
-  AreaChart,
-  ReferenceArea,
+  ComposedChart,
 } from "recharts";
 
 export interface ForecastData {
@@ -65,52 +53,32 @@ interface RunwayResponse {
   breakdown: RunwayBreakdownItem[];
 }
 
-import { fetchJson, getApiBaseUrl } from "@/lib/api";
-import MetricExplainDrawer from "@/components/ui/MetricExplainDrawer";
+import { fetchJson } from "@/lib/api";
 import { isDemoMode, generateDemoForecastApiResponse } from "@/lib/demoData";
 import type { ChartTooltipProps } from "@/lib/chart";
-
-const formatLabel = (value: string) => {
-  const date = new Date(value);
-  return `${date.getMonth() + 1}/${date.getDate()}`;
-};
+import { dayLabel, usd, usdShort } from "@/lib/overview";
 
 const formatCurrency = (value: number) =>
   `$${value.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 
-const CustomForecastTooltip = ({ active, payload, label }: ChartTooltipProps) => {
-  if (!active || !payload?.length) return null;
-  const historical = payload.find((p) => p.dataKey === "historical");
-  const forecast = payload.find((p) => p.dataKey === "forecast");
-  const val = historical?.value ?? forecast?.value;
-  if (!val) return null;
+interface ForecastRow {
+  date: string;
+  historical: number | null;
+  forecast: number | null;
+  range: [number, number] | null;
+}
+
+const CustomForecastTooltip = ({ active, payload }: ChartTooltipProps<ForecastRow>) => {
+  const row = payload?.[0]?.payload;
+  if (!active || !row) return null;
   return (
-    <div
-      style={{
-        background: "var(--card)",
-        border: "1px solid var(--border)",
-        borderRadius: "12px",
-        boxShadow: "var(--shadow-lg)",
-        padding: "10px 14px",
-        minWidth: "130px",
-      }}
-    >
-      <p style={{ fontSize: "11px", color: "var(--heliox-text-muted)", marginBottom: "4px" }}>
-        {label}
+    <div className="rounded-md border border-border bg-card p-3 text-xs shadow-pop">
+      <p className="text-muted-foreground">{dayLabel(row.date, true)}</p>
+      <p className="mt-1 text-sm font-semibold tabular-nums text-foreground">
+        {formatCurrency(row.forecast ?? row.historical ?? 0)}
       </p>
-      <p
-        style={{
-          fontSize: "15px",
-          fontWeight: 700,
-          color: "var(--foreground)",
-          fontVariantNumeric: "tabular-nums",
-          letterSpacing: "-0.02em",
-        }}
-      >
-        ${Number(val).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-      </p>
-      <p style={{ fontSize: "11px", color: "var(--heliox-text-muted)", marginTop: "2px" }}>
-        {historical ? "Historical" : "Forecast"}
+      <p className="mt-0.5 text-muted-foreground">
+        {row.range ? `Forecast, likely ${usd(row.range[0])} to ${usd(row.range[1])}` : "Billed"}
       </p>
     </div>
   );
@@ -119,7 +87,6 @@ const CustomForecastTooltip = ({ active, payload, label }: ChartTooltipProps) =>
 const RUNWAY_EXPAND_FLAG = "heliox_runway_expand_after_budget";
 
 export default function ForecastCard({ onData }: { onData?: (data: ForecastData | null) => void }) {
-  const apiBaseUrl = getApiBaseUrl();
   const [forecastData, setForecastData] = useState<ForecastData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -198,117 +165,51 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
     }
   }
 
-  const chartData = useMemo(() => {
+  const chartData = useMemo<ForecastRow[]>(() => {
     if (!forecastData) return [];
-    const historical = forecastData.historical.slice(-14).map((p) => ({
-      label: formatLabel(p.date),
-      date: p.date,
-      historical: p.value,
-      forecast: null as number | null,
-      lower: null as number | null,
-      upper: null as number | null,
-    }));
-    const forecast = forecastData.forecast.map((p) => ({
-      label: formatLabel(p.date),
-      date: p.date,
-      historical: null as number | null,
-      forecast: p.value,
-      lower: p.lower_bound,
-      upper: p.upper_bound,
-    }));
-    return [...historical, ...forecast];
+    const billed = forecastData.historical.slice(-28);
+    return [
+      // The last billed day also starts the dashed line, so the two join up
+      ...billed.map((p, i) => ({
+        date: p.date,
+        historical: p.value,
+        forecast: i === billed.length - 1 ? p.value : null,
+        range: null,
+      })),
+      ...forecastData.forecast.map((p) => ({
+        date: p.date,
+        historical: null,
+        forecast: p.value,
+        range: [p.lower_bound, p.upper_bound] as [number, number],
+      })),
+    ];
   }, [forecastData]);
-
-  const forecastStartLabel = forecastData?.forecast?.[0]
-    ? formatLabel(forecastData.forecast[0].date)
-    : undefined;
-  const forecastEndLabel = forecastData?.forecast?.[forecastData.forecast.length - 1]
-    ? formatLabel(forecastData.forecast[forecastData.forecast.length - 1].date)
-    : undefined;
 
   const hasData =
     chartData.length > 0 &&
     (forecastData?.historical.length || 0) > 0 &&
     (forecastData?.forecast.length || 0) > 0;
 
-  const nextDayForecast =
-    forecastData?.forecast[Math.min(horizonDays - 1, (forecastData?.forecast.length || 1) - 1)]?.value;
-  const lastHistorical = forecastData?.historical[forecastData.historical.length - 1]?.value;
-
-  const trend =
-    nextDayForecast !== undefined && lastHistorical !== undefined
-      ? ((nextDayForecast - lastHistorical) / lastHistorical) * 100
-      : null;
-
   return (
     <div
-      className="rounded-2xl p-6"
-      style={{
-        background: "var(--card)",
-        border: "1px solid var(--border)",
-        boxShadow: "var(--shadow-card)",
-      }}
+      className="panel rounded-md border border-border bg-card p-4"
     >
       {/* ── Header ─────────────────────── */}
       <div className="mb-5 flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-            style={{ background: "rgba(99,102,241,0.1)" }}
-          >
-            <TrendingUp className="h-5 w-5" style={{ color: "var(--brand-text)" }} />
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5 mb-0.5">
-              <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--brand-text)" }} />
-              <span
-                style={{
-                  fontSize: "10px",
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  letterSpacing: "0.08em",
-                  color: "var(--brand-text)",
-                }}
-              >
-                AI Forecast
-              </span>
-            </div>
-            <h2
-              style={{
-                fontSize: "15px",
-                fontWeight: 700,
-                color: "var(--foreground)",
-                letterSpacing: "-0.01em",
-              }}
-            >
-              Cost Forecasting
-            </h2>
-          </div>
+        <div>
+          <h2 className="text-[13px] font-semibold text-foreground">Daily spend, billed and forecast</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">The shaded band is where most days should land</p>
         </div>
 
         {/* Horizon selector */}
         <div className="flex items-center gap-1">
-          {[7, 14, 30].map((days) => (
-            <button
-              key={days}
-              onClick={() => setHorizonDays(days)}
-              style={{
-                fontSize: "12px",
-                fontWeight: 600,
-                padding: "4px 10px",
-                borderRadius: "8px",
-                border: "none",
-                cursor: "pointer",
-                transition: "all 0.15s",
-                background:
-                  horizonDays === days ? "var(--brand-600)" : "var(--muted)",
-                color:
-                  horizonDays === days ? "#fff" : "var(--heliox-text-secondary)",
-              }}
-            >
-              {days}d
-            </button>
-          ))}
+          <div role="group" aria-label="Days to forecast" className="segments">
+            {[7, 14, 30].map((days) => (
+              <button key={days} type="button" aria-pressed={horizonDays === days} onClick={() => setHorizonDays(days)}>
+                {days} days
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -321,7 +222,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
               style={{ color: "var(--brand-text)" }}
             />
             <p style={{ fontSize: "13px", color: "var(--heliox-text-muted)" }}>
-              Generating forecast…
+              Working out the forecast…
             </p>
           </div>
         </div>
@@ -337,13 +238,13 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
         <div
           className="rounded-xl p-6 text-center"
           style={{
-            background: "rgba(99,102,241,0.04)",
-            border: "1px solid rgba(99,102,241,0.1)",
+            background: "rgba(127, 84, 230,0.04)",
+            border: "1px solid rgba(127, 84, 230,0.1)",
           }}
         >
           <div
             className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl"
-            style={{ background: "rgba(99,102,241,0.1)" }}
+            style={{ background: "rgba(127, 84, 230,0.1)" }}
           >
             <BarChart3 className="h-6 w-6" style={{ color: "var(--brand-text)" }} />
           </div>
@@ -355,7 +256,7 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
               marginBottom: "6px",
             }}
           >
-            Unlock cost forecasting
+            Not enough history yet
           </h3>
           <p
             style={{
@@ -384,229 +285,46 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
       {/* ── Chart ──────────────────────── */}
       {!loading && !error && hasData && forecastData && (
         <>
-          {/* Updated at */}
-          <div
-            className="mb-4 flex items-center gap-1.5"
-            style={{ color: "var(--heliox-text-muted)" }}
-          >
-            <Calendar className="h-3.5 w-3.5" />
-            <span style={{ fontSize: "11px" }}>
-              Updated{" "}
-              {new Date(forecastData.metadata.forecast_generated_at).toLocaleDateString()}
-            </span>
-          </div>
-
-          {/* Area chart */}
-          <div className="mb-5">
-            <ResponsiveContainer width="100%" height={240}>
-              <AreaChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-                <defs>
-                  <linearGradient id="fcHistGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#7c3aed" stopOpacity={0.15} />
-                    <stop offset="100%" stopColor="#7c3aed" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="fcForeGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#c084fc" stopOpacity={0.2} />
-                    <stop offset="100%" stopColor="#c084fc" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-
-                <CartesianGrid
-                  strokeDasharray="3 4"
-                  stroke="var(--chart-grid)"
-                  vertical={false}
-                />
-
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 10, fill: "var(--heliox-text-muted)" }}
-                  axisLine={false}
-                  tickLine={false}
-                  interval="preserveStartEnd"
-                />
-
-                <YAxis
-                  tick={{ fontSize: 10, fill: "var(--heliox-text-muted)" }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) =>
-                    v >= 1_000_000
-                      ? `$${(v / 1_000_000).toFixed(1)}M`
-                      : v >= 1_000
-                      ? `$${(v / 1_000).toFixed(0)}k`
-                      : `$${v}`
-                  }
-                  width={44}
-                />
-
-                <Tooltip
-                  content={<CustomForecastTooltip />}
-                  cursor={{
-                    stroke: "rgba(99,102,241,0.2)",
-                    strokeWidth: 1,
-                    strokeDasharray: "4 4",
-                  }}
-                />
-
-                {forecastStartLabel && forecastEndLabel && (
-                  <ReferenceArea
-                    x1={forecastStartLabel}
-                    x2={forecastEndLabel}
-                    fill="rgba(196,181,253,0.08)"
-                    stroke="rgba(196,181,253,0.2)"
-                    strokeWidth={1}
-                  />
-                )}
-
-                {/* Confidence band upper */}
-                <Area
-                  type="monotone"
-                  dataKey="upper"
-                  stroke="none"
-                  fill="#f5f3ff"
-                  fillOpacity={0.6}
-                  name="Upper bound"
-                  activeDot={false}
-                  connectNulls
-                  legendType="none"
-                />
-                {/* Confidence band lower (whites it out) */}
-                <Area
-                  type="monotone"
-                  dataKey="lower"
-                  stroke="none"
-                  fill="var(--card)"
-                  name="Lower bound"
-                  activeDot={false}
-                  connectNulls
-                  legendType="none"
-                />
-
-                {/* Historical line */}
-                <Area
-                  type="monotone"
-                  dataKey="historical"
-                  stroke="#7c3aed"
-                  strokeWidth={2.5}
-                  fill="url(#fcHistGrad)"
-                  dot={false}
-                  activeDot={{ r: 4, fill: "#7c3aed", stroke: "#fff", strokeWidth: 2 }}
-                  name="Historical"
-                  connectNulls
-                />
-
-                {/* Forecast line */}
-                <Area
-                  type="monotone"
-                  dataKey="forecast"
-                  stroke="#c084fc"
-                  strokeWidth={2.5}
-                  strokeDasharray="6 4"
-                  fill="url(#fcForeGrad)"
-                  dot={false}
-                  activeDot={{ r: 4, fill: "#c084fc", stroke: "#fff", strokeWidth: 2 }}
-                  name="Forecast"
-                  connectNulls
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* Legend */}
-          <div className="mb-5 flex items-center gap-4">
-            <div className="flex items-center gap-1.5">
-              <span className="inline-block h-2 w-6 rounded" style={{ background: "#7c3aed" }} />
-              <span style={{ fontSize: "11px", color: "var(--heliox-text-muted)" }}>Historical</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span
-                className="inline-block h-0.5 w-6 rounded"
-                style={{
-                  background: "#c084fc",
-                  borderTop: "2px dashed #c084fc",
-                  height: "2px",
-                }}
+          <ResponsiveContainer width="100%" height={260}>
+            <ComposedChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
+              <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+              <XAxis
+                dataKey="date"
+                tickFormatter={(date: string) => dayLabel(date)}
+                tick={{ fontSize: 11, fill: "var(--heliox-text-muted)" }}
+                axisLine={{ stroke: "var(--border)" }}
+                tickLine={false}
+                minTickGap={36}
               />
-              <span style={{ fontSize: "11px", color: "var(--heliox-text-muted)" }}>Forecast</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span
-                className="inline-block h-3 w-3 rounded-sm"
-                style={{ background: "rgba(196,181,253,0.3)", border: "1px solid rgba(196,181,253,0.4)" }}
+              <YAxis
+                tick={{ fontSize: 11, fill: "var(--heliox-text-muted)" }}
+                tickFormatter={usdShort}
+                axisLine={false}
+                tickLine={false}
+                width={48}
               />
-              <span style={{ fontSize: "11px", color: "var(--heliox-text-muted)" }}>Confidence</span>
-            </div>
-          </div>
+              <Tooltip content={<CustomForecastTooltip />} cursor={{ stroke: "var(--heliox-text-muted)", strokeWidth: 1 }} />
+              <Area dataKey="range" stroke="none" fill="var(--brand-data)" fillOpacity={0.18} activeDot={false} isAnimationActive={false} />
+              <Line dataKey="historical" stroke="var(--brand-data)" strokeWidth={2} dot={false} isAnimationActive={false} />
+              <Line dataKey="forecast" stroke="var(--brand-data)" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+            </ComposedChart>
+          </ResponsiveContainer>
 
-          {/* ── Stats grid ──────────────── */}
-          <div className="mb-5 grid grid-cols-2 gap-2">
-            {[
-              {
-                label: "Method",
-                value:
-                  forecastData.forecast_method === "moving_average"
-                    ? "Moving Avg"
-                    : forecastData.forecast_method,
-              },
-              {
-                label: "Data points",
-                value: forecastData.metadata.historical_data_points.toString(),
-              },
-              {
-                label: "Last actual",
-                value: lastHistorical
-                  ? `$${lastHistorical.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
-                  : "—",
-              },
-              {
-                label: `Day ${horizonDays} forecast`,
-                value: nextDayForecast
-                  ? `$${nextDayForecast.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
-                  : "—",
-                accent:
-                  trend !== null
-                    ? trend > 5
-                      ? { color: "var(--danger-text)", bg: "rgba(239,68,68,0.06)" }
-                      : trend < -5
-                      ? { color: "var(--success-text)", bg: "rgba(16,185,129,0.06)" }
-                      : undefined
-                    : undefined,
-              },
-            ].map(({ label, value, accent }) => (
-              <div
-                key={label}
-                className="rounded-xl p-3"
-                style={{
-                  background: accent?.bg ?? "rgba(99,102,241,0.04)",
-                  border: `1px solid ${accent ? `color-mix(in srgb, ${accent.color} 13%, transparent)` : "rgba(99,102,241,0.1)"}`,
-                }}
-              >
-                <p
-                  style={{
-                    fontSize: "10px",
-                    fontWeight: 600,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                    color: accent?.color ?? "var(--brand-text)",
-                    marginBottom: "4px",
-                  }}
-                >
-                  {label}
-                </p>
-                <p
-                  style={{
-                    fontSize: "14px",
-                    fontWeight: 700,
-                    color: "var(--foreground)",
-                    fontVariantNumeric: "tabular-nums",
-                    letterSpacing: "-0.01em",
-                  }}
-                >
-                  {value}
-                </p>
-              </div>
-            ))}
-          </div>
+          <ul className="mb-5 mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+            <li className="flex items-center gap-2">
+              <span className="w-5 border-t-2" style={{ borderColor: "var(--brand-data)" }} />
+              Billed
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="w-5 border-t-2 border-dashed" style={{ borderColor: "var(--brand-data)" }} />
+              Forecast
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="h-3 w-5 rounded-[2px]" style={{ background: "color-mix(in srgb, var(--brand-data) 18%, transparent)" }} />
+              Likely range
+            </li>
+            <li className="ml-auto">From {forecastData.metadata.historical_data_points} days of spend</li>
+          </ul>
 
           {/* ── Runway section ──────────── */}
           <div
@@ -635,10 +353,10 @@ export default function ForecastCard({ onData }: { onData?: (data: ForecastData 
                       color: "var(--foreground)",
                     }}
                   >
-                    Runway Forecast
+                    Budget runway
                   </p>
                   <p style={{ fontSize: "11px", color: "var(--heliox-text-muted)" }}>
-                    Budget burn &amp; top cost drivers
+                    How long the monthly budget lasts, and what uses it
                   </p>
                 </div>
               </div>

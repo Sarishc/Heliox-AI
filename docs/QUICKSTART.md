@@ -124,6 +124,24 @@ Expected output:
 "status":"success"
 ```
 
+Jobs, so spend can be split by model and project. Sending a job again updates it:
+
+```bash
+curl -sf -X POST http://localhost:8000/api/v1/ingest/jobs \
+  -H "X-API-Key: $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"jobs":[
+        {"job_id":"run-1","model_name":"llama-70b","project":"search","provider":"aws","gpu_type":"a100",
+         "gpu_count":4,"status":"completed","start_time":"2026-01-01T01:00:00Z","end_time":"2026-01-01T09:00:00Z"}
+      ]}'
+```
+
+Expected output:
+
+```text
+"status":"success"
+```
+
 ### With the agent
 
 On a GPU machine the agent reads NVIDIA's management library and reports every interval. `--mock`

@@ -32,7 +32,7 @@ class SelfOptimizingAdvisor:
         if end_date is None:
             end_date = date.today()
         if start_date is None:
-            start_date = end_date - timedelta(days=30)
+            start_date = end_date - timedelta(days=29)  # 30 days, both ends included
 
         actions: List[Dict] = []
         for group in measure_idle_waste(self.db, team_id, start_date, end_date).groups:

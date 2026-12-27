@@ -176,11 +176,6 @@ function IntegrationsContent() {
       <PageHeader
         title="Integrations"
         description="Connect cloud providers to automatically import cost data"
-        breadcrumbs={[
-          { label: "Home", href: "/" },
-          { label: "Settings", href: "/settings" },
-          { label: "Integrations" },
-        ]}
       />
 
       {loadFailure ? (
@@ -367,13 +362,13 @@ function IntegrationCard({
   comingSoon?: boolean;
 }) {
   const providerLogos: Record<string, string> = {
-    aws: "☁️",
-    aws_cost_explorer: "☁️",
-    gcp_billing_bigquery: "🌐",
-    azure: "🔷",
-    azure_cost_management: "🔷",
-    kubernetes: "☸️",
-    datadog: "🐕",
+    aws: "AWS",
+    aws_cost_explorer: "AWS",
+    gcp_billing_bigquery: "GCP",
+    azure: "Az",
+    azure_cost_management: "Az",
+    kubernetes: "K8s",
+    datadog: "DD",
   };
 
   return (
@@ -383,8 +378,11 @@ function IntegrationCard({
     >
       <CardContent className="p-6">
         <div className="flex items-start justify-between mb-4">
-          <div className="text-3xl">
-            {providerLogos[integration.provider as keyof typeof providerLogos] || "🔌"}
+          <div
+            aria-hidden="true"
+            className="flex h-10 w-10 items-center justify-center rounded-md border border-border bg-muted text-[13px] font-semibold text-foreground"
+          >
+            {providerLogos[integration.provider] ?? integration.display_name?.slice(0, 2)}
           </div>
           {isConnected ? (
             <Badge variant="success" size="sm">

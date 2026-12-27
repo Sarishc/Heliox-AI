@@ -51,8 +51,8 @@ function VerifyEmailContent() {
       <div className="text-center">
         {status === "pending" && (
           <>
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-violet-500/30 bg-violet-500/10">
-              <Loader2 className="h-6 w-6 animate-spin text-violet-300" />
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-brand-500/30 bg-brand-500/10">
+              <Loader2 className="h-6 w-6 animate-spin text-brand-300" />
             </div>
             <h2 className="auth-title mt-6">Verifying your email</h2>
             <p className="auth-subtitle">This should only take a moment.</p>

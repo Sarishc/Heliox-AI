@@ -179,3 +179,9 @@ export function lastDays(count: number, now = new Date()): { start: string; end:
   const iso = (at: number) => new Date(at).toISOString().slice(0, 10);
   return { start: iso(now.getTime() - (count - 1) * DAY_MS), end: iso(now.getTime()) };
 }
+
+/** What a project's cost rests on: its jobs, or the GPU-hours the agent measured. */
+export function projectDetail({ jobs, gpuHours }: { jobs: number; gpuHours: number }): string {
+  if (jobs > 0) return `${jobs} ${jobs === 1 ? "job" : "jobs"}`;
+  return `${gpuHours.toLocaleString("en-US", { maximumFractionDigits: 1 })} GPU-hours`;
+}

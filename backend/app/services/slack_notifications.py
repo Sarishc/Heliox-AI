@@ -976,7 +976,7 @@ async def send_team_notice(db: Session, team_id: UUID, *, title: str, lines: Lis
             "text": {"type": "plain_text", "text": "Review in Heliox"},
             "url": url,
         }
-        blocks = [
+        blocks: List[Dict[str, Any]] = [
             {"type": "header", "text": {"type": "plain_text", "text": title}},
             {"type": "section", "text": {"type": "plain_text", "text": "\n".join(lines)}},
             {"type": "actions", "elements": [button]},

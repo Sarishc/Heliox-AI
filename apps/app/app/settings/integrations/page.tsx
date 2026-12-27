@@ -26,6 +26,8 @@ import { Modal, ConfirmDialog } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { fetchJson } from "@/lib/api";
 
+import { GUIDES } from "@/components/AccessNeeded";
+
 // Existing forms
 import CostCsvUploadCard from "@/components/CostCsvUploadCard";
 import AWSIntegrationForm from "@/components/AWSIntegrationForm";
@@ -216,12 +218,23 @@ function IntegrationsContent() {
               integration={{
                 provider: "kubernetes",
                 display_name: "Kubernetes",
-                description: "Monitor GPU usage from Kubernetes clusters",
-                enabled: false,
+                description: "Measure how busy your GPUs are, also when pods share them",
+                enabled: true,
                 config_schema: {},
               }}
               isConnected={false}
-              comingSoon
+              guide={`${GUIDES}/shared-gpus.md`}
+            />
+            <IntegrationCard
+              integration={{
+                provider: "slurm",
+                display_name: "Slurm",
+                description: "Split spend by job and account from Slurm's accounting",
+                enabled: true,
+                config_schema: {},
+              }}
+              isConnected={false}
+              guide={`${GUIDES}/slurm.md`}
             />
             <IntegrationCard
               integration={{
@@ -381,11 +394,14 @@ function IntegrationCard({
   isConnected,
   onConnect,
   comingSoon = false,
+  guide,
 }: {
   integration: AvailableIntegration;
   isConnected: boolean;
   onConnect?: () => void;
   comingSoon?: boolean;
+  /** Set up on your own machines, by following this guide */
+  guide?: string;
 }) {
   const providerLogos: Record<string, string> = {
     aws: "AWS",
@@ -396,6 +412,7 @@ function IntegrationCard({
     coreweave: "CW",
     azure_cost_management: "Az",
     kubernetes: "K8s",
+    slurm: "Sl",
     datadog: "DD",
   };
 
@@ -435,7 +452,19 @@ function IntegrationCard({
           {integration.description}
         </p>
 
-        {!isConnected && !comingSoon && (
+        {guide && (
+          <a
+            href={guide}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Setup guide for ${integration.display_name}`}
+            className="flex items-center justify-center gap-2 rounded-full border border-border px-3 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500"
+          >
+            <ExternalLink aria-hidden="true" className="h-4 w-4" />
+            Setup guide
+          </a>
+        )}
+        {!isConnected && !comingSoon && !guide && (
           <Button
             variant="outline"
             size="sm"

@@ -30,7 +30,7 @@ import {
   seriesOf,
   type SpendForecast,
   timelineOf,
-  usd,
+  usd, projectDetail
 } from "@/lib/overview";
 
 interface HeadlineFigure {
@@ -352,14 +352,14 @@ function DashboardContent() {
         <Card>
           <CardHeader>
             <CardTitle>Top projects</CardTitle>
-            <CardDescription>Spend shared between jobs by hours and GPU count</CardDescription>
+            <CardDescription>Spend shared by the GPU-hours each one used</CardDescription>
           </CardHeader>
           <CardContent>
             {!data ? (
               <BarListSkeleton />
             ) : data.projects.length === 0 ? (
               <p className="py-10 text-center text-sm text-muted-foreground">
-                No jobs in this period. Send jobs with a project name to see what each project costs.
+                No projects in this period. Send jobs with a project name to see what each project costs.
               </p>
             ) : (
               <BarList
@@ -368,7 +368,7 @@ function DashboardContent() {
                   id: p.id,
                   name: p.project ?? "No project",
                   value: p.cost,
-                  detail: `${p.jobs} ${p.jobs === 1 ? "job" : "jobs"}`,
+                  detail: projectDetail(p),
                 }))}
               />
             )}

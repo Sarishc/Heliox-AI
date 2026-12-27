@@ -1,4 +1,4 @@
-const GUIDES = "https://github.com/Sarishc/Heliox-AI/blob/main/docs/integrations";
+export const GUIDES = "https://github.com/Sarishc/Heliox-AI/blob/main/docs/integrations";
 
 const ACCESS = {
   nebius: (

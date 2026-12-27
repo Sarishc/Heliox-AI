@@ -48,6 +48,18 @@ count of Deployments and StatefulSets in those namespaces. Protect a workload wi
 annotation `heliox.ai/auto-stop: "never"`. The GPUs stop costing money once your
 cluster autoscaler removes the empty machine; Heliox counts a saving only from then on.
 
+### Shared GPUs (optional)
+
+NVML can't say how busy a GPU is once it is split with MIG. Pass
+`--dcgm-url http://localhost:9400/metrics` (chart: `agent.dcgmUrl`) to read NVIDIA's DCGM
+exporter on the same machine. On Kubernetes this also splits GPU-hours by namespace. See
+[the guide](../docs/integrations/shared-gpus.md).
+
+### Slurm (optional)
+
+`heliox_slurm.py` reports GPU jobs from Slurm's accounting. See
+[the guide](../docs/integrations/slurm.md).
+
 ### Run locally (mock mode)
 ```
 pip install -r agent/requirements.txt

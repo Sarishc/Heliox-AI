@@ -8,7 +8,7 @@ import { LoadError } from "@/components/ui/LoadError";
 import { useLoad } from "@/hooks/useLoad";
 import { fetchJson } from "@/lib/api";
 import { generateDemoCostByModel, generateTopProjects, isDemoMode } from "@/lib/demoData";
-import { usd } from "@/lib/overview";
+import { projectDetail, usd } from "@/lib/overview";
 
 interface ModelCost {
   model_name: string;
@@ -19,6 +19,7 @@ interface ProjectCost {
   id: string;
   project: string | null;
   cost: number;
+  gpuHours: number;
   jobs: number;
 }
 
@@ -42,7 +43,7 @@ const SOURCES = {
       const items = isDemoMode()
         ? generateTopProjects()
         : await fetchJson<ProjectCost[]>(`/api/v1/costs/top-projects?start_date=${start}&end_date=${end}`);
-      return items.map((p) => ({ id: p.id, name: p.project ?? "No project", value: p.cost, detail: jobs(p.jobs) }));
+      return items.map((p) => ({ id: p.id, name: p.project ?? "No project", value: p.cost, detail: projectDetail(p) }));
     },
   },
 };

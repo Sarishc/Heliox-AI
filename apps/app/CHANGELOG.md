@@ -10,6 +10,7 @@ Leave out internal work and security details.
 
 - **See your profit per customer.** Send your AI requests with a customer ID and enter what each customer pays. Heliox shares out your GPU bill and API model costs, and puts customers that lose you money at the top.
 - **Stop idle GPUs with one click.** When GPUs sit idle, Heliox asks in Slack or by email. A team admin approves, the workload is scaled to zero in your cluster, and you can start it again any time. It is off until you turn it on.
+- **Shared GPUs and Slurm.** Heliox measures GPUs that are split with MIG or shared by several pods, and splits their cost between Kubernetes namespaces. On Slurm, it reads your jobs and splits spend by job and account.
 - **See which prepaid GPUs go unused.** The reservations page shows what each day of a GPU reservation was used for. Heliox warns you by Slack or email when one sits unused, and before it ends.
 - **Connect Nebius and CoreWeave.** Heliox imports their GPU costs every hour. For any other cloud, upload its bill in the FOCUS format on the integrations page.
 - **A new look.** The overview has a daily spend line that runs on into the forecast, and a calendar that shows which days cost the most. Every page follows, on dark and light.

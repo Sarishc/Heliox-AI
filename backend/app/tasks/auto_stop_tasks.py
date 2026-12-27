@@ -37,7 +37,8 @@ def auto_stop_tick() -> dict:
                     )
                     .all()
                 )
-                if unsent and asyncio.run(send_stop_requests(db, team_id, unsent)):
+                told: bool = asyncio.run(send_stop_requests(db, team_id, unsent)) if unsent else False
+                if told:
                     for request in unsent:
                         request.notified_at = auto_stop.utcnow()
                     db.commit()

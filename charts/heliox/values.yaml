@@ -150,7 +150,12 @@ agent:
   ## Polling interval in seconds between metric reports
   interval: 60
 
-  ## Cloud provider (aws, gcp, azure, on-prem); empty = detect from instance metadata
+  ## NVIDIA DCGM exporter on the same node. Needed to measure GPUs that are split with MIG, and to split
+  ## GPU-hours by namespace. $(NODE_IP) is the node's address, e.g. http://$(NODE_IP):9400/metrics
+  ## See docs/integrations/shared-gpus.md
+  dcgmUrl: ""
+
+  ## Cloud provider (aws, gcp, azure, nebius, coreweave, on-prem, ...); empty = detect from instance metadata
   provider: ""
 
   ## Also send cost estimates from the agent's built-in price table.

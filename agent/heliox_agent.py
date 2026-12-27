@@ -21,9 +21,11 @@ import sys
 import time
 from collections import deque
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import requests
+
+from dcgm import DcgmSource, Share, shares_of
 
 METADATA_TIMEOUT_SECONDS = 0.5
 IDLE_PERCENT = 1.0  # at or below this a sample counts as idle
@@ -60,8 +62,8 @@ def normalize_gpu_name(name: str) -> str:
 
 
 class NvmlReader:
-    def __init__(self, pynvml):
-        self._nvml = pynvml
+    def __init__(self, pynvml, dcgm: Optional[DcgmSource] = None):
+        self._nvml, self._dcgm = pynvml, dcgm
         self.gpu_count = pynvml.nvmlDeviceGetCount()
         self._unreadable: set = set()  # told about once, not at every sample
         self._handles = [
@@ -72,23 +74,36 @@ class NvmlReader:
             raise AgentError("NVML found no GPUs on this node")
         self._types = [normalize_gpu_name(decode_gpu_name(pynvml.nvmlDeviceGetName(h))) for h in self._handles]
 
+        self._uuids = [decode_gpu_name(pynvml.nvmlDeviceGetUUID(h)) for h in self._handles] if dcgm else []
+
     def read(self) -> List[Dict]:
-        """GPUs whose utilization can't be read (a GPU split with MIG, for one) are left out, not sent as idle."""
+        """GPUs whose utilization can't be read (one split with MIG, without DCGM) are left out, not sent as idle."""
         readings = []
+        known = self._dcgm.gpus(time.monotonic()) if self._dcgm else {}
         for i, handle in enumerate(self._handles):
             try:
                 busy = float(self._nvml.nvmlDeviceGetUtilizationRates(handle).gpu)
+                problem = ""
             except self._nvml.NVMLError as e:
+                busy, problem = None, str(e)
+            shares = shares_of(known.get(self._uuids[i]) if self._dcgm else None, self._types[i], busy)
+            if shares is None:
                 if i not in self._unreadable:
                     self._unreadable.add(i)
                     print(
-                        f"[heliox-agent] GPU {i} ({self._types[i]}) doesn't report utilization, so it isn't measured: {e}",
+                        f"[heliox-agent] GPU {i} ({self._types[i]}) doesn't report utilization, so it isn't measured. {problem}",
                         flush=True,
                     )
                 continue
             self._unreadable.discard(i)
             readings.append(
-                {"index": i, "gpu_type": self._types[i], "utilization": busy}
+                {
+                    "index": i,
+                    "gpu_type": self._types[i],
+                    # The busiest part decides whether the machine is idle: a small part must not be averaged away
+                    "utilization": max(share.busy for share in shares),
+                    "shares": shares,
+                }
             )
         return readings
 
@@ -105,7 +120,7 @@ class MockReader:
         return [{"index": 0, "gpu_type": "mock-gpu", "utilization": self._utilization}]
 
 
-def open_reader(mock: bool, mock_utilization: float = 50.0):
+def open_reader(mock: bool, mock_utilization: float = 50.0, dcgm: Optional[DcgmSource] = None):
     """Return a GPU reader. Without --mock, a missing or broken NVML is fatal."""
     if mock:
         return MockReader(mock_utilization)
@@ -120,37 +135,41 @@ def open_reader(mock: bool, mock_utilization: float = 50.0):
             f"NVML failed to initialize ({exc}). Is the NVIDIA driver visible to this container? "
             "On Kubernetes, use the NVIDIA container runtime with NVIDIA_VISIBLE_DEVICES=all."
         ) from exc
-    return NvmlReader(pynvml)
+    return NvmlReader(pynvml, dcgm)
 
 
 # ── Turning samples into busy GPU-hours ────────────────────────────────────────
 
 
 class IntervalAccumulator:
-    """Collects utilization samples per GPU and converts them to busy GPU-hours."""
+    """Collects utilization samples per GPU, and per project that shares it, and converts them to GPU-hours."""
 
     def __init__(self):
-        self._samples: Dict[int, List[float]] = {}
+        self._samples: Dict[int, List[List[Share]]] = {}
         self._types: Dict[int, str] = {}
 
     def add(self, samples: List[Dict]) -> None:
         for s in samples:
-            self._samples.setdefault(s["index"], []).append(s["utilization"])
+            shares = s.get("shares") or [Share(None, 1.0, s["utilization"])]
+            self._samples.setdefault(s["index"], []).append(shares)
             self._types[s["index"]] = s["gpu_type"]
 
     def flush(self, elapsed_seconds: float) -> List[Dict]:
         result = []
-        for index, values in sorted(self._samples.items()):
-            avg_utilization = sum(values) / len(values)
-            busy_hours = (avg_utilization / 100.0) * (elapsed_seconds / 3600.0)
+        for index, samples in sorted(self._samples.items()):
+            hours = elapsed_seconds / 3600.0 / len(samples)
+            by_project: Dict[Optional[str], Tuple[float, float]] = {}
+            for share in (share for shares in samples for share in shares):
+                busy, held = by_project.get(share.project, (0.0, 0.0))
+                by_project[share.project] = (busy + share.size * share.busy / 100.0, held + share.size)
             # The GPU was present and powered for the whole interval: that's the paid capacity
-            result.append(
-                {
+            for project, (busy, held) in sorted(by_project.items(), key=lambda item: item[0] or ""):
+                entry = {
                     "gpu_type": self._types[index],
-                    "gpu_hours": round(busy_hours, 6),
-                    "allocated_gpu_hours": round(elapsed_seconds / 3600.0, 6),
+                    "gpu_hours": round(busy * hours, 6),
+                    "allocated_gpu_hours": round(held * hours, 6),
                 }
-            )
+                result.append({**entry, "project": project} if project else entry)
         self._samples.clear()
         return result
 
@@ -198,7 +217,8 @@ def build_usage_payload(gpu_hours: List[Dict], provider: str, tags: Dict, now: d
                 "gpu_type": g["gpu_type"],
                 "gpu_hours": g["gpu_hours"],
                 "allocated_gpu_hours": g["allocated_gpu_hours"],
-                "tags": tags,
+                # The namespace that holds the GPU, unless the agent was given a project
+                "tags": {"project": g["project"], **tags} if g.get("project") else tags,
             }
             for g in gpu_hours
         ]
@@ -232,8 +252,13 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--sample-seconds", type=int, default=5, help="Seconds between GPU samples (default 5)")
     parser.add_argument(
         "--provider",
-        choices=["aws", "gcp", "azure", "on-prem"],
-        help="Cloud provider; auto-detected from instance metadata when omitted",
+        type=lambda name: name.strip().lower(),
+        help="Cloud provider as on your bill (aws, gcp, azure, nebius, coreweave, on-prem, ...); auto-detected from instance metadata when omitted",
+    )
+    parser.add_argument(
+        "--dcgm-url",
+        help="NVIDIA DCGM exporter on this machine, e.g. http://localhost:9400/metrics. Needed to measure GPUs that "
+        "are split with MIG; on Kubernetes it also splits GPU-hours by namespace",
     )
     parser.add_argument("--mock", action="store_true", help="Report a fake GPU instead of reading NVML")
     parser.add_argument("--mock-utilization", type=float, default=50.0, help="With --mock: how busy the fake GPU is")
@@ -352,7 +377,7 @@ class Outbox:
 def run(args: argparse.Namespace, env: Dict[str, str]) -> None:
     api_key = load_api_key(env, args.api_key_file)
     tags = build_tags(args, env)
-    reader = open_reader(args.mock, args.mock_utilization)
+    reader = open_reader(args.mock, args.mock_utilization, DcgmSource(args.dcgm_url) if args.dcgm_url else None)
     http = requests.Session()
     provider = resolve_provider(args, http)
     base = args.endpoint.rstrip("/")

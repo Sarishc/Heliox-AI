@@ -13,21 +13,20 @@ may be work that nobody reported, so it is shown but never alerted on. A day wit
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Dict, List, Optional, Tuple
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.gpu_names import card_in, is_gpu
 from app.integrations.focus import Charges
 from app.models.cost import UsageSnapshot
 from app.models.gpu_reservation import GpuReservation, ReservationDay
-from app.models.job import Job
 from app.models.team import Team
-from app.services.gpu_cost_attribution import _by_day_and_gpu, resource_key
+from app.services.gpu_cost_attribution import _by_day_and_gpu, job_hours_by_day, resource_key
 from app.services.sample_data import clear_sample_data
 
 ALERT_DAYS = 7
@@ -189,24 +188,10 @@ def _measure(
 def _job_hours(db: Session, team_id: UUID, keys: set, start: date, end: date) -> Dict[Tuple[date, Key], float]:
     """GPU-hours of reported jobs per day."""
     hours: Dict[Tuple[date, Key], float] = defaultdict(float)
-    if not keys:
-        return hours
-    now = datetime.now(timezone.utc)
-    first = datetime.combine(start, time(0), tzinfo=timezone.utc)
-    last = datetime.combine(end + timedelta(days=1), time(0), tzinfo=timezone.utc)
-    rows = select(Job.provider, Job.gpu_type, Job.gpu_count, Job.start_time, Job.end_time).where(
-        Job.team_id == team_id, Job.start_time < last, or_(Job.end_time.is_(None), Job.end_time > first)
-    )
-    for provider, gpu_type, count, begun, ended in db.execute(rows):
-        key = resource_key(provider, gpu_type)
-        if key not in keys or begun is None:
-            continue
-        at, until = max(_aware(begun), first), min(_aware(ended) if ended else now, last)
-        while at < until:
-            midnight = datetime.combine(at.date() + timedelta(days=1), time(0), tzinfo=timezone.utc)
-            stop = min(midnight, until)
-            hours[(at.date(), key)] += (stop - at).total_seconds() / 3600 * (count or 1)
-            at = stop
+    if keys:
+        for (day, provider, gpu_type), _, job_hours in job_hours_by_day(db, team_id, start, end):
+            if (provider, gpu_type) in keys:
+                hours[(day, (provider, gpu_type))] += job_hours
     return hours
 
 

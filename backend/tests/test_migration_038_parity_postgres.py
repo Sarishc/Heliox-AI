@@ -165,8 +165,8 @@ PRE_EXISTING_DRIFT = {
         "character varying(50) notnull=true generated= default=-",
     ),
     ("enum", "integrationprovider"): (
-        "aws,gcp,azure,stripe,sso_google,sso_okta,slack,custom,gcp_billing_bigquery",
-        "aws,gcp,gcp_billing_bigquery,azure,stripe,sso_google,sso_okta,slack,custom",
+        "aws,gcp,azure,stripe,sso_google,sso_okta,slack,custom,gcp_billing_bigquery,nebius,coreweave",
+        "aws,gcp,gcp_billing_bigquery,azure,nebius,coreweave,stripe,sso_google,sso_okta,slack,custom",
     ),
     ("enum", "billingplan"): ("free,starter,growth,enterprise", None),
     ("enum", "oauthprovider"): ("google,github,microsoft,okta", None),

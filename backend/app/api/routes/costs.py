@@ -458,7 +458,7 @@ def import_cost_csv(
     try:
         if is_focus(next(csv.reader(io.StringIO(text)), [])):
             charges = read_focus(text)
-            records, rejected = _focus_rows(charges), []
+            records, rejected = _focus_rows(charges), list[CsvRowError]()
             save_from_bill(db, team_id, charges, before=datetime.now(timezone.utc).date())
         else:
             records, rejected = CostIngestionService.parse_csv_rows(text)

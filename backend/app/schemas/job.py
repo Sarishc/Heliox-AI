@@ -56,6 +56,13 @@ class JobBase(BaseModel):
         description="GPUs the job runs on, all nodes together. A job that doesn't say counts as one.",
     )
 
+    gpu_share: Optional[float] = Field(
+        None,
+        gt=0,
+        le=1,
+        description="The part of each GPU the job holds, if it shares them: 0.5 is half. Leave it out for whole GPUs.",
+    )
+
     job_type: Optional[str] = Field(None, max_length=100, description="Job type (e.g., training, inference)")
 
     environment: Optional[str] = Field(None, max_length=100, description="Environment (e.g., prod, staging, dev)")
@@ -125,6 +132,7 @@ class JobUpdate(BaseModel):
     gpu_type: Optional[str] = Field(None, min_length=1, max_length=100)
     provider: Optional[str] = Field(None, min_length=1, max_length=100)
     gpu_count: Optional[int] = Field(None, ge=1, le=MAX_JOB_GPUS)
+    gpu_share: Optional[float] = Field(None, gt=0, le=1)
     project: Optional[str] = Field(None, max_length=120)
     start_time: Optional[datetime] = None
     end_time: Optional[datetime] = None

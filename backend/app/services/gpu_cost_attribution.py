@@ -11,7 +11,10 @@ Attribution
     provider and GPU type.
     Jobs spanning midnight are split across days. Spend with no matching jobs
     is "unattributed", so models + unattributed always equals total spend.
-    A job that doesn't report its GPU count counts as one GPU.
+    A job that doesn't report its GPU count counts as one GPU, and one that shares
+    its GPUs counts for its part of them.
+    Between projects, spend that no job explains is split by the GPU-hours that the
+    agent measured per project, such as a Kubernetes namespace.
 
 Idle waste
     For each (day, provider, gpu_type): idle = cost x (1 - busy / allocated),
@@ -78,7 +81,7 @@ def jobs_between(db: Session, team_id: UUID, start: date, end: date) -> List[Row
             Job.job_type,
             Job.start_time,
             Job.end_time,
-            func.coalesce(Job.gpu_count, 1).label("gpus"),
+            (func.coalesce(Job.gpu_count, 1) * func.coalesce(Job.gpu_share, 1.0)).label("gpus"),
         )
         .filter(
             Job.team_id == team_id,
@@ -166,9 +169,16 @@ def attribute_cost_by_model(
 def attribute_cost_by_project(
     db: Session, team_id: UUID, start: date, end: date, now: Optional[datetime] = None
 ) -> List[ProjectCost]:
-    """The same split between the projects that jobs name, most expensive first."""
+    """The same split between the projects that jobs or the agent name, most expensive first."""
     projects, _, _ = _attribute(
-        db, team_id, start, end, lambda job: (job.project or "").strip() or None, ProjectCost, now
+        db,
+        team_id,
+        start,
+        end,
+        lambda job: (job.project or "").strip() or None,
+        ProjectCost,
+        now,
+        measured=_measured_project_hours(db, team_id, start, end),
     )
     return sorted(projects, key=lambda p: (-p.cost_usd, p.project or ""))
 
@@ -181,7 +191,39 @@ def attribute_cost_by(
     return {share.name: share for share in shares}
 
 
-def _attribute(db: Session, team_id: UUID, start: date, end: date, name_of: Callable, share: Callable, now) -> tuple:
+def _measured_project_hours(
+    db: Session, team_id: UUID, start: date, end: date
+) -> Dict[Key, Dict[Optional[str], float]]:
+    """GPU-hours the agent saw each project hold; None is what no project held."""
+    rows = (
+        db.query(
+            UsageSnapshot.date,
+            UsageSnapshot.provider,
+            UsageSnapshot.gpu_type,
+            UsageSnapshot.project,
+            func.sum(UsageSnapshot.allocated_gpu_hours),
+        )
+        .filter(UsageSnapshot.team_id == team_id, UsageSnapshot.date >= start, UsageSnapshot.date <= end)
+        .group_by(UsageSnapshot.date, UsageSnapshot.provider, UsageSnapshot.gpu_type, UsageSnapshot.project)
+    )
+    found: Dict[Key, Dict[Optional[str], float]] = defaultdict(lambda: defaultdict(float))
+    for day, provider, gpu_type, project, hours in rows:
+        # Ingestion stores a missing project as "unknown"
+        name = None if _norm(project) in ("", "unknown") else project.strip()
+        found[(day, *resource_key(provider, gpu_type))][name] += float(hours or 0)
+    return found
+
+
+def _attribute(
+    db: Session,
+    team_id: UUID,
+    start: date,
+    end: date,
+    name_of: Callable,
+    share: Callable,
+    now,
+    measured: Optional[Dict[Key, Dict[Optional[str], float]]] = None,
+) -> tuple:
     """One `share` for each name jobs have, the spend that no job explains, and all spend."""
     now = _naive_utc(now or datetime.now(timezone.utc))
     window_start = datetime.combine(start, time.min)
@@ -210,7 +252,16 @@ def _attribute(db: Session, team_id: UUID, start: date, end: date, name_of: Call
         by_name = seconds.get(key)
         total_seconds = sum(by_name.values()) if by_name else 0.0
         if total_seconds <= 0:
-            unattributed += cost
+            held = (measured or {}).get(key, {})
+            total_hours = sum(held.values())
+            explained = 0.0
+            for name, hours in held.items():
+                if name is not None and hours > 0:
+                    entry = shares.setdefault(name, share(name))
+                    entry.cost_usd += cost * hours / total_hours
+                    entry.gpu_hours += hours
+                    explained += cost * hours / total_hours
+            unattributed += cost - explained
             continue
         for name, name_seconds in by_name.items():
             shares[name].cost_usd += cost * name_seconds / total_seconds

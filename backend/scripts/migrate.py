@@ -23,10 +23,17 @@ sys.path.insert(0, str(backend_dir))
 
 from alembic import command
 from alembic.config import Config
+from sqlalchemy.engine import make_url
 from app.core.config import get_settings
 from app.core.db import check_db_connection
 
 settings = get_settings()
+
+
+def where(database_url: str) -> str:
+    """Server and database name only: this output ends up in deploy logs."""
+    url = make_url(database_url)
+    return f"{url.host}:{url.port or 5432}/{url.database}"
 
 
 def main():
@@ -58,11 +65,11 @@ def main():
     print("Checking database connection...")
     if not check_db_connection():
         print("ERROR: Database connection failed!")
-        print(f"Check DATABASE_URL: {settings.DATABASE_URL[:50]}...")
+        print(f"Check DATABASE_URL, which points at {where(settings.DATABASE_URL)}")
         sys.exit(1)
     print("✓ Database connection OK")
     print(f"Environment: {settings.ENV}")
-    print(f"Database URL: {settings.DATABASE_URL.split('@')[-1] if '@' in settings.DATABASE_URL else 'hidden'}")
+    print(f"Database: {where(settings.DATABASE_URL)}")
     print()
     
     if args.current:

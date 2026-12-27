@@ -8,6 +8,7 @@ from app.models.budget import BudgetPolicy, BudgetEvent
 from app.models.base import Base, TimestampMixin, UUIDMixin
 from app.models.cost import CostSnapshot, UsageSnapshot
 from app.models.auto_stop import AutoStopSettings, GpuNode, GpuWorkload, StopRequest
+from app.models.gpu_reservation import GpuReservation, ReservationDay
 from app.models.customer_margin import CustomerRevenue, ModelPrice
 from app.models.business_metric import BusinessMetric
 from app.models.experiment import Experiment, ExperimentAssignment, ExperimentResult
@@ -55,6 +56,8 @@ from app.models.cost_ledger import (
 
 # Export all models for easy importing
 __all__ = [
+    "GpuReservation",
+    "ReservationDay",
     "Base",
     "TimestampMixin",
     "UUIDMixin",

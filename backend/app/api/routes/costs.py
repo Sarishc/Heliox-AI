@@ -20,12 +20,13 @@ from app.core.gpu_names import canonical_gpu, is_gpu
 from app.core.tenant import get_effective_team_id
 from app.core.usage_tracking import record_api_usage
 from app.crud import cost_snapshot as crud_cost
-from app.integrations.focus import is_focus, read_text as read_focus
+from app.integrations.focus import Charges, is_focus, read_text as read_focus
 from app.models.cost import CostSnapshot as CostSnapshotModel
 from app.models.team_api_key import TeamAPIKey
 from app.schemas.cost import CostSnapshot, CostSnapshotCreate
 from app.services.cost_ingestion import CostDataRecord, CostIngestionService, CsvRowError
 from app.services.gpu_cost_attribution import attribute_cost_by_project, measure_idle_waste
+from app.services.reservations import save_from_bill
 from app.services.sample_data import clear_sample_data
 from pydantic import BaseModel
 from app.services.activation import record as record_activation
@@ -406,9 +407,8 @@ def create_cost_snapshot(
     return snapshot
 
 
-def _focus_rows(text: str) -> List[tuple[int, CostDataRecord]]:
+def _focus_rows(charges: Charges) -> List[tuple[int, CostDataRecord]]:
     """A FOCUS bill added up per finished day and GPU type, for import like any other CSV."""
-    charges = read_focus(text)
     refuse = charges.currencies - {"USD"}
     if refuse:
         raise ValueError(f"The file has amounts in {', '.join(sorted(refuse)) or 'an unknown currency'}. {REFUSED}.")
@@ -457,7 +457,9 @@ def import_cost_csv(
 
     try:
         if is_focus(next(csv.reader(io.StringIO(text)), [])):
-            records, rejected = _focus_rows(text), []
+            charges = read_focus(text)
+            records, rejected = _focus_rows(charges), []
+            save_from_bill(db, team_id, charges, before=datetime.now(timezone.utc).date())
         else:
             records, rejected = CostIngestionService.parse_csv_rows(text)
     except ValueError as exc:

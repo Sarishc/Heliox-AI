@@ -40,6 +40,7 @@ from app.api.routes import (
     health,
     inference,
     auto_stop,
+    reservations,
     margins,
     events,
     reconciliation,
@@ -98,6 +99,7 @@ api_router.include_router(invites.router, prefix="/invite", tags=["Invites"])
 api_router.include_router(health.router, tags=["Health"])
 api_router.include_router(inference.router, prefix="/inference", tags=["Inference Tracking"])
 api_router.include_router(auto_stop.router, prefix="/auto-stop", tags=["Auto-stop"])
+api_router.include_router(reservations.router, prefix="/reservations", tags=["Reservations"])
 api_router.include_router(auto_stop.cluster_router, prefix="/ingest", tags=["Auto-stop"])
 api_router.include_router(margins.router, prefix="/margins", tags=["Customer Margins"])
 api_router.include_router(events.router, prefix="/events", tags=["Real-time Events"])

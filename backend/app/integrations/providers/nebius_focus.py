@@ -30,6 +30,7 @@ from app.integrations.base import (
 from app.integrations.daily_costs import SyncProgress, save_daily_costs
 from app.integrations.focus import Charges, FocusError, open_csv
 from app.integrations.registry import integration_registry
+from app.services.reservations import save_from_bill
 
 logger = logging.getLogger(__name__)
 
@@ -146,6 +147,7 @@ class NebiusIntegration(IntegrationBase):
         costs = {(day, gpu): cost for (_, day, gpu), cost in charges.daily_costs().items()}
         db = next(get_db())
         try:
+            save_from_bill(db, UUID(team_id), charges, before=end)
             return save_daily_costs(
                 db,
                 progress,

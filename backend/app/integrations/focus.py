@@ -51,6 +51,7 @@ class Charge:
     cost: Decimal
     currency: str
     counted: bool
+    usage: bool = True
     commitment_id: Optional[str] = None
     commitment_name: Optional[str] = None
     unused: bool = False
@@ -185,6 +186,7 @@ def read_charge(row: Row) -> Charge:
         cost=_money(row),
         currency=(row.get("BillingCurrency") or "").strip().upper(),
         counted=(row.get("ChargeCategory") or "").strip().lower() in COUNTED,
+        usage=(row.get("ChargeCategory") or "").strip().lower() == "usage",
         commitment_id=commitment,
         commitment_name=row.get("CommitmentDiscountName") or None,
         unused=(status or "").strip().lower() == "unused",

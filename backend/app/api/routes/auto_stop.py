@@ -216,9 +216,7 @@ class SyncIn(BaseModel):
 
 
 @cluster_router.post("/auto-stop/sync", summary="The controller's report; answers with approved work")
-def sync(
-    report: SyncIn, db: Session = Depends(get_db), api_key: TeamAPIKey = Depends(verify_team_api_key)
-) -> Any:
+def sync(report: SyncIn, db: Session = Depends(get_db), api_key: TeamAPIKey = Depends(verify_team_api_key)) -> Any:
     team_id = get_effective_team_id(api_key)
     clear_sample_data(db, team_id)
     for result in report.results:

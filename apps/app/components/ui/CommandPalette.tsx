@@ -24,6 +24,7 @@ import {
   HandCoins,
   PiggyBank,
   PowerOff,
+  CalendarClock,
   FileText,
   Bell,
   Scale,
@@ -102,6 +103,14 @@ export function CommandPalette() {
         icon: <PowerOff className="w-5 h-5" />,
         action: () => router.push("/auto-stop"),
         keywords: ["idle", "shut down", "savings"],
+      },
+      {
+        id: "reservations",
+        label: "Reservations",
+        description: "Prepaid GPUs and how much is used",
+        icon: <CalendarClock className="w-5 h-5" />,
+        action: () => router.push("/reservations"),
+        keywords: ["committed", "prepaid", "commitment", "renewal"],
       },
       {
         id: "roi",

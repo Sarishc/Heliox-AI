@@ -304,4 +304,6 @@ def test_the_question_says_what_it_is_about():
     request = StopRequest(
         name="notebook", namespace="research", cluster="prod", gpus=4, gpu_type="a100", idle_seconds=7260, hourly_usd=8
     )
-    assert describe_stop_request(request) == "notebook (research on prod): 4 GPUs (a100) idle for 2 hours, $8.00 an hour"
+    assert (
+        describe_stop_request(request) == "notebook (research on prod): 4 GPUs (a100) idle for 2 hours, $8.00 an hour"
+    )

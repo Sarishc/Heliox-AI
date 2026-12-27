@@ -92,6 +92,11 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.auto_stop_tasks.auto_stop_tick",
         "schedule": crontab(minute="*/5"),
     },
+    # Prepaid GPUs that go unused, or that end soon
+    "reservation-check": {
+        "task": "app.tasks.reservation_tasks.check_reservations",
+        "schedule": crontab(hour=9, minute=10),
+    },
     # HLX-079: alert once when a data source has not synced successfully for 36 h
     "integration-stale-check": {
         "task": "app.tasks.integration_tasks.check_stale_integrations_task",
@@ -148,6 +153,7 @@ import app.core.scheduler_liveness  # noqa: E402,F401  (records that Beat is ali
 
 # Import task modules after celery_app exists (for Beat/worker autodiscovery)
 import app.tasks.auto_stop_tasks  # noqa: F401
+import app.tasks.reservation_tasks  # noqa: F401
 import app.tasks.budget_tasks  # noqa: F401
 import app.tasks.demo_tasks  # noqa: F401
 import app.tasks.inference_tasks  # noqa: F401

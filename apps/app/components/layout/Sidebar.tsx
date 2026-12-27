@@ -31,6 +31,7 @@ import {
   X,
   Megaphone,
   PowerOff,
+  CalendarClock,
 } from "lucide-react";
 import { BrandMark, BrandWordmark } from "@/components/brand/BrandLogo";
 import { ReportProblem } from "../ReportProblem";
@@ -68,6 +69,7 @@ const navigationSections: NavSection[] = [
     items: [
       { label: "Opportunities",   href: "/optimization", icon: <Sparkles     className="h-[15px] w-[15px]" /> },
       { label: "Auto-stop",       href: "/auto-stop",    icon: <PowerOff     className="h-[15px] w-[15px]" /> },
+      { label: "Reservations",    href: "/reservations", icon: <CalendarClock className="h-[15px] w-[15px]" /> },
       { label: "Budgets",         href: "/budgets",      icon: <AlertTriangle className="h-[15px] w-[15px]" /> },
       { label: "Alerts",          href: "/alerts",       icon: <Bell         className="h-[15px] w-[15px]" /> },
       { label: "Bill Reconciliation", href: "/reconciliation", icon: <Scale className="h-[15px] w-[15px]" /> },

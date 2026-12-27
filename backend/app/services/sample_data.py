@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app.models.auto_stop import GpuNode, StopRequest
 from app.models.cost import CostSnapshot, UsageSnapshot
 from app.models.customer_margin import CustomerRevenue, ModelPrice
+from app.models.gpu_reservation import GpuReservation
 from app.models.inference import InferenceSpan
 from app.models.job import Job
 from app.models.recommendation_action import RecommendationAction
@@ -98,7 +99,16 @@ def clear_sample_data(db: Session, team_id: UUID) -> bool:
     )
     if not cleared.rowcount:  # another writer cleared it while this one waited for the row
         return False
-    tagged: tuple[Any, ...] = (CostSnapshot, UsageSnapshot, Job, InferenceSpan, CustomerRevenue, ModelPrice, StopRequest)
+    tagged: tuple[Any, ...] = (
+        CostSnapshot,
+        UsageSnapshot,
+        Job,
+        InferenceSpan,
+        CustomerRevenue,
+        ModelPrice,
+        StopRequest,
+    )
+    tagged += (GpuReservation,)
     for model in tagged:
         db.execute(
             delete(model)
@@ -116,7 +126,7 @@ def clear_sample_data(db: Session, team_id: UUID) -> bool:
 
 def _has_real_data(db: Session, team_id: UUID) -> bool:
     models: tuple[Any, ...] = (CostSnapshot, UsageSnapshot, Job, InferenceSpan, CustomerRevenue, ModelPrice)
-    models += (GpuNode, StopRequest)
+    models += (GpuNode, StopRequest, GpuReservation)
     return any(db.execute(select(model.id).where(model.team_id == team_id).limit(1)).first() for model in models)
 
 
@@ -130,6 +140,7 @@ def load_sample_data(db: Session, team_id: UUID) -> bool:
     now = datetime.now(timezone.utc)
     db.add_all(_sample_rows(team_id, now.date()))
     db.add_all(_stop_requests(team_id, now))
+    db.add_all(_reservations(team_id, now.date()))
     team.sample_data_loaded_at = func.now()
     db.flush()
     return True
@@ -203,6 +214,28 @@ def _sample_rows(team_id: UUID, today: date) -> list:
     job("pretrain", spike_day, "support-llm-70b-pretrain", TRAINING, "training", 0, 52)
     job("tune-now", days[-1], "support-llm-70b", TRAINING, "finetune", 22, None, "running")
     return rows
+
+
+def _reservations(team_id: UUID, today: date) -> list:
+    """One reservation that is larger than what runs, and one that is well used and ends soon."""
+
+    def reservation(name: str, cluster: _Cluster, gpus: int, price: str, since: int, left: int) -> GpuReservation:
+        return GpuReservation(
+            team_id=team_id,
+            name=name,
+            provider=cluster.provider,
+            gpu_type=cluster.gpu_type,
+            gpu_count=gpus,
+            usd_per_gpu_hour=Decimal(price),
+            starts_on=today - timedelta(days=since),
+            ends_on=today + timedelta(days=left),
+            is_sample=True,
+        )
+
+    return [
+        reservation("Training block", TRAINING, 12, "2.60", 74, 106),
+        reservation("Ranking servers", RANKING, 8, "2.15", 341, 24),
+    ]
 
 
 def _stop_requests(team_id: UUID, now: datetime) -> list:

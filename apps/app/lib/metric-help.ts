@@ -45,6 +45,10 @@ export const METRIC_HELP = {
   autoStopSaved: "What the GPUs of stopped workloads would have cost, from the moment your cluster removed their machines until they were started again, for at most 30 days each. The price per GPU-hour comes from your own bills and the agent's hours. Requests from the last 90 days.",
   autoStopRate: "What the GPUs of workloads that are stopped now, and whose machines are gone, cost per hour before.",
   autoStopWaiting: "Workloads whose machines had no GPU activity at all for the time you set. Nothing stops until a team admin approves it.",
+  reservedPaid: "What your reservations cost in the days shown, whether the GPUs ran or not. For one you entered: GPUs × 24 hours × price. Upfront payments in a cloud bill are spread over the days they cover.",
+  reservedUnused: "Reserved GPU-hours in which no machine was running, at the reserved price. Cloud bills state this themselves. For reservations you entered, it is measured from the machines or jobs that report to Heliox.",
+  reservedIdle: "Reserved GPUs whose machine was on while the GPU did nothing. Only known where the Heliox agent runs.",
+  reservedEnding: "Reservations whose last day is in the next 30 days. After that, the same GPUs cost the hourly price.",
   // Sample figures of the demo mode (lib/demoData.ts)
   demo: "A made-up figure for the demo. It isn't calculated from any data.",
 } as const;

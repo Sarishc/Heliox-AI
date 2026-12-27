@@ -40,7 +40,7 @@ const ACCESS = {
 /** What to set up in the cloud account first. The guides say the same; backend/app/integrations/access.py decides it. */
 export function AccessNeeded({ cloud }: { cloud: keyof typeof ACCESS }) {
   return (
-    <details className="mb-6 rounded border p-3 text-sm text-gray-700">
+    <details className="mb-6 rounded border border-border p-3 text-sm text-gray-700">
       <summary className="cursor-pointer font-medium">What access does Heliox need?</summary>
       <div className="mt-2">
         <p className="mb-2">Heliox only reads costs. It can&apos;t change anything in your account.</p>

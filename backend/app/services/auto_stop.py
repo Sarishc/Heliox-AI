@@ -131,7 +131,9 @@ class Fleet:
         }
 
     def of(self, workload: GpuWorkload) -> Optional[GpuNode]:
-        return next((self.nodes[(workload.cluster, n)] for n in workload.nodes if (workload.cluster, n) in self.nodes), None)
+        return next(
+            (self.nodes[(workload.cluster, n)] for n in workload.nodes if (workload.cluster, n) in self.nodes), None
+        )
 
     def idle_seconds(self, workload: GpuWorkload) -> Optional[int]:
         """How long all of its machines have been idle; None if any is busy, silent or can't tell."""
@@ -207,9 +209,13 @@ def tick(db: Session, team_id: UUID, now: Optional[datetime] = None) -> List[Sto
     if not settings.enabled:
         return []
 
-    recent = db.query(StopRequest).filter(StopRequest.team_id == team_id).filter(
-        StopRequest.status.in_(OPEN)
-        | ((StopRequest.status == "declined") & (StopRequest.changed_at > now - ASK_AGAIN))
+    recent = (
+        db.query(StopRequest)
+        .filter(StopRequest.team_id == team_id)
+        .filter(
+            StopRequest.status.in_(OPEN)
+            | ((StopRequest.status == "declined") & (StopRequest.changed_at > now - ASK_AGAIN))
+        )
     )
     taken = {_identity(request) for request in recent}
     prices = gpu_hour_prices(db, team_id, now)
@@ -217,7 +223,14 @@ def tick(db: Session, team_id: UUID, now: Optional[datetime] = None) -> List[Sto
     for identity, workload in sorted(workloads.items()):
         idle = fleet.idle_seconds(workload)
         node = fleet.of(workload)
-        if workload.blocked or identity in taken or not idle or idle < threshold or node is None or not workload.replicas:
+        if (
+            workload.blocked
+            or identity in taken
+            or not idle
+            or idle < threshold
+            or node is None
+            or not workload.replicas
+        ):
             continue
         price = prices.get(resource_key(node.provider, node.gpu_type))
         request = StopRequest(
@@ -238,10 +251,16 @@ def tick(db: Session, team_id: UUID, now: Optional[datetime] = None) -> List[Sto
 
 # ── Deciding ───────────────────────────────────────────────────────────────────
 
-DECISIONS = {"approve": ("pending", "approved"), "decline": ("pending", "declined"), "start": ("stopped", "start_approved")}
+DECISIONS = {
+    "approve": ("pending", "approved"),
+    "decline": ("pending", "declined"),
+    "start": ("stopped", "start_approved"),
+}
 
 
-def decide(db: Session, team_id: UUID, request_id: UUID, decision: str, user_id: Optional[UUID]) -> Optional[StopRequest]:
+def decide(
+    db: Session, team_id: UUID, request_id: UUID, decision: str, user_id: Optional[UUID]
+) -> Optional[StopRequest]:
     """Move a request on, if it is still where the person saw it. None if it is not."""
     before, after = DECISIONS[decision]
     now = utcnow()

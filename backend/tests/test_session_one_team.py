@@ -193,3 +193,32 @@ def test_switching_to_a_deleted_team_is_refused(client, db_session, two_teams):
     token = open_session(alice, only_team=first.id)
     response = client.post(SWITCH, headers={"Authorization": f"Bearer {token}"}, json={"team_id": str(second.id)})
     assert response.status_code == 403
+
+
+SWITCHABLE = "/api/v1/auth/switchable-teams"
+
+
+def test_a_one_team_session_learns_only_the_names_of_the_persons_other_teams(client, db_session, two_teams):
+    first, second, alice = two_teams
+    db_session.add(Team(name="Stranger"))
+    db_session.commit()
+    assert _get(client, SWITCHABLE, open_session(alice, only_team=first.id)).json() == [
+        {"id": str(second.id), "name": "Second", "needs_own_sign_in": False}
+    ]
+    # First has its own identity provider, so switching there is refused: say so before they try
+    assert _get(client, SWITCHABLE, open_session(alice, only_team=second.id)).json() == [
+        {"id": str(first.id), "name": "First", "needs_own_sign_in": True}
+    ]
+
+
+def test_deleted_teams_are_not_offered(client, db_session, two_teams):
+    first, second, alice = two_teams
+    second.deleted_at = datetime.now(timezone.utc)
+    db_session.commit()
+    assert _get(client, SWITCHABLE, open_session(alice, only_team=first.id)).json() == []
+
+
+def test_a_plain_session_has_nothing_to_switch_and_signed_out_is_refused(client, two_teams):
+    _, _, alice = two_teams
+    assert _get(client, SWITCHABLE, open_session(alice)).json() == []
+    assert client.get(SWITCHABLE).status_code == 401

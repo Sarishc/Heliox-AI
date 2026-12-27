@@ -16,9 +16,9 @@ from sqlalchemy.orm import Session
 
 from app.models.budget import BudgetEvent, BudgetPolicy
 from app.models.cost import CostSnapshot
-from app.models.job import Job
 from app.models.cost import UsageSnapshot
 from app.services.forecasting import ForecastingService
+from app.services.gpu_cost_attribution import job_hours_by_day
 from app.services.slack_notifications import SlackNotificationService
 
 logger = logging.getLogger(__name__)
@@ -132,7 +132,7 @@ class BudgetGuardrailsService:
             environment=environment,
             project=policy.project,
         )
-        job_share_by_day: dict[str, float] = {}
+        job_shares: Optional[dict[tuple[str, str, str], float]] = None
         spend = 0.0
         for key, cost in costs.items():
             total_amount = total_usage.get(key, 0.0)
@@ -142,40 +142,32 @@ class BudgetGuardrailsService:
                 # A GPU type used only outside the scope has scoped_amount 0 and adds nothing.
                 spend += cost * (scoped_amount / total_amount)
                 continue
-            # No usage was reported for this GPU type that day: fall back to the job-count share.
-            day = key[0]
-            if day not in job_share_by_day:
-                job_share_by_day[day] = self._fallback_job_allocation(
-                    policy.team_id, day, 1.0, environment=environment, project=policy.project
+            # No usage was reported for this GPU type that day: fall back to the jobs that ran on it.
+            if job_shares is None:
+                job_shares = self._job_shares(
+                    policy.team_id, start, end, environment=environment, project=policy.project
                 )
-            spend += cost * job_share_by_day[day]
+            spend += cost * job_shares.get(key, 0.0)
         return spend
 
-    def _fallback_job_allocation(
+    def _job_shares(
         self,
         team_id: UUID,
-        day: str,
-        day_cost: float,
+        start: date,
+        end: date,
         *,
         environment: Optional[str],
         project: Optional[str],
-    ) -> float:
-        stmt = select(func.count(Job.id)).where(
-            Job.team_id == team_id,
-            Job.start_time.isnot(None),
-            func.date(Job.start_time) == day,
-        )
-        scoped_stmt = stmt
-        if environment:
-            scoped_stmt = scoped_stmt.where(Job.environment == environment)
-        if project:
-            scoped_stmt = scoped_stmt.where(Job.project == project)
-
-        total_jobs = self.db.execute(stmt).scalar_one_or_none() or 0
-        scoped_jobs = self.db.execute(scoped_stmt).scalar_one_or_none() or 0
-        if total_jobs <= 0 or scoped_jobs <= 0:
-            return 0.0
-        return day_cost * (scoped_jobs / total_jobs)
+    ) -> dict[tuple[str, str, str], float]:
+        """The scope's share of the jobs' GPU-hours per (day, provider, gpu_type), split as cost by model is."""
+        total: dict[tuple[str, str, str], float] = {}
+        scoped: dict[tuple[str, str, str], float] = {}
+        for (day, provider, gpu_type), job, hours in job_hours_by_day(self.db, team_id, start, end):
+            key = (str(day), provider, gpu_type)
+            total[key] = total.get(key, 0.0) + hours
+            if (not environment or job.environment == environment) and (not project or job.project == project):
+                scoped[key] = scoped.get(key, 0.0) + hours
+        return {key: scoped.get(key, 0.0) / hours for key, hours in total.items() if hours > 0}
 
     def _forecast_remaining_spend(self, team_id: UUID, remaining_days: int) -> list[float]:
         if remaining_days <= 0:

@@ -17,6 +17,7 @@ from fastapi import (
 )
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, EmailStr, field_validator
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.cookie_auth import get_token_from_cookie_or_header
@@ -27,6 +28,7 @@ from app.auth.sessions import (
     session_user,
     set_session_cookie,
     switch_session,
+    switchable_teams,
 )
 from app.models.team import Team
 from app.models.team_member import TeamMember, TeamRole
@@ -87,7 +89,11 @@ def register(
     existing_user = crud_user.get_by_email(db, email=user_in.email)
     if existing_user:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
-    user = crud_user.create(db, obj_in=user_in)
+    try:
+        user = crud_user.create(db, obj_in=user_in)
+    except IntegrityError:  # the same sign-up sent twice: the other request created the account first
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
     # Create default team and add user as owner (required for dashboard access)
     base = (user_in.full_name or user_in.email.split("@")[0]).strip() or "My"
     team = Team(name=f"{base}'s Team")  # names are per owner (HLX-054): no check against other customers
@@ -245,6 +251,25 @@ def set_session(
 
 class SwitchTeamRequest(BaseModel):
     team_id: UUID
+
+
+class SwitchableTeam(BaseModel):
+    id: UUID
+    name: str
+    needs_own_sign_in: bool
+
+
+@router.get(
+    "/switchable-teams",
+    response_model=list[SwitchableTeam],
+    summary="Your other teams, when this session reaches one team only",
+)
+def list_switchable_teams(request: Request, db: Session = Depends(get_db)) -> Any:
+    """Names only: reading anything else of these teams takes POST /switch-team, or their own sign-in."""
+    user = session_user(db, get_token_from_cookie_or_header(request))
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired. Please login again.")
+    return switchable_teams(db, user)
 
 
 @router.post("/switch-team", summary="Open a new session for another of your teams")

@@ -12,11 +12,19 @@ import { markSignedOut } from "@/lib/session";
 import { chooseTeam, forgetTeam, teamFromCookies } from "@/lib/team";
 import { chooseTheme, isLightTheme } from "@/lib/theme";
 import { Button } from "../ui/Button";
+import { reasonOf } from "../ui/LoadError";
 import { openCommandPalette } from "../ui/CommandPalette";
 import { DemoModeToggle } from "../ui/DemoModeToggle";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useDashboardFilters } from "@/components/DashboardFiltersContext";
 import { useBrowserValue } from "@/hooks/useBrowserValue";
+
+/** A team this session can't reach yet: it was opened through another team's identity provider. */
+interface OtherTeam {
+  id: string;
+  name: string;
+  needs_own_sign_in: boolean;
+}
 
 interface TopbarProps {
   teamName?: string;
@@ -28,6 +36,9 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
   // The signed-in user's real team; a prop overrides it (e.g. the hosted demo tenant)
   const [teams, setTeams] = useState<{ id: string; name: string }[]>([]);
   const [teamId, setTeamId] = useState<string | null>(null);
+  const [otherTeams, setOtherTeams] = useState<OtherTeam[]>([]);
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
 
   // Every tab sends the same team cookie. A tab left open on the old team must not act on the new one.
   useEffect(() => {
@@ -57,6 +68,11 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
       .catch(() => {
         // Keep the neutral label; the page's own requests report auth or network problems
       });
+    fetchJson<OtherTeam[]>("/api/v1/auth/switchable-teams", { skipAuthRedirect: true })
+      .then((others) => !cancelled && Array.isArray(others) && setOtherTeams(others))
+      .catch(() => {
+        // Without it the person still sees the team they are in
+      });
     return () => {
       cancelled = true;
     };
@@ -74,6 +90,25 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [userOpen]);
   const { setStartDate, setEndDate } = useDashboardFilters();
+
+  const switchTeam = async (id: string) => {
+    if (otherTeams.some((team) => team.id === id)) {
+      setSwitching(true);
+      setSwitchError(null);
+      try {
+        await fetchJson("/api/v1/auth/switch-team", {
+          method: "POST",
+          body: JSON.stringify({ team_id: id }),
+        });
+      } catch (e) {
+        setSwitchError(`You're still in ${teamName}. ${reasonOf(e) ?? "Please try again."}`);
+        setSwitching(false);
+        return;
+      }
+    }
+    chooseTeam(id);
+    window.location.reload(); // every figure on the page belongs to the other team
+  };
 
   const handleLogout = async () => {
     setUserOpen(false);
@@ -162,19 +197,22 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
             >
               {teamName.charAt(0)}
             </span>
-            {teams.length > 1 ? (
+            {teams.length > 0 && teams.length + otherTeams.length > 1 ? (
               <select
                 aria-label="Team"
                 value={teamId ?? ""}
-                onChange={(event) => {
-                  chooseTeam(event.target.value);
-                  window.location.reload(); // every figure on the page belongs to the other team
-                }}
+                disabled={switching}
+                onChange={(event) => switchTeam(event.target.value)}
                 className="max-w-[130px] truncate bg-card"
               >
                 {teams.map((team) => (
                   <option key={team.id} value={team.id}>
                     {team.name}
+                  </option>
+                ))}
+                {otherTeams.map((team) => (
+                  <option key={team.id} value={team.id} disabled={team.needs_own_sign_in}>
+                    {team.needs_own_sign_in ? `${team.name} (needs its own sign-in)` : team.name}
                   </option>
                 ))}
               </select>
@@ -269,6 +307,11 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
           </div>
         </div>
       </div>
+      {switchError && (
+        <p role="alert" className="border-t border-border bg-card px-4 py-2 text-sm text-foreground">
+          {switchError}
+        </p>
+      )}
     </header>
   );
 }

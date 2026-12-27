@@ -11,6 +11,8 @@ const ACTIONS: Record<string, string> = {
   member_added: "Added a member",
   member_role_changed: "Changed a member's role",
   member_removed: "Removed a member",
+  account_disabled: "Heliox disabled a member's account",
+  account_enabled: "Heliox enabled a member's account again",
   invite_created: "Invited someone",
   invite_accepted: "Accepted an invite",
   invite_revoked: "Withdrew an invite",

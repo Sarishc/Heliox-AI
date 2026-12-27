@@ -8,6 +8,9 @@ Leave out internal work and security details.
 
 ## December 2026
 
+- **Upload big bills, compressed.** The CSV upload takes `.csv.gz` files, so a month with 100,000 lines fits. It also tells you when refunds were left out of a day.
+- **Cloud bills are read more exactly.** Azure "P4" disks and AWS "t4g" machines no longer count as GPUs, and AWS "g3" machines do. Upload a FOCUS bill again to correct it.
+- **Terms and privacy.** Both are linked from the sign-in and sign-up pages.
 - **See your profit per customer.** Send your AI requests with a customer ID and enter what each customer pays. Heliox shares out your GPU bill and API model costs, and puts customers that lose you money at the top.
 - **Stop idle GPUs with one click.** When GPUs sit idle, Heliox asks in Slack or by email. A team admin approves, the workload is scaled to zero in your cluster, and you can start it again any time. It is off until you turn it on.
 - **Shared GPUs and Slurm.** Heliox measures GPUs that are split with MIG or shared by several pods, and splits their cost between Kubernetes namespaces. On Slurm, it reads your jobs and splits spend by job and account.

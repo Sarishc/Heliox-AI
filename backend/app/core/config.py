@@ -271,14 +271,20 @@ class Settings(BaseSettings):
         description="Local development only: also allow http(s)://localhost webhooks (needs ENV=dev as well)",
     )
 
-    # Email Notifications (Resend)
+    # Email: Resend, or any mailbox or mail service over SMTP
     RESEND_API_KEY: str = Field(
         default="",
-        description="Resend API key for transactional email alerts. Empty = email disabled.",
+        description="Resend API key for transactional email alerts. Empty = SMTP_HOST is used, if set.",
     )
+    SMTP_HOST: str = Field(
+        default="", description="Mail server, e.g. smtp.gmail.com. Used when RESEND_API_KEY is empty."
+    )
+    SMTP_PORT: int = Field(default=587, description="587 (STARTTLS) or 465 (TLS). Unencrypted sending isn't supported.")
+    SMTP_USERNAME: str = Field(default="", description="Often the mailbox's address")
+    SMTP_PASSWORD: str = Field(default="", description="For Gmail, an app password, not the account's password")
     EMAIL_FROM: str = Field(
         default="Heliox Alerts <alerts@heliox.ai>",
-        description="From address for alert emails (must be verified domain in Resend)",
+        description="From address for alert emails (a verified domain in Resend, or the SMTP mailbox)",
     )
     SUPPORT_EMAIL: str = Field(
         default="",

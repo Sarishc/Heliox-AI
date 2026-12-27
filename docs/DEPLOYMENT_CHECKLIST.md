@@ -7,6 +7,8 @@ deployment guides.
 it yet, so treat every "Check" as required. Railway names are used as the
 example; any host that runs Docker images, PostgreSQL and Redis works.
 
+**Everything on one server:** [deploy/single-server](../deploy/single-server/README.md) sets up all of the below for a pilot.
+
 ## 1. What has to run
 
 | Service | Start command (from `backend/`) | Copies | Without it |
@@ -73,7 +75,7 @@ python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().
 
 | Variable | Why |
 |---|---|
-| `RESEND_API_KEY`, `EMAIL_FROM` | Password reset and email verification don't work without them. The sender's domain must be verified in Resend |
+| `RESEND_API_KEY`, or `SMTP_HOST`, `SMTP_USERNAME` and `SMTP_PASSWORD`; and `EMAIL_FROM` | Password reset and email verification don't work without them. The sender's domain must be verified in Resend; over SMTP it is the mailbox |
 | `HCAPTCHA_SECRET_KEY` | After 3 wrong passwords a CAPTCHA is required. Without this key it can't be solved, so the customer waits 15 minutes |
 | `TRUSTED_PROXY_IPS` | The web app's private address or range, only if nothing untrusted shares it. Empty is safe but pools anonymous limits |
 | `CSRF_PROTECTION_ENABLED` | `true`. It is **off** by default, even in production |

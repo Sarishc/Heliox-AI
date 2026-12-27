@@ -12,11 +12,21 @@ export function BrandMark({ className = "h-8 w-8" }: { className?: string }) {
       </defs>
       <path d="M17 10v44" fill="none" stroke="url(#heliox-violet)" strokeWidth="8" strokeLinecap="round" />
       <path d="M47 10v44" fill="none" stroke="url(#heliox-violet)" strokeWidth="8" strokeLinecap="round" />
-      <path d="M17 21c9 0 21 22 30 22" fill="none" stroke="#EDE9FE" strokeWidth="6" strokeLinecap="round" />
+      <path d="M17 21c9 0 21 22 30 22" fill="none" stroke="var(--brand-mark-strand, #EDE9FE)" strokeWidth="6" strokeLinecap="round" />
       <path d="M47 21c-9 0-21 22-30 22" fill="none" stroke="#8B5CF6" strokeWidth="6" strokeLinecap="round" />
     </svg>
   );
 }
+
+/** "heliox ai", as it stands beside the mark inside the app. */
+export function BrandWordmark({ className = "" }: { className?: string }) {
+  return (
+    <span className={`font-semibold tracking-[-0.045em] text-foreground ${className}`}>
+      heliox <span style={{ color: "var(--brand-data)" }}>ai</span>
+    </span>
+  );
+}
+
 export function BrandLogo({
   href = "/",
   compact = false,
@@ -27,11 +37,11 @@ export function BrandLogo({
   className?: string;
 }) {
   return (
-    <Link href={href} className={`inline-flex items-center gap-3 ${className}`} aria-label="Heliox home">
+    <Link href={href} className={`inline-flex items-center gap-3 ${className}`} aria-label="heliox ai, home">
       <BrandMark className={compact ? "h-7 w-7" : "h-9 w-9"} />
       {!compact && (
         <span className="text-[22px] font-semibold tracking-[-0.055em] text-white">
-          heliox<span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-violet-500 align-baseline" />
+          heliox <span className="text-brand-300">ai</span>
         </span>
       )}
     </Link>

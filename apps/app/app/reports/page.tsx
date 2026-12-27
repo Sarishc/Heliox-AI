@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useEffect, useMemo, useState } from "react";
 import { format, subDays } from "date-fns";
 import { LoadError, reasonOf } from "@/components/ui/LoadError";
@@ -206,13 +207,7 @@ function ReportsContent() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <p className="text-xs uppercase tracking-wide text-slate-500">Reports</p>
-        <h1 className="text-2xl font-semibold text-slate-900">Saved Reports & Exports</h1>
-        <p className="mt-2 text-sm text-slate-500">
-          Build board-ready reports, export CSV/PDF, and create share links.
-        </p>
-      </div>
+      <PageHeader title="Reports" description="Save a report, export it as CSV or PDF, or share it with a link." />
 
       {error && (
         <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -281,7 +276,7 @@ function ReportsContent() {
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <button
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white"
+                className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white"
                 onClick={() => attempt("Couldn't save the report", handleSave)}
               >
                 {editingId ? "Update report" : "Save report"}
@@ -378,7 +373,7 @@ function ReportsContent() {
                     Export PDF
                   </button>
                   <button
-                    className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs text-blue-700"
+                    className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs text-brand-700"
                     onClick={() => attempt("Couldn't create a share link", () => handleShare(report))}
                   >
                     Create share link

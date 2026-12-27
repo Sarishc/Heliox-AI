@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, List, Optional
 from uuid import UUID, uuid4
 
@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _MAX_SPANS_PER_REQUEST = 1000
+COSTING_DELAY = 60  # seconds
 
 
 # ── Pydantic schemas ──────────────────────────────────────────────────────────
@@ -48,6 +49,16 @@ class HelioxSpan(BaseModel):
     model_version: Optional[str] = Field(default=None, max_length=100)
     gpu_type: Optional[str] = Field(default=None, max_length=100)
     gpu_count: Optional[int] = Field(default=None, ge=1)
+    customer_id: Optional[str] = Field(default=None, max_length=200, description="Your customer the request served")
+    api_cost_usd: Optional[float] = Field(
+        default=None, ge=0, allow_inf_nan=False, description="What the API provider charged, for models you call"
+    )
+    request_count: int = Field(
+        default=1,
+        ge=1,
+        le=100_000_000,
+        description="Requests this record stands for; tokens, duration and cost are their totals",
+    )
 
     @model_validator(mode="after")
     def set_ended_at(self) -> "HelioxSpan":
@@ -86,6 +97,11 @@ def _int_attr(attrs: list, key: str) -> Optional[int]:
                 except (ValueError, TypeError):
                     pass
     return None
+
+
+def _customer_attr(attrs: list) -> Optional[str]:
+    value = _str_attr(attrs, "heliox.customer_id") or _str_attr(attrs, "customer.id") or _str_attr(attrs, "tenant.id")
+    return (value or "").strip()[:200] or None
 
 
 def _parse_otlp(payload: dict, team_id: UUID) -> tuple[list[InferenceSpan], list[str]]:
@@ -150,6 +166,8 @@ def _parse_otlp(payload: dict, team_id: UUID) -> tuple[list[InferenceSpan], list
                         input_tokens=input_tok,
                         output_tokens=output_tok,
                         total_tokens=total_tok,
+                        gpu_type=_str_attr(span_attrs, "gpu.type") or _str_attr(resource_attrs, "gpu.type"),
+                        customer_id=_customer_attr(span_attrs),
                         duration_ms=max(0.0, duration_ms),
                         started_at=started_at,
                         ended_at=ended_at,
@@ -193,12 +211,40 @@ def _parse_heliox(payload: dict, team_id: UUID) -> tuple[list[InferenceSpan], li
                 ttfb_ms=s.ttfb_ms,
                 gpu_type=s.gpu_type,
                 gpu_count=s.gpu_count,
+                customer_id=(s.customer_id or "").strip() or None,
+                api_cost_usd=s.api_cost_usd,
+                request_count=s.request_count,
                 started_at=s.started_at,
                 ended_at=s.ended_at or s.started_at,
             )
         )
 
     return spans, errors
+
+
+def _utc_day(moment: datetime) -> date:
+    return moment.astimezone(timezone.utc).date() if moment.tzinfo else moment.date()
+
+
+def _queue_costing(team_id: UUID, days: set[date]) -> None:
+    """Cost finished days again soon, at most once a minute each; today is costed tonight, when it is over."""
+    from app.core.cache import get_redis
+    from app.tasks.inference_tasks import attribute_inference_costs
+
+    today = datetime.now(timezone.utc).date()
+    try:
+        redis = get_redis()
+        for day in sorted(d for d in days if d < today):
+            # Batches that arrive while a run is waiting are covered by that run
+            if redis is None or redis.set(f"inference:costing:{team_id}:{day}", "1", nx=True, ex=COSTING_DELAY):
+                start = datetime.combine(day, time.min, tzinfo=timezone.utc)
+                attribute_inference_costs.apply_async(
+                    args=[str(team_id), start.isoformat(), (start + timedelta(days=1)).isoformat()],
+                    countdown=COSTING_DELAY,
+                )
+    except Exception as exc:
+        # Not fatal: figures per customer are computed when they are read
+        logger.warning("ingest_spans: could not enqueue attribution task — %s", exc)
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -263,21 +309,7 @@ def ingest_spans(
                 detail="Failed to persist spans.",
             )
 
-        # Queue async cost attribution for this window
-        if spans:
-            try:
-                min_started = min(s.started_at for s in spans)
-                max_started = max(s.started_at for s in spans)
-                from app.tasks.inference_tasks import attribute_inference_costs
-
-                attribute_inference_costs.delay(
-                    str(team_id),
-                    min_started.isoformat(),
-                    max_started.isoformat(),
-                )
-            except Exception as exc:
-                # Non-fatal: attribution will be picked up by nightly task
-                logger.warning("ingest_spans: could not enqueue attribution task — %s", exc)
+        _queue_costing(team_id, {_utc_day(span.started_at) for span in spans})
 
     record_api_usage(db, team_id=team_id, endpoint="ingest_inference_spans")
 
@@ -304,7 +336,7 @@ def list_models(
             InferenceSpan.serving_framework,
             InferenceSpan.cluster_name,
             func.max(InferenceSpan.started_at).label("last_seen"),
-            func.count(InferenceSpan.id).label("total_requests"),
+            func.sum(InferenceSpan.request_count).label("total_requests"),
             func.avg(InferenceSpan.cost_per_1k_tokens).label("avg_cost_per_1k_tokens"),
         )
         .where(InferenceSpan.team_id == team_id)
@@ -322,7 +354,7 @@ def list_models(
     today_rows = db.execute(
         select(
             InferenceSpan.model_name,
-            func.count(InferenceSpan.id).label("cnt"),
+            func.sum(InferenceSpan.request_count).label("cnt"),
         )
         .where(
             InferenceSpan.team_id == team_id,

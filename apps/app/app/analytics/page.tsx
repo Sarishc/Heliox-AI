@@ -9,10 +9,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Download,
   Filter,
-  TrendingUp,
-  DollarSign,
-  Zap,
-  Clock,
   Calendar,
 } from "lucide-react";
 import { LoadError } from "@/components/ui/LoadError";
@@ -22,6 +18,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { KPI, KPIGrid } from "@/components/ui/KPI";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { nameOf } from "@/lib/overview";
 import { Badge } from "@/components/ui/Badge";
 import { Dropdown, DropdownItem, DropdownDivider, DropdownLabel } from "@/components/ui/Dropdown";
 import { DataTable, Column } from "@/components/ui/DataTable";
@@ -29,9 +26,7 @@ import { useDashboardFilters } from "@/components/DashboardFiltersContext";
 import { useToast } from "@/components/ui/Toast";
 import { fetchJson } from "@/lib/api";
 
-// Existing chart components
-import CostByModelChart from "@/components/CostByModelChart";
-import CostByTeamChart from "@/components/CostByTeamChart";
+import { CostBreakdown } from "@/components/CostBreakdown";
 
 /** One (provider, GPU type) row from GET /api/v1/costs/resources. */
 interface ResourceRow {
@@ -138,14 +133,14 @@ function AnalyticsContent() {
     {
       key: "gpu_type",
       label: "GPU type",
-      render: (item) => <span className="font-medium">{item.gpu_type.toUpperCase()}</span>,
+      render: (item) => <span className="font-medium">{nameOf(item.gpu_type)}</span>,
     },
     {
       key: "provider",
       label: "Provider",
       render: (item) => (
         <Badge variant="default" size="sm">
-          {item.provider.toUpperCase()}
+          {nameOf(item.provider)}
         </Badge>
       ),
     },
@@ -161,7 +156,7 @@ function AnalyticsContent() {
         item.allocated_gpu_hours === null ? (
           <span className="text-muted-foreground">{NOT_MEASURED}</span>
         ) : (
-          item.allocated_gpu_hours.toLocaleString()
+          Math.round(item.allocated_gpu_hours).toLocaleString("en-US")
         ),
     },
     {
@@ -179,9 +174,9 @@ function AnalyticsContent() {
       label: "vs previous period",
       render: (item) =>
         item.change_percent === null ? (
-          <span className="text-muted-foreground">New</span>
+          <span className="text-muted-foreground">Nothing to compare</span>
         ) : (
-          <Badge variant={item.change_percent > 0 ? "danger" : "success"} size="sm">
+          <Badge variant="default" size="sm">
             {item.change_percent > 0 ? "+" : ""}
             {item.change_percent}%
           </Badge>
@@ -211,11 +206,7 @@ function AnalyticsContent() {
       {/* Page Header */}
       <PageHeader
         title="Cost Analytics"
-        description="Detailed breakdowns, trends, and insights across your GPU infrastructure"
-        breadcrumbs={[
-          { label: "Home", href: "/" },
-          { label: "Analytics" },
-        ]}
+        description="What each GPU pool, model and project cost, and how much of it was used"
         actions={
           <>
             <Dropdown
@@ -225,16 +216,16 @@ function AnalyticsContent() {
                 </Button>
               }
             >
-              <DropdownLabel>Sort By</DropdownLabel>
-              <DropdownItem onClick={() => setSortBy("spend")}>Highest Spend</DropdownItem>
+              <DropdownLabel>Sort by</DropdownLabel>
+              <DropdownItem onClick={() => setSortBy("spend")}>Highest spend</DropdownItem>
               <DropdownItem onClick={() => setSortBy("usage")}>Most GPU-hours</DropdownItem>
-              <DropdownItem onClick={() => setSortBy("trend")}>Largest Increase</DropdownItem>
+              <DropdownItem onClick={() => setSortBy("trend")}>Largest increase</DropdownItem>
               <DropdownDivider />
               <DropdownLabel>Provider</DropdownLabel>
-              <DropdownItem onClick={() => setFilterProvider("all")}>All Providers</DropdownItem>
+              <DropdownItem onClick={() => setFilterProvider("all")}>All providers</DropdownItem>
               {providers.map((provider) => (
                 <DropdownItem key={provider} onClick={() => setFilterProvider(provider)}>
-                  {provider.toUpperCase()}
+                  {nameOf(provider)}
                 </DropdownItem>
               ))}
             </Dropdown>
@@ -256,15 +247,14 @@ function AnalyticsContent() {
       ) : (
       <>
       {/* KPIs */}
-      <KPIGrid columns={4} className="mb-8">
+      <KPIGrid columns={4} className="mb-4">
         <KPI
           label="Total Spend"
           metric="totalSpend"
           value={summary ? usd(summary.total_cost_usd) : "—"}
-          change={summary?.change_percent ?? undefined}
-          changeLabel="vs previous period"
+          change={summary?.change_percent}
+          changeLabel={summary?.change_percent == null ? "no full period before this to compare with" : "vs previous period"}
           loading={loading}
-          icon={<DollarSign className="w-5 h-5" />}
         />
         <KPI
           label="Cost per GPU-hour"
@@ -280,15 +270,13 @@ function AnalyticsContent() {
               : "needs agent usage data"
           }
           loading={loading}
-          icon={<Zap className="w-5 h-5" />}
         />
         <KPI
           label="Allocated GPU-hours"
           metric="allocatedGpuHours"
-          value={summary?.allocated_gpu_hours != null ? summary.allocated_gpu_hours.toLocaleString() : "—"}
+          value={summary?.allocated_gpu_hours != null ? Math.round(summary.allocated_gpu_hours).toLocaleString("en-US") : "—"}
           changeLabel={summary?.allocated_gpu_hours != null ? "reported by the agent" : "needs agent usage data"}
           loading={loading}
-          icon={<Clock className="w-5 h-5" />}
         />
         <KPI
           label="GPU Types"
@@ -296,29 +284,28 @@ function AnalyticsContent() {
           value={summary ? String(summary.resource_count) : "—"}
           changeLabel="provider and GPU type pairs with spend"
           loading={loading}
-          icon={<TrendingUp className="w-5 h-5" />}
         />
       </KPIGrid>
 
       {/* Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
         <Card>
           <CardHeader>
-            <CardTitle>Cost by Model</CardTitle>
-            <CardDescription>GPU model spend distribution</CardDescription>
+            <CardTitle>Cost by model</CardTitle>
+            <CardDescription>Spend shared between jobs by hours and GPU count</CardDescription>
           </CardHeader>
           <CardContent>
-            <CostByModelChart startDate={startDate} endDate={endDate} />
+            <CostBreakdown by="model" startDate={startDate} endDate={endDate} />
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Cost by Team</CardTitle>
-            <CardDescription>Team-level cost allocation</CardDescription>
+            <CardTitle>Cost by project</CardTitle>
+            <CardDescription>The same split, by the project each job names</CardDescription>
           </CardHeader>
           <CardContent>
-            <CostByTeamChart startDate={startDate} endDate={endDate} />
+            <CostBreakdown by="project" startDate={startDate} endDate={endDate} />
           </CardContent>
         </Card>
       </div>
@@ -328,8 +315,8 @@ function AnalyticsContent() {
         <CardHeader>
           <div className="flex items-start justify-between">
             <div>
-              <CardTitle>Resource Breakdown</CardTitle>
-              <CardDescription>Detailed cost analysis by resource</CardDescription>
+              <CardTitle>GPU pools</CardTitle>
+              <CardDescription>Spend and use for each provider and GPU type</CardDescription>
             </div>
             <Badge variant="info" size="sm">
               <Calendar className="w-3 h-3 mr-1" />
@@ -341,7 +328,7 @@ function AnalyticsContent() {
           <DataTable
             data={rows}
             columns={tableColumns}
-            searchPlaceholder="Search resources..."
+            searchPlaceholder="Search GPU pools"
             pageSize={10}
             emptyMessage={
               loading

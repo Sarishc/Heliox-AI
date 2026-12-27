@@ -37,6 +37,16 @@ const ACTIONS: Record<string, string> = {
   email_alerts_set: "Set up email alerts",
   email_alerts_disabled: "Turned off email alerts",
   alert_test_sent: "Sent a test alert",
+  customer_revenue_set: "Entered what customers pay",
+  customer_revenue_removed: "Removed what a customer pays",
+  model_price_set: "Set a model's price",
+  model_price_removed: "Removed a model's price",
+  auto_stop_settings_changed: "Changed auto-stop settings",
+  auto_stop_approve: "Approved stopping idle GPUs",
+  auto_stop_decline: "Kept idle GPUs running",
+  auto_stop_start: "Started a stopped workload again",
+  reservation_added: "Added a GPU reservation",
+  reservation_removed: "Removed a GPU reservation",
 };
 
 const asWords = (name: string) => name.replace(/[._]/g, " ").replace(/\busd\b/, "(USD)");

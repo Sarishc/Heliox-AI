@@ -11,7 +11,7 @@ RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin heliox
 WORKDIR /agent
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY heliox_agent.py .
+COPY heliox_agent.py heliox_controller.py heliox_slurm.py dcgm.py ./
 
 # Ask the NVIDIA runtime for driver utilities (NVML) on every GPU, without claiming a GPU resource
 ENV NVIDIA_VISIBLE_DEVICES=all \

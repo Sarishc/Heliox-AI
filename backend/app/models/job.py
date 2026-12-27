@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 from uuid import UUID
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, text
+from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDMixin
@@ -45,6 +45,8 @@ class Job(Base, UUIDMixin, TimestampMixin):
         String(100), nullable=False, comment="Type of GPU used (e.g., A100, H100, V100)"
     )
 
+    # The part of each GPU, for jobs that share GPUs (MIG, time slicing); null is all of it
+    gpu_share: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     gpu_count: Mapped[Optional[int]] = mapped_column(
         Integer, nullable=True, comment="GPUs the job runs on; null counts as one"
     )

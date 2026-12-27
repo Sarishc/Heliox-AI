@@ -184,7 +184,7 @@ export default function OnboardingPage() {
     return (
       <AuthShell title="Your Heliox workspace is taking shape.">
         <div className="flex items-center gap-3 text-sm text-slate-400" role="status">
-          <Loader2 className="h-5 w-5 animate-spin text-violet-400" /> Loading workspace setup…
+          <Loader2 className="h-5 w-5 animate-spin text-brand-400" /> Loading workspace setup…
         </div>
       </AuthShell>
     );
@@ -192,7 +192,6 @@ export default function OnboardingPage() {
 
   return (
     <AuthShell
-      eyebrow="Guided workspace setup"
       title="From account to operational insight in minutes."
       description="Create the workspace boundary, secure an API key, and connect data when your team is ready."
     >
@@ -213,7 +212,7 @@ export default function OnboardingPage() {
                 <div
                   className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                     active
-                      ? "bg-violet-600 text-white"
+                      ? "bg-brand-600 text-white"
                       : done
                         ? "bg-emerald-100 text-emerald-700"
                         : "bg-slate-200 text-slate-500"

@@ -8,16 +8,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  DollarSign,
-  TrendingDown,
-  AlertTriangle,
-  BarChart3,
-  Loader2,
-  PiggyBank,
-  Sparkles,
-} from "lucide-react";
-import { MetricHelp } from "@/components/ui/MetricHelp";
+import { Loader2 } from "lucide-react";
+import { BarList } from "@/components/ui/BarList";
+import { KPI, KPIGrid } from "@/components/ui/KPI";
+import type { Metric } from "@/lib/metric-help";
+import { dayLabel, nameOf, usd } from "@/lib/overview";
 import { LoadError } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -132,131 +127,48 @@ function ROIContent() {
 
   const hasSavings = data.estimated_potential_savings_usd > 0;
   const hasSpend = data.total_spend_usd > 0;
+  const metric = (name: Metric): Metric => (isDemoMode() ? "demo" : name);
 
   return (
     <>
       <PageHeader
-        title="ROI & Savings"
-        description="See how much Heliox can help you save. All figures are estimated potential savings."
-        breadcrumbs={[
-          { label: "Home", href: "/" },
-          { label: "ROI" },
-        ]}
+        title="ROI and savings"
+        description="What you spent, and how much of it Heliox estimates you could save"
       />
 
-      {/* Hero: Potential Savings */}
-      <div className="mb-8 rounded-xl border border-heliox-border bg-gradient-to-br from-heliox-bg to-heliox-card p-6">
-        <div className="flex items-center gap-2 text-heliox-text-muted">
-          <PiggyBank className="h-5 w-5" />
-          <span className="text-sm font-medium">Estimated potential savings this period</span>
-        </div>
-        <div className="mt-2 text-3xl font-bold text-heliox-text">
-          {hasSavings ? (
-            <>${data.estimated_potential_savings_usd.toLocaleString(undefined, { minimumFractionDigits: 2 })}</>
-          ) : (
-            <span className="text-heliox-text-muted">—</span>
-          )}
-        </div>
-        {hasSpend && hasSavings && (
-          <p className="mt-1 text-sm text-heliox-text-muted">
-            {data.savings_percent_of_spend.toFixed(1)}% of ${data.total_spend_usd.toLocaleString()} total spend
-          </p>
-        )}
-        <p className="mt-3 text-xs text-heliox-text-secondary">{data.disclaimer}</p>
-      </div>
+      <KPIGrid columns={4} className="mb-2">
+        <KPI
+          label="Total Spend"
+          metric={metric("roiSpend")}
+          value={usd(data.total_spend_usd)}
+          changeLabel={`${dayLabel(data.start_date)} to ${dayLabel(data.end_date)}`}
+        />
+        <KPI
+          label="Potential Savings"
+          metric={metric("potentialSavings")}
+          value={hasSavings ? usd(data.estimated_potential_savings_usd) : "None found"}
+          changeLabel={`${data.recommendation_count} ${data.recommendation_count === 1 ? "opportunity" : "opportunities"}`}
+        />
+        <KPI
+          label="Savings Rate"
+          metric={metric("savingsRate")}
+          value={hasSpend ? `${data.savings_percent_of_spend.toFixed(1)}%` : "Unknown"}
+          changeLabel="of total spend"
+        />
+        <KPI
+          label="Anomalies"
+          metric={metric("anomalies")}
+          value={data.anomaly_count}
+          changeLabel="unusual rises on the latest day"
+        />
+      </KPIGrid>
+      <p className="mb-4 text-xs text-muted-foreground">{data.disclaimer}</p>
 
-      {/* KPI cards */}
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-heliox-text-muted">
-              Total Spend
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div data-kpi="Total Spend">
-            <div className="flex items-center gap-2">
-              <DollarSign className="h-5 w-5 text-heliox-text-muted" />
-              <span className="text-2xl font-semibold">
-                ${data.total_spend_usd.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-heliox-text-secondary">
-              {data.start_date} – {data.end_date}
-            </p>
-            <MetricHelp metric="roiSpend" label="Total Spend" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-heliox-text-muted">
-              Potential Savings
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div data-kpi="Potential Savings">
-            <div className="flex items-center gap-2">
-              <TrendingDown className="h-5 w-5 text-success-500" />
-              <span className="text-2xl font-semibold text-success-600">
-                ${data.estimated_potential_savings_usd.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-heliox-text-secondary">
-              {data.recommendation_count} {data.recommendation_count === 1 ? "opportunity" : "opportunities"} identified
-            </p>
-            <MetricHelp metric="potentialSavings" label="Potential Savings" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-heliox-text-muted">
-              Savings Rate
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div data-kpi="Savings Rate">
-            <div className="text-2xl font-semibold">
-              {hasSpend ? `${data.savings_percent_of_spend.toFixed(1)}%` : "—"}
-            </div>
-            <p className="mt-1 text-xs text-heliox-text-secondary">
-              Of total spend
-            </p>
-            <MetricHelp metric="savingsRate" label="Savings Rate" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-heliox-text-muted">
-              Anomalies
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div data-kpi="Anomalies">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-amber-500" />
-              <span className="text-2xl font-semibold">{data.anomaly_count}</span>
-            </div>
-            <p className="mt-1 text-xs text-heliox-text-secondary">
-              Spend/utilization signals
-            </p>
-            <MetricHelp metric="anomalies" label="Anomalies" />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Top waste categories */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <BarChart3 className="h-4 w-4" />
               Savings by category
             </CardTitle>
             <CardDescription>Estimated potential savings by opportunity type</CardDescription>
@@ -271,7 +183,7 @@ function ROIContent() {
                 {data.savings_by_category.map((cat) => (
                   <div
                     key={cat.type}
-                    className="flex items-center justify-between rounded-lg border border-heliox-border bg-heliox-bg px-4 py-3"
+                    className="flex items-center justify-between border-b border-border-muted pb-3"
                   >
                     <div>
                       <p className="font-medium text-heliox-text">{cat.label}</p>
@@ -279,8 +191,8 @@ function ROIContent() {
                         {cat.count} {cat.count === 1 ? "opportunity" : "opportunities"}
                       </p>
                     </div>
-                    <span className="font-semibold text-success-600">
-                      ${cat.estimated_savings_usd.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    <span className="font-semibold tabular-nums text-foreground">
+                      {usd(cat.estimated_savings_usd)}
                     </span>
                   </div>
                 ))}
@@ -293,7 +205,6 @@ function ROIContent() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4" />
               Top opportunities
             </CardTitle>
             <CardDescription>Highest-value recommendations</CardDescription>
@@ -308,7 +219,7 @@ function ROIContent() {
                 {data.top_recommendations.map((rec, i) => (
                   <div
                     key={i}
-                    className="flex items-center justify-between rounded-lg border border-heliox-border bg-heliox-bg px-4 py-3"
+                    className="flex items-center justify-between border-b border-border-muted pb-3"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium text-heliox-text">{rec.title}</p>
@@ -324,8 +235,8 @@ function ROIContent() {
                         </Badge>
                       </div>
                     </div>
-                    <span className="ml-4 font-semibold text-success-600">
-                      ${rec.estimated_savings_usd.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    <span className="ml-4 font-semibold tabular-nums text-foreground">
+                      {usd(rec.estimated_savings_usd)}
                     </span>
                   </div>
                 ))}
@@ -338,7 +249,7 @@ function ROIContent() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Cost by provider</CardTitle>
-            <CardDescription>Spend distribution across cloud providers</CardDescription>
+            <CardDescription>Share of the period&apos;s spend</CardDescription>
           </CardHeader>
           <CardContent>
             {data.provider_breakdown.length === 0 ? (
@@ -350,18 +261,15 @@ function ROIContent() {
                 to see spend by provider.
               </p>
             ) : (
-              <div className="flex flex-wrap gap-4">
-                {data.provider_breakdown.map((p) => (
-                  <div
-                    key={p.provider}
-                    className="rounded-lg border border-heliox-border bg-heliox-bg px-4 py-3 min-w-[140px]"
-                  >
-                    <p className="text-sm font-medium text-heliox-text">{p.provider}</p>
-                    <p className="text-lg font-semibold">${p.cost_usd.toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>
-                    <p className="text-xs text-heliox-text-muted">{p.share_percent.toFixed(1)}% of total</p>
-                  </div>
-                ))}
-              </div>
+              <BarList
+                format={(value) => usd(value)}
+                items={data.provider_breakdown.map((p) => ({
+                  id: p.provider,
+                  name: nameOf(p.provider),
+                  value: p.cost_usd,
+                  detail: `${p.share_percent.toFixed(1)}%`,
+                }))}
+              />
             )}
           </CardContent>
         </Card>

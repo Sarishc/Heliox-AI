@@ -989,10 +989,10 @@ def config_health(
     Checks only for presence of required keys, never exposes their values.
     """
     has_stripe = bool(settings.STRIPE_SECRET_KEY)
-    from app.services.email_notifications import is_email_configured
+    from app.services.email_notifications import email_delivery_mode, is_email_configured
 
     has_email = is_email_configured()
-    email_to_outbox = has_email and not settings.RESEND_API_KEY
+    email_to_outbox = email_delivery_mode() == "dev_outbox"
     has_google_oauth = bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
 
     # AWS availability: boto3 must be importable (it's in requirements.txt)
@@ -1018,7 +1018,7 @@ def config_health(
                 else (
                     "Transactional email enabled"
                     if has_email
-                    else "RESEND_API_KEY not set — forgot-password/resend-verification return 503"
+                    else "RESEND_API_KEY and SMTP_HOST not set — forgot-password/resend-verification return 503"
                 )
             ),
             "aws_available": (

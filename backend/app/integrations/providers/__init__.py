@@ -10,3 +10,5 @@ from app.integrations.providers.azure_cost_management import (
 from app.integrations.providers.gcp_billing_bigquery import (
     GCPBillingBigQueryIntegration as GCPBillingBigQueryIntegration,
 )
+from app.integrations.providers.coreweave_usage import CoreWeaveIntegration as CoreWeaveIntegration
+from app.integrations.providers.nebius_focus import NebiusIntegration as NebiusIntegration

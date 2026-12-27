@@ -1,0 +1,140 @@
+{{- if and .Values.agent.enabled .Values.agent.autoStop.enabled }}
+## Scales idle GPU workloads to zero after a team admin approved it in Heliox.
+## It may only change the replica count, and only in agent.autoStop.namespaces.
+{{- $name := printf "%s-auto-stop" (include "heliox.fullname" .) }}
+{{- $namespaces := required "agent.autoStop.namespaces is required: the namespaces Heliox may stop workloads in" .Values.agent.autoStop.namespaces }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "heliox.labels" . | nindent 4 }}
+    app.kubernetes.io/component: auto-stop
+---
+## Which machines exist, so a saving counts only once a machine is gone
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "heliox.labels" . | nindent 4 }}
+    app.kubernetes.io/component: auto-stop
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "heliox.labels" . | nindent 4 }}
+    app.kubernetes.io/component: auto-stop
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- range $namespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ . }}
+  labels:
+    {{- include "heliox.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: auto-stop
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "replicasets"]
+    verbs: ["get"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale", "statefulsets/scale"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ . }}
+  labels:
+    {{- include "heliox.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: auto-stop
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "heliox.labels" . | nindent 4 }}
+    app.kubernetes.io/component: auto-stop
+spec:
+  ## One at a time: two would carry out the same command twice
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "heliox.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: auto-stop
+  template:
+    metadata:
+      labels:
+        {{- include "heliox.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: auto-stop
+    spec:
+      serviceAccountName: {{ $name }}
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: auto-stop
+          image: "{{ include "heliox.imageRepository" (dict "repo" .Values.agent.image.repository "global" .Values.global) }}:{{ .Values.agent.image.tag }}"
+          imagePullPolicy: {{ .Values.agent.image.pullPolicy }}
+          command: ["python", "/agent/heliox_controller.py"]
+          args:
+            - --endpoint
+            - {{ required "agent.apiEndpoint is required" .Values.agent.apiEndpoint | quote }}
+            - --cluster
+            - {{ required "agent.cluster is required for auto-stop" .Values.agent.cluster | quote }}
+            - --max-replicas
+            - {{ .Values.agent.autoStop.maxReplicas | quote }}
+            {{- range $namespaces }}
+            - --namespace
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - name: HELIOX_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.agent.existingSecret | default (printf "%s-agent-secret" (include "heliox.fullname" .)) }}
+                  key: api_key
+          resources:
+            {{- toYaml .Values.agent.resources | nindent 12 }}
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+{{- end }}

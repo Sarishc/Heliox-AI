@@ -1,26 +1,23 @@
-"""Cost attribution engine for per-inference request cost computation.
+"""Writes each request's cost onto its InferenceSpan, and the daily summaries per model.
 
-Attribution logic:
-    span_cost = (span_duration_ms / total_cluster_duration_ms_in_window)
-                * cluster_cost_in_window
-
-When token counts are available:
-    cost_per_1k_tokens = (span_cost / total_tokens) * 1000
+The costs themselves come from `serving_costs`. A day is always costed as a whole: each request's share
+depends on all requests of that day, so costing a batch by itself would charge the day's bill to every batch.
 """
 
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime
-from typing import Optional
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Optional
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.orm import Session
 
-from app.models.cost import CostSnapshot
 from app.models.inference import InferenceSpan, ModelCostSummary
+from app.services.serving_costs import as_day, gpu_rates, in_days, span_cost, span_key
 
 logger = logging.getLogger(__name__)
 
@@ -40,131 +37,92 @@ def attribute_costs_for_window(
     end_time: datetime,
     cluster_name: Optional[str] = None,
 ) -> AttributionResult:
-    """Attribute GPU costs to inference spans within a time window.
-
-    Fetches uncosted InferenceSpan records, matches them to CostSnapshot
-    data for the same cluster/day, and writes cost_usd back.
-    """
-    result = AttributionResult()
-
-    # ── 1. Find uncosted spans in window ─────────────────────────────────────
-    span_q = select(InferenceSpan).where(
-        InferenceSpan.team_id == team_id,
-        InferenceSpan.started_at >= start_time,
-        InferenceSpan.started_at < end_time,
-        InferenceSpan.cost_usd.is_(None),
+    """Cost every finished day in the window that has requests without a cost."""
+    span = InferenceSpan
+    day = func.date(span.started_at)
+    waiting = select(day).where(
+        span.team_id == team_id, span.started_at >= start_time, span.started_at < end_time, span.cost_usd.is_(None)
     )
     if cluster_name:
-        span_q = span_q.where(InferenceSpan.cluster_name == cluster_name)
-
-    spans: list[InferenceSpan] = list(db.execute(span_q).scalars())
-    if not spans:
-        logger.debug(
-            "attribution: no uncosted spans for team=%s window=[%s, %s]",
-            team_id,
-            start_time.isoformat(),
-            end_time.isoformat(),
-        )
-        return result
-
-    # ── 2. Group spans by (cluster_name, day) ─────────────────────────────────
-    # For each (cluster, day) pair we need one CostSnapshot lookup.
-    from collections import defaultdict
-
-    cluster_day_spans: dict[tuple[str | None, date], list[InferenceSpan]] = defaultdict(list)
-    for span in spans:
-        day = span.started_at.date()
-        cluster_day_spans[(span.cluster_name, day)].append(span)
-
-    # ── 3. For each (cluster, day) compute costs ──────────────────────────────
-    for (c_name, day), day_spans in cluster_day_spans.items():
-        result.windows_processed += 1
-
-        # Sum of all GPU costs for this cluster on this day
-        cost_q = select(func.sum(CostSnapshot.cost_usd)).where(
-            CostSnapshot.team_id == team_id,
-            CostSnapshot.date == day,
-        )
-        if c_name:
-            cost_q = cost_q.where(CostSnapshot.provider == c_name)
-
-        cluster_cost = db.execute(cost_q).scalar_one_or_none()
-        if not cluster_cost or float(cluster_cost) == 0:
-            logger.info(
-                "attribution: no GPU cost data for team=%s cluster=%s day=%s; skipping",
-                team_id,
-                c_name,
-                day,
-            )
-            result.spans_skipped += len(day_spans)
-            continue
-
-        cluster_cost_f = float(cluster_cost)
-
-        # Total duration across all spans on this day for this cluster
-        total_duration_ms = sum(s.duration_ms for s in day_spans if s.duration_ms > 0)
-        if total_duration_ms == 0:
-            result.spans_skipped += len(day_spans)
-            continue
-
-        # ── 4. Write costs back ───────────────────────────────────────────────
-        for span in day_spans:
-            if span.duration_ms <= 0:
-                result.spans_skipped += 1
-                continue
-
-            share = span.duration_ms / total_duration_ms
-            cost = cluster_cost_f * share
-            span.cost_usd = round(cost, 8)
-
-            total_tokens = span.total_tokens or ((span.input_tokens or 0) + (span.output_tokens or 0))
-            if total_tokens and total_tokens > 0:
-                span.cost_per_1k_tokens = round((cost / total_tokens) * 1000, 8)
-                span.total_tokens = total_tokens
-
-            result.spans_attributed += 1
-
-    try:
-        db.flush()
-    except Exception as exc:
-        logger.error("attribution: flush failed — %s", exc, exc_info=True)
-        result.errors.append(str(exc))
-        db.rollback()
-        return result
-
-    # Check for per-model cost spikes (cost_per_1k_tokens > 2x 7-day average)
-    _maybe_publish_inference_alerts(db, team_id, spans)
-
+        waiting = waiting.where(span.cluster_name == cluster_name)
+    today = datetime.now(timezone.utc).date()  # its bill and its requests are still arriving
+    result = AttributionResult()
+    for on in sorted(as_day(value) for value in db.scalars(waiting.distinct())):
+        if on < today:
+            _merge(result, attribute_costs_for_day(db, team_id, on, cluster_name))
+    if result.spans_attributed:
+        _maybe_publish_inference_alerts(db, team_id, start_time, end_time)
     return result
 
 
-def _maybe_publish_inference_alerts(
-    db: Session,
-    team_id: UUID,
-    spans: list[InferenceSpan],
-) -> None:
-    """Publish INFERENCE_ALERT events for models whose cost_per_1k_tokens is 2x baseline."""
-    from datetime import timedelta
+def _merge(total: AttributionResult, part: AttributionResult) -> None:
+    total.spans_attributed += part.spans_attributed
+    total.spans_skipped += part.spans_skipped
+    total.windows_processed += part.windows_processed
 
+
+def attribute_costs_for_day(
+    db: Session, team_id: UUID, day: date, cluster_name: Optional[str] = None
+) -> AttributionResult:
+    """Write the cost of all of a day's requests, again if they had one: bills and requests can arrive late."""
+    span = InferenceSpan
+    result = AttributionResult()
+    api = span_cost(db, team_id)
+    rates = gpu_rates(db, team_id, day, day)
+    of_day = in_days(team_id, day, day)
+    if cluster_name:
+        of_day = of_day & (span.cluster_name == cluster_name)
+
+    def write(where: Any, cost: Any) -> int:
+        updated = db.execute(
+            update(span)
+            .where(of_day, where)
+            .values(cost_usd=cost, cost_per_1k_tokens=case((span.total_tokens > 0, cost / span.total_tokens * 1000)))
+            .execution_options(synchronize_session=False)
+        )
+        return updated.rowcount
+
+    db.flush()
+    groups = db.execute(
+        select(span.cluster_name, span.gpu_type, func.count(), func.count(case((span.duration_ms > 0, 1))))
+        .where(of_day, ~api.is_api)
+        .group_by(span.cluster_name, span.gpu_type)
+    ).all()
+    for cluster, gpu, count, timed in groups:
+        result.windows_processed += 1
+        rate = rates.get(span_key(day, cluster, gpu))
+        if rate is None:
+            logger.info("attribution: no GPU cost for team=%s cluster=%s day=%s; skipping", team_id, cluster, day)
+            result.spans_skipped += count
+            continue
+        cost = span.duration_ms * func.coalesce(span.gpu_count, 1) * rate
+        same = span.cluster_name.is_not_distinct_from(cluster) & span.gpu_type.is_not_distinct_from(gpu)
+        result.spans_attributed += write(~api.is_api & same & (span.duration_ms > 0), cost)
+        result.spans_skipped += count - timed
+    result.spans_attributed += write(api.is_api, api.api_cost)
+    db.expire_all()  # the rows changed behind the session's back
+    return result
+
+
+def _maybe_publish_inference_alerts(db: Session, team_id: UUID, start_time: datetime, end_time: datetime) -> None:
+    """Publish INFERENCE_ALERT events for models whose cost_per_1k_tokens is 2x baseline."""
     try:
         from app.core.events import EventType, HelioxEvent, publish_event_sync
 
-        # Group newly-costed spans by model
-        costed = [s for s in spans if s.cost_per_1k_tokens is not None]
-        if not costed:
-            return
+        current = db.execute(
+            select(InferenceSpan.model_name, func.avg(InferenceSpan.cost_per_1k_tokens))
+            .where(
+                InferenceSpan.team_id == team_id,
+                InferenceSpan.started_at >= start_time,
+                InferenceSpan.started_at < end_time,
+                InferenceSpan.cost_per_1k_tokens > 0,
+            )
+            .group_by(InferenceSpan.model_name)
+        ).all()
+        seven_days_ago = start_time - timedelta(days=7)
 
-        from collections import defaultdict
-
-        by_model: dict[str, list[float]] = defaultdict(list)
-        for s in costed:
-            if s.cost_per_1k_tokens:
-                by_model[s.model_name].append(s.cost_per_1k_tokens)
-
-        seven_days_ago = min(s.started_at for s in costed) - timedelta(days=7)
-
-        for model_name, current_costs in by_model.items():
-            avg_current = sum(current_costs) / len(current_costs)
+        for model_name, average in current:
+            avg_current = float(average)
 
             # 7-day baseline from ModelCostSummary (cheapest historical average)
             baseline_row = db.execute(
@@ -210,35 +168,39 @@ def rollup_daily_summaries(
 
     Returns the number of summary rows written/updated.
     """
-    from sqlalchemy.dialects.postgresql import insert as pg_insert
-
     # Fetch all costed spans for the day
     spans_q = select(InferenceSpan).where(
-        InferenceSpan.team_id == team_id,
-        func.date(InferenceSpan.started_at) == rollup_date,
+        in_days(team_id, rollup_date, rollup_date),
+        InferenceSpan.is_sample.is_(False),
     )
     spans: list[InferenceSpan] = list(db.execute(spans_q).scalars())
 
     if not spans:
         return 0
 
-    # Group by (model_name, serving_framework, cluster_name)
-    from collections import defaultdict
-
-    groups: dict[tuple[str, str, str | None], list[InferenceSpan]] = defaultdict(list)
+    # One row per model and cluster, as the table's unique key says
+    groups: dict[tuple[str, str | None], list[InferenceSpan]] = defaultdict(list)
     for s in spans:
-        groups[(s.model_name, s.serving_framework, s.cluster_name)].append(s)
+        groups[(s.model_name, s.cluster_name)].append(s)
+    # Replaced as a whole: an upsert would add a second row for requests that name no cluster (NULL)
+    db.execute(
+        delete(ModelCostSummary)
+        .where(ModelCostSummary.team_id == team_id, ModelCostSummary.date == rollup_date)
+        .execution_options(synchronize_session=False)
+    )
 
     written = 0
-    for (model_name, framework, cluster), group_spans in groups.items():
+    for (model_name, cluster), group_spans in groups.items():
         costed = [s for s in group_spans if s.cost_usd is not None]
-        costs = [s.cost_usd for s in costed]  # type: ignore[misc]
-        durations = [s.duration_ms for s in group_spans]
+        # A span can stand for many requests: figures are per request
+        requests = sum(s.request_count for s in group_spans)
+        costs = [(s.cost_usd or 0.0) / s.request_count for s in costed]
+        durations = [s.duration_ms / s.request_count for s in group_spans]
         token_costs_per_1k = [s.cost_per_1k_tokens for s in costed if s.cost_per_1k_tokens is not None]
 
-        total_cost = sum(costs) if costs else 0.0
-        avg_cost = total_cost / len(costed) if costed else 0.0
-        avg_dur = sum(durations) / len(durations) if durations else 0.0
+        total_cost = sum(s.cost_usd or 0.0 for s in costed)
+        avg_cost = total_cost / sum(s.request_count for s in costed) if costed else 0.0
+        avg_dur = sum(s.duration_ms for s in group_spans) / requests
 
         # p99 — sort and pick 99th percentile index
         def _p99(values: list[float]) -> Optional[float]:
@@ -258,10 +220,10 @@ def rollup_daily_summaries(
         values = {
             "team_id": team_id,
             "model_name": model_name,
-            "serving_framework": framework,
+            "serving_framework": group_spans[0].serving_framework,
             "cluster_name": cluster,
             "date": rollup_date,
-            "request_count": len(group_spans),
+            "request_count": requests,
             "total_input_tokens": total_in,
             "total_output_tokens": total_out,
             "total_cost_usd": total_cost,
@@ -273,31 +235,8 @@ def rollup_daily_summaries(
             "error_count": 0,
         }
 
-        try:
-            stmt = pg_insert(ModelCostSummary).values(**values)
-            stmt = stmt.on_conflict_do_update(
-                constraint="uq_model_cost_summary_team_model_cluster_date",
-                set_={k: v for k, v in values.items() if k not in ("team_id", "model_name", "cluster_name", "date")},
-            )
-            db.execute(stmt)
-            written += 1
-        except Exception:
-            # SQLite fallback for tests (no pg_insert support)
-            existing = db.execute(
-                select(ModelCostSummary).where(
-                    ModelCostSummary.team_id == team_id,
-                    ModelCostSummary.model_name == model_name,
-                    ModelCostSummary.cluster_name == cluster,
-                    ModelCostSummary.date == rollup_date,
-                )
-            ).scalar_one_or_none()
-            if existing:
-                for k, v in values.items():
-                    if k not in ("team_id", "model_name", "cluster_name", "date"):
-                        setattr(existing, k, v)
-            else:
-                db.add(ModelCostSummary(**values))
-            written += 1
+        db.add(ModelCostSummary(**values))
+        written += 1
 
     try:
         db.flush()

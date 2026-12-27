@@ -8,6 +8,20 @@ Leave out internal work and security details.
 
 ## December 2026
 
+- **Upload big bills, compressed.** The CSV upload takes `.csv.gz` files, so a month with 100,000 lines fits. It also tells you when refunds were left out of a day.
+- **Cloud bills are read more exactly.** Azure "P4" disks and AWS "t4g" machines no longer count as GPUs, and AWS "g3" machines do. Upload a FOCUS bill again to correct it.
+- **Terms and privacy.** Both are linked from the sign-in and sign-up pages.
+- **See your profit per customer.** Send your AI requests with a customer ID and enter what each customer pays. Heliox shares out your GPU bill and API model costs, and puts customers that lose you money at the top.
+- **Stop idle GPUs with one click.** When GPUs sit idle, Heliox asks in Slack or by email. A team admin approves, the workload is scaled to zero in your cluster, and you can start it again any time. It is off until you turn it on.
+- **Shared GPUs and Slurm.** Heliox measures GPUs that are split with MIG or shared by several pods, and splits their cost between Kubernetes namespaces. On Slurm, it reads your jobs and splits spend by job and account.
+- **See which prepaid GPUs go unused.** The reservations page shows what each day of a GPU reservation was used for. Heliox warns you by Slack or email when one sits unused, and before it ends.
+- **Connect Nebius and CoreWeave.** Heliox imports their GPU costs every hour. For any other cloud, upload its bill in the FOCUS format on the integrations page.
+- **A new look.** The overview has a daily spend line that runs on into the forecast, and a calendar that shows which days cost the most. Every page follows, on dark and light.
+- **See what sits idle first.** The overview shows how much of the period's spend paid for idle GPUs, and what the month is expected to cost.
+- **Send jobs through the API.** Your pipeline can report jobs directly, so spend is split by model and project without a file upload.
+- **One name per GPU.** "p5.48xlarge" on a bill, "NVIDIA H100" from the agent and "h100" in a job now count as the same GPU.
+- **Steadier forecasts.** A single expensive day no longer raises the forecast for the weeks after it.
+- **Budgets say what is wrong.** The budget form takes warning levels as percentages and explains anything it can't save.
 - **One cost per model, on every page.** Budgets for one project or environment, the finance breakdown and experiments now split the bill by hours times GPUs, like the dashboard. A budget whose GPUs have no usage data may show a different amount than before.
 - **Switch teams when you sign in through your company.** If you belong to several teams, the team menu now lists them all. A team that has its own company sign-in still asks you to use it.
 - **A monthly value report by email.** Teams with email alerts on get last month's spend and realized savings on the 1st.

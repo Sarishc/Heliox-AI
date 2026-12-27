@@ -37,7 +37,7 @@ export function TeamDataCard({ teamId, name }: { teamId: string; name?: string }
       <a
         href={`/api/v1/teams/${teamId}/export`}
         download
-        className="mt-3 inline-block text-blue-600 hover:text-blue-700"
+        className="mt-3 inline-block text-brand-600 hover:text-brand-700"
       >
         Download team data
       </a>

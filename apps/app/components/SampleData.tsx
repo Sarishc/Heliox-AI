@@ -16,15 +16,20 @@ interface SampleDataStatus {
 
 const URL = "/api/v1/sample-data";
 
+let known: SampleDataStatus | null = null; // kept between pages, so the notice doesn't push the page down each time
+
 function useSampleData() {
-  const [status, setStatus] = useState<SampleDataStatus | null>(null);
+  const [status, setStatus] = useState(known);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     fetchJson<SampleDataStatus>(URL, { skipAuthRedirect: true })
-      .then((answer) => !cancelled && setStatus(answer))
+      .then((answer) => {
+        known = answer;
+        if (!cancelled) setStatus(answer);
+      })
       .catch(() => {
         // The page's own requests report auth or network problems
       });
@@ -54,11 +59,11 @@ export function SampleDataNotice() {
   return (
     <section
       aria-label="Sample data"
-      className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-4 py-2 text-sm text-foreground"
+      className="flex min-w-0 flex-1 basis-[440px] flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 text-[13px] text-foreground"
     >
       <span className="ops-sample-badge">Sample data</span>
       <span className="min-w-0 flex-1 basis-60">
-        These figures belong to a made-up team. They disappear when your own data arrives.
+        Figures from a made-up team, until your own data arrives.
       </span>
       {status.can_manage && (
         <Button variant="outline" size="sm" loading={busy} disabled={busy} onClick={() => change("DELETE")}>

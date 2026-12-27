@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Union
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.auth.confirmed_email import require_confirmed_admin_or_api_key
@@ -177,6 +178,35 @@ async def connect_aws(
     )
 
 
+class ConnectionTest(BaseModel):
+    provider: str
+    config: Dict[str, Any]
+
+
+class ConnectionTestResult(BaseModel):
+    valid: bool
+    message: str
+
+
+@router.post("/test", response_model=ConnectionTestResult, summary="Check an account's credentials before saving them")
+async def test_connection(
+    request: ConnectionTest,
+    auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(require_confirmed_admin_or_api_key),
+) -> Any:
+    try:
+        integration_class = integration_registry.get(IntegrationProvider(request.provider))
+    except ValueError:
+        integration_class = None
+    if integration_class is None:
+        raise HTTPException(status_code=400, detail="This provider can't be connected.")
+    try:
+        integration = integration_class(request.config)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=f"Check what you entered: {exc}")
+    result = await integration.health()
+    return ConnectionTestResult(valid=result["status"] == "healthy", message=result["message"])
+
+
 @router.get("/available", response_model=List[AvailableIntegrationResponse])
 def list_available_integrations():
     """
@@ -277,6 +307,11 @@ def create_integration_connection(
 
     logger.info(f"Created integration connection {connection.id} for team {auth_ctx.team_id}")
     record_change(db, auth_ctx, "integration_added", {"provider": connection.provider.value, "name": connection.name})
+
+    if provider in (IntegrationProvider.NEBIUS, IntegrationProvider.COREWEAVE):
+        from app.tasks.integration_tasks import queue_sync
+
+        queue_sync(db, connection, "initial")  # if it can't be queued, the scheduler tries again
 
     # Convert to response (decrypt config for display)
     decrypted_config = encryption.decrypt_config(connection.config_encrypted)

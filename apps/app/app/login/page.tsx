@@ -117,7 +117,6 @@ function LoginPageContent() {
   return (
     <AuthShell>
       <header className="auth-card-header">
-        <p className="auth-eyebrow">Secure workspace access</p>
         <h2 className="auth-title mt-3">Welcome back</h2>
         <p className="auth-subtitle">Sign in to inspect spend, utilization, and savings opportunities.</p>
       </header>
@@ -191,6 +190,9 @@ function LoginPageContent() {
 
       <p className="mt-8 text-center text-xs text-slate-500">
         New to Heliox? <Link href="/signup" className="auth-link">Create an account</Link>
+      </p>
+      <p className="mt-3 text-center text-xs text-slate-500">
+        <Link href="/terms" className="auth-link">Terms</Link> · <Link href="/privacy" className="auth-link">Privacy</Link>
       </p>
     </AuthShell>
   );

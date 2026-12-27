@@ -77,7 +77,7 @@ def register(
     Register a new user.
     Auto-creates a default team and adds the user as owner so they can use the dashboard.
     Sends an email verification link in the background when email is configured.
-    Returns email_configured=false in response when RESEND_API_KEY is not set so the
+    Returns email_configured=false in response when no email service is set up so the
     frontend can display an inline notice to the user.
     """
     from app.services.email_notifications import (
@@ -123,9 +123,7 @@ def register(
         )
         logger.info(f"Registered user {user.id}, verification email queued")
     else:
-        logger.warning(
-            f"Registered user {user.id} but RESEND_API_KEY is not configured; " "verification email was NOT sent"
-        )
+        logger.warning(f"Registered user {user.id} but no email service is configured; verification email was NOT sent")
 
     # Return user dict with extra email_configured flag so frontend can show notice
     user_dict = {

@@ -57,6 +57,8 @@ class IntegrationProvider(str, Enum):
     GCP = "gcp"
     GCP_BILLING_BIGQUERY = "gcp_billing_bigquery"
     AZURE = "azure"
+    NEBIUS = "nebius"
+    COREWEAVE = "coreweave"
     STRIPE = "stripe"
     SSO_GOOGLE = "sso_google"
     SSO_OKTA = "sso_okta"

@@ -90,7 +90,8 @@ def _is_ingest_request() -> bool:
     if route is None:
         return False
     method, path = route
-    return method == "POST" and path.startswith(f"{settings.API_V1_PREFIX}/ingest/")
+    prefix = settings.API_V1_PREFIX
+    return method == "POST" and (path.startswith(f"{prefix}/ingest/") or path == f"{prefix}/inference/spans")
 
 
 def _get_team_api_key_by_value(x_api_key: str, db: Session, request_id: str) -> TeamAPIKey:
@@ -136,7 +137,7 @@ def _get_team_api_key_by_value(x_api_key: str, db: Session, request_id: str) -> 
             headers={"WWW-Authenticate": "ApiKey"},
         )
 
-    # Ingest-only keys are deny-by-default: anything but POST /ingest/* is refused,
+    # Ingest-only keys are deny-by-default: anything but POST /ingest/* and /inference/spans is refused,
     # including calls made outside an HTTP request where the route is unknown
     if api_key.scope == SCOPE_INGEST and not _is_ingest_request():
         logger.warning(

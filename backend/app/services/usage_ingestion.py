@@ -1,6 +1,7 @@
 """Usage ingestion service for GPU usage metrics."""
 
 import logging
+from datetime import timezone
 from decimal import Decimal
 from typing import List
 from uuid import UUID
@@ -28,7 +29,8 @@ class UsageIngestionService:
         if metrics:
             clear_sample_data(self.db, team_id)
         for metric in metrics:
-            usage_date = metric.timestamp.date()
+            stamp = metric.timestamp  # one without a zone is UTC, as for jobs
+            usage_date = (stamp if stamp.tzinfo is None else stamp.astimezone(timezone.utc)).date()
             tags = metric.tags or {}
             env_value = tags.get("environment") or tags.get("env") or "unknown"
             project_value = tags.get("project") or "unknown"

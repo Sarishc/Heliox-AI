@@ -1,11 +1,17 @@
-"""Email notification service for Heliox alerts via Resend."""
+"""Email for Heliox: sent through Resend, or through any mailbox or mail service that speaks SMTP."""
 
+import asyncio
 import html as html_lib
 import json
 import logging
 import os
+import re
+import smtplib
+import ssl
 import uuid
 from datetime import date, datetime, timezone
+from email.message import EmailMessage
+from email.utils import formatdate, make_msgid, parseaddr
 from pathlib import Path
 from typing import List, Optional
 
@@ -34,8 +40,8 @@ def _recipients_list(recipients_str: Optional[str]) -> List[str]:
 
 
 def _dev_outbox_dir() -> Optional[Path]:
-    """The dev mail outbox folder, when it is in use (no Resend key, and never in production/staging)."""
-    if settings.RESEND_API_KEY or not settings.EMAIL_DEV_OUTBOX_DIR:
+    """The dev mail outbox folder, when it is in use (nothing that sends, and never in production/staging)."""
+    if settings.RESEND_API_KEY or settings.SMTP_HOST or not settings.EMAIL_DEV_OUTBOX_DIR:
         return None
     if not is_development_env(settings.ENV):
         return None  # config validation refuses this too; never write links to disk outside development
@@ -43,15 +49,17 @@ def _dev_outbox_dir() -> Optional[Path]:
 
 
 def email_delivery_mode() -> str:
-    """How email leaves this process: "resend", "dev_outbox" (written to disk, not sent) or "none"."""
+    """How email leaves this process: "resend", "smtp", "dev_outbox" (written to disk, not sent) or "none"."""
     if settings.RESEND_API_KEY:
         return "resend"
+    if settings.SMTP_HOST:
+        return "smtp"
     return "dev_outbox" if _dev_outbox_dir() is not None else "none"
 
 
 def is_email_enabled() -> bool:
-    """Check if email sending is configured (Resend API key, or the dev outbox locally)."""
-    return bool(settings.RESEND_API_KEY) or _dev_outbox_dir() is not None
+    """Check if email sending is configured (Resend, SMTP, or the dev outbox locally)."""
+    return email_delivery_mode() != "none"
 
 
 def is_email_configured() -> bool:
@@ -80,6 +88,37 @@ def _write_to_dev_outbox(outbox: Path, *, to_emails: List[str], subject: str, ht
     return True
 
 
+def _as_text(html_body: str) -> str:
+    """The same message for mail apps without HTML; mail filters also distrust messages that lack it."""
+    text = re.sub(r'<a [^>]*href="([^"]+)"[^>]*>(.*?)</a>', r"\2: \1", html_body, flags=re.S)
+    text = html_lib.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"<style.*?</style>", "", text, flags=re.S)))
+    return "\n".join(line for line in (" ".join(line.split()) for line in text.splitlines()) if line)
+
+
+def _send_smtp(*, to_emails: List[str], subject: str, html_body: str) -> None:
+    """Send over an encrypted connection; raises if the server doesn't take it for every recipient."""
+    message = EmailMessage()
+    message["From"] = settings.EMAIL_FROM
+    message["To"] = ", ".join(to_emails)
+    message["Subject"] = " ".join(subject.split())
+    message["Date"] = formatdate()
+    message["Message-ID"] = make_msgid(domain=parseaddr(settings.EMAIL_FROM)[1].rpartition("@")[2] or None)
+    message.set_content(_as_text(html_body))
+    message.add_alternative(html_body, subtype="html")
+
+    tls = ssl.create_default_context()
+    where = (settings.SMTP_HOST, settings.SMTP_PORT)
+    implicit = settings.SMTP_PORT == 465
+    with smtplib.SMTP_SSL(*where, timeout=15, context=tls) if implicit else smtplib.SMTP(*where, timeout=15) as server:
+        if not implicit:
+            server.starttls(context=tls)
+        if settings.SMTP_USERNAME:
+            server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
+        refused = server.send_message(message, to_addrs=to_emails)
+    if refused:
+        raise smtplib.SMTPRecipientsRefused(refused)
+
+
 async def send_email_alert(
     *,
     to_emails: List[str],
@@ -87,7 +126,7 @@ async def send_email_alert(
     html_body: str,
 ) -> bool:
     """
-    Send an alert email to recipients via Resend.
+    Send an email through whichever service is configured.
 
     Args:
         to_emails: List of recipient email addresses.
@@ -98,7 +137,7 @@ async def send_email_alert(
         True if sent successfully, False otherwise.
     """
     if not is_email_enabled():
-        logger.info("Email notifications skipped: RESEND_API_KEY not configured")
+        logger.info("Email skipped: neither RESEND_API_KEY nor SMTP_HOST is configured")
         return False
     if not to_emails:
         logger.info("Email skipped: no recipients")
@@ -111,6 +150,16 @@ async def send_email_alert(
         except OSError as e:
             logger.warning(f"Dev outbox write failed: {e}")
             return False
+
+    if email_delivery_mode() == "smtp":
+        try:
+            await asyncio.to_thread(_send_smtp, to_emails=to_emails, subject=subject, html_body=html_body)
+        except (OSError, smtplib.SMTPException) as e:
+            # Not the exception's text: a refusal can quote the recipients' addresses
+            logger.warning(f"Email failed: {type(e).__name__}", extra={"service": "smtp"})
+            return False
+        logger.info(f"Email sent to {len(to_emails)} recipient(s)")
+        return True
 
     try:
         import resend
@@ -366,6 +415,18 @@ async def send_idle_spend_alert_email(
         subject=f"Idle GPU Spend Alert: {len(recommendations)} issues, {_format_currency(total_savings)} potential savings",
         html_body=html,
     )
+
+
+async def send_notice_email(*, to_emails: List[str], title: str, lines: List[str], url: str, note: str) -> bool:
+    items = "".join(f"<li>{html_lib.escape(line)}</li>" for line in lines)
+    body = _html_header(title, "")
+    body += f"""
+  <ul>{items}</ul>
+  <p><a href="{html_lib.escape(url)}">Review in Heliox</a></p>
+  <p>{html_lib.escape(note)}</p>
+"""
+    body += _html_footer()
+    return await send_email_alert(to_emails=to_emails, subject=title, html_body=body)
 
 
 async def send_daily_summary_email(

@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
 
 from app.core.config import get_settings
 from app.core.db import check_db_connection
@@ -97,6 +98,11 @@ app = FastAPI(
     redoc_url=None,
 )
 
+
+# Added first, so it is the innermost: requests refused by the layers around it never take a place
+from app.middleware.concurrency import ConcurrencyLimitMiddleware
+
+app.add_middleware(ConcurrencyLimitMiddleware)
 
 # Security headers (HTTPS redirect, HSTS, CSP, etc.)
 from app.middleware.security_headers import SecurityHeadersMiddleware
@@ -368,21 +374,25 @@ async def liveness_check() -> Dict[str, str]:
 
 
 @app.get("/readiness", tags=["Health"])
-async def readiness_alias() -> Dict[str, str]:
+def readiness_alias() -> Dict[str, str]:
     """
     Alias for /ready - Kubernetes readiness probe.
     """
-    return await readiness_check()
+    return readiness_check()
 
 
 @app.get("/ready", tags=["Health"])
-async def readiness_check() -> Dict[str, str]:
+def readiness_check() -> Dict[str, str]:
     """
     Readiness check: database + redis connectivity.
     """
     db_ok = check_db_connection()
     redis_client = get_redis()
-    redis_ok = redis_client is not None
+    try:
+        # The client is kept once made, so having one says nothing about Redis now
+        redis_ok = redis_client is not None and bool(redis_client.ping())
+    except RedisError:
+        redis_ok = False
     if db_ok and redis_ok:
         return {"status": "ok", "database": "connected", "redis": "connected"}
     return JSONResponse(
@@ -396,7 +406,7 @@ async def readiness_check() -> Dict[str, str]:
 
 
 @app.get("/health/db", tags=["Health"])
-async def health_check_db() -> Dict[str, Any]:
+def health_check_db() -> Dict[str, Any]:
     """
     Database health check endpoint.
 

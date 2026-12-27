@@ -51,6 +51,14 @@ spec:
             - --provider
             - {{ . | quote }}
             {{- end }}
+            {{- with .Values.agent.cluster }}
+            - --cluster
+            - {{ . | quote }}
+            {{- end }}
+            {{- with .Values.agent.dcgmUrl }}
+            - --dcgm-url
+            - {{ . | quote }}
+            {{- end }}
             {{- if .Values.agent.sendCosts }}
             - --send-costs
             {{- end }}
@@ -64,6 +72,11 @@ spec:
                   name: {{ include "heliox.fullname" . }}-agent-secret
                   {{- end }}
                   key: api_key
+            ## For agent.dcgmUrl
+            - name: NODE_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
             - name: NODE_NAME
               valueFrom:
                 fieldRef:

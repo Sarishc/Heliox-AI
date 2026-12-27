@@ -16,7 +16,9 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/v1/auth/login", auto_error=Fa
 oauth2_scheme_optional = OAuth2PasswordBearer(tokenUrl="api/v1/auth/login", auto_error=False)
 
 
-async def get_current_user(
+# These run on worker threads (plain def): they wait for Redis and the database, which would stop every
+# other request if it happened on the event loop.
+def get_current_user(
     request: Request,
     db: Session = Depends(get_db),
     header_token: Optional[str] = Depends(oauth2_scheme),
@@ -33,7 +35,7 @@ async def get_current_user(
     return user
 
 
-async def get_current_user_optional(
+def get_current_user_optional(
     request: Request,
     db: Session = Depends(get_db),
     token: Optional[str] = Depends(oauth2_scheme_optional),

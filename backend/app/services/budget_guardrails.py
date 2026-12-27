@@ -6,7 +6,7 @@ import calendar
 import asyncio
 import logging
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from typing import Optional
 from uuid import UUID
@@ -17,15 +17,11 @@ from sqlalchemy.orm import Session
 from app.models.budget import BudgetEvent, BudgetPolicy
 from app.models.cost import CostSnapshot
 from app.models.cost import UsageSnapshot
-from app.services.forecasting import ForecastingService
-from app.services.gpu_cost_attribution import job_hours_by_day
+from app.services.forecasting import MAX_HORIZON_DAYS, ForecastingService
+from app.services.gpu_cost_attribution import job_hours_by_day, resource_key
 from app.services.slack_notifications import SlackNotificationService
 
 logger = logging.getLogger(__name__)
-
-
-def _norm(value: object) -> str:
-    return str(value or "").strip().lower()
 
 
 @dataclass(frozen=True)
@@ -65,7 +61,7 @@ class BudgetGuardrailsService:
         ).all()
         costs: dict[tuple[str, str, str], float] = {}
         for row in rows:
-            key = (str(row[0]), _norm(row[1]), _norm(row[2]))
+            key = (str(row[0]), *resource_key(row[1], row[2]))
             costs[key] = costs.get(key, 0.0) + float(row[3] or 0.0)
         return costs
 
@@ -103,7 +99,7 @@ class BudgetGuardrailsService:
         def _by_key(rows):
             hours: dict[tuple[str, str, str], float] = {}
             for r in rows:
-                key = (str(r.day), _norm(r.provider), _norm(r.gpu_type))
+                key = (str(r.day), *resource_key(r.provider, r.gpu_type))
                 hours[key] = hours.get(key, 0.0) + float(r.gpu_hours or 0.0)
             return hours
 
@@ -169,19 +165,20 @@ class BudgetGuardrailsService:
                 scoped[key] = scoped.get(key, 0.0) + hours
         return {key: scoped.get(key, 0.0) / hours for key, hours in total.items() if hours > 0}
 
-    def _forecast_remaining_spend(self, team_id: UUID, remaining_days: int) -> list[float]:
-        if remaining_days <= 0:
-            return []
-        forecast_service = ForecastingService(self.db, redis_client=None)
-        result = forecast_service.forecast_spend(
-            team_id=team_id,
-            provider=None,
-            gpu_type=None,
-            horizon_days=remaining_days,
+    def _forecast_remaining_spend(self, team_id: UUID, as_of: date, month_end: date) -> list[tuple[date, float]]:
+        """The team's forecast spend per day, from the first day without a finished bill to the month's end."""
+        result = ForecastingService(self.db, redis_client=None).forecast_spend(
+            team_id=team_id, horizon_days=MAX_HORIZON_DAYS, as_of=as_of
         )
-        if result.get("error"):
-            return []
-        return [point["value"] for point in result.get("forecast", [])]
+        days = [(date.fromisoformat(point["date"]), point["value"]) for point in result.get("forecast", [])]
+        return [(day, value) for day, value in days if as_of.replace(day=1) <= day <= month_end]
+
+    def _scope_share(self, policy: BudgetPolicy, start: date, as_of: date, mtd_spend: float) -> float:
+        """The part of the team's spend that falls under this budget, so far this month."""
+        if not policy.environment and not policy.project:
+            return 1.0
+        team_total = sum(self._daily_costs(policy.team_id, start, as_of).values())
+        return min(mtd_spend / team_total, 1.0) if team_total > 0 else 0.0
 
     def evaluate_policy(
         self,
@@ -193,20 +190,21 @@ class BudgetGuardrailsService:
         as_of = as_of or date.today()
         month_start, month_end = self._month_range(as_of)
         mtd_spend = self._mtd_spend(policy, month_start, as_of)
-        remaining_days = (month_end - as_of).days
-        forecast_values = self._forecast_remaining_spend(policy.team_id, remaining_days)
-        forecasted_eom = mtd_spend + sum(forecast_values)
         budget = float(policy.monthly_budget_usd)
         percent_used = (mtd_spend / budget) if budget > 0 else 0.0
 
+        remaining = self._forecast_remaining_spend(policy.team_id, as_of, month_end)
+        share = self._scope_share(policy, month_start, as_of, mtd_spend) if remaining else 0.0
+        today_so_far = self._mtd_spend(policy, as_of, as_of) if remaining else 0.0
+        forecasted_eom = mtd_spend
         predicted_breach_date = None
-        if budget > 0 and forecast_values:
-            cumulative = mtd_spend
-            for idx, value in enumerate(forecast_values):
-                cumulative += value
-                if cumulative >= budget:
-                    predicted_breach_date = as_of + timedelta(days=idx + 1)
-                    break
+        for day, team_spend in remaining:
+            expected = team_spend * share
+            if day == as_of:
+                expected = max(expected - today_so_far, 0.0)  # part of today is already in the month's spend
+            forecasted_eom += expected
+            if budget > 0 and predicted_breach_date is None and forecasted_eom >= budget:
+                predicted_breach_date = max(day, as_of)
 
         if send_alerts and policy.is_enabled:
             self._emit_threshold_events(

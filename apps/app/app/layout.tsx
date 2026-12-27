@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Figtree } from "next/font/google";
 import { APPLY_THEME } from "@/lib/theme";
 import "./globals.css";
 import "./brand-surfaces.css";
@@ -10,13 +10,12 @@ import { SuppressRechartsWarnings } from "@/components/SuppressRechartsWarnings"
 import { DemoBanner } from "@/components/DemoBanner";
 import { DemoProvider } from "@/components/DemoProvider";
 import { EventProviders } from "@/components/EventProviders";
-import { PageTransition } from "@/components/motion/PageTransition";
 
-const inter = Inter({ 
+const figtree = Figtree({
   subsets: ["latin"],
   weight: ["300", "400", "500", "600", "700"],
   display: "swap",
-  variable: "--font-inter",
+  variable: "--font-figtree",
 });
 
 export const metadata: Metadata = {
@@ -54,13 +53,13 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: APPLY_THEME }} />
       </head>
-      <body className={inter.className}>
+      <body className={figtree.className}>
         <ToastProvider>
           <DemoProvider>
             <EventProviders>
               <DemoBanner />
               <SuppressRechartsWarnings />
-              <PageTransition>{children}</PageTransition>
+              {children}
               <CommandPalette />
             </EventProviders>
           </DemoProvider>

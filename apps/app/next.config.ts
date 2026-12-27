@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 const apiTarget =
@@ -6,6 +7,10 @@ const apiTarget =
   "http://localhost:8001";
 
 const nextConfig: NextConfig = {
+  // For the Docker image: a server with only the packages it needs
+  ...(process.env.STANDALONE
+    ? { output: "standalone" as const, outputFileTracingRoot: path.join(process.cwd(), "../..") }
+    : {}),
   async rewrites() {
     // /api is handled by app/api/[...path]/route.ts (forwards Set-Cookie; rewrites don't)
     return [

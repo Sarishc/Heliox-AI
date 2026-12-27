@@ -5,7 +5,7 @@
  */
 
 import { useState } from "react";
-import { Calendar, DollarSign, Download, TrendingUp } from "lucide-react";
+import { Download } from "lucide-react";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { KPI, KPIGrid } from "@/components/ui/KPI";
@@ -50,7 +50,6 @@ function ForecastContent() {
       <PageHeader
         title="Cost Forecasting"
         description="Predicted GPU spend and capacity, from your own cost and usage history"
-        breadcrumbs={[{ label: "Home", href: "/" }, { label: "Forecasting" }]}
         actions={
           <Button
             variant="primary"
@@ -65,30 +64,27 @@ function ForecastContent() {
       />
 
       {peak && (
-        <KPIGrid columns={3} className="mb-8">
+        <KPIGrid columns={3} className="mb-4">
           <KPI
             label={`Next ${points.length} days`}
             metric="forecastTotal"
             value={usd(total)}
-            icon={<TrendingUp className="w-5 h-5" />}
           />
           <KPI
             label="Average per day"
             metric="forecastAverage"
             value={usd(total / points.length)}
-            icon={<DollarSign className="w-5 h-5" />}
           />
           <KPI
             label="Highest day"
             metric="forecastPeak"
             value={usd(peak.value)}
             changeLabel={day(peak.date)}
-            icon={<Calendar className="w-5 h-5" />}
           />
         </KPIGrid>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
         <div className="lg:col-span-2">
           <ForecastCard onData={setData} />
         </div>
@@ -100,8 +96,8 @@ function ForecastContent() {
       {points.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Forecast Timeline</CardTitle>
-            <CardDescription>Day by day for the next {points.length} days</CardDescription>
+            <CardTitle>Day by day</CardTitle>
+            <CardDescription>The next {points.length} days</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">
@@ -110,7 +106,7 @@ function ForecastContent() {
                   <tr>
                     <th className="text-left py-3 px-4 text-sm font-semibold text-foreground">Day</th>
                     <th className="text-right py-3 px-4 text-sm font-semibold text-foreground">Predicted cost</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-foreground">95% range</th>
+                    <th className="text-right py-3 px-4 text-sm font-semibold text-foreground">Likely range</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">

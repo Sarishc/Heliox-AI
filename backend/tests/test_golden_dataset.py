@@ -174,19 +174,20 @@ def test_every_figure_matches_the_hand_computed_one(get):
         "total_gpu_hours": 50,
     }
 
-    # ── Forecast: last value plus the trend, per day ahead ────────────────────
+    # ── Forecast: last week's average plus the trend, per day ahead ───────────
     steady = get("/forecast/spend", provider="aws", gpu_type="a100", horizon_days=3)
     assert steady["forecast_method"] == "moving_average"
     assert [point["value"] for point in steady["historical"]] == [100, 110, 120, 130, 140, 150, 160, 170, 180, 190]
-    # Spend rises by exactly 10 a day: 190 + 10, + 20, + 30. Daily changes never vary, so the band has no width
+    # Spend rises by exactly 10 a day: 190 + 10, + 20, + 30. No day strayed from that line, so the band has no width
     assert [point["date"] for point in steady["forecast"]] == ["2026-03-11", "2026-03-12", "2026-03-13"]
     for field in ("value", "lower_bound", "upper_bound"):
         assert [point[field] for point in steady["forecast"]] == pytest.approx([200, 210, 220]), field
 
     uneven = get("/forecast/spend", provider="aws", gpu_type="h100", horizon_days=2)
-    # 40, 60, ... 40 is symmetric, so the trend is 0 and the forecast stays at the last value, 40.
-    # Daily changes are +20 and -20 three times each: standard deviation 20.
-    # Band = 1.96 x 20 x sqrt(days ahead) = 39.2, then 55.4372; spend cannot go below 0
-    assert [point["value"] for point in uneven["forecast"]] == pytest.approx([40, 40])
-    assert [point["lower_bound"] for point in uneven["forecast"]] == pytest.approx([0.8, 0])
-    assert [point["upper_bound"] for point in uneven["forecast"]] == pytest.approx([79.2, 95.4372], abs=1e-4)
+    # 40, 60, ... 40 is symmetric, so the trend is 0 and the forecast is the week's average, 340 / 7 = 48.5714.
+    # Mar 7-10 against the average of the days before: 60 - 46.6667, 40 - 50, 60 - 48, 40 - 50.
+    # Root mean square: sqrt((177.7778 + 100 + 144 + 100) / 4) = 11.4212
+    # Band = 1.96 x 11.4212 x sqrt(1 + days ahead / 7) = 23.9312, then 25.3829
+    assert [point["value"] for point in uneven["forecast"]] == pytest.approx([48.5714, 48.5714], abs=1e-3)
+    assert [point["lower_bound"] for point in uneven["forecast"]] == pytest.approx([24.6402, 23.1885], abs=1e-3)
+    assert [point["upper_bound"] for point in uneven["forecast"]] == pytest.approx([72.5026, 73.9543], abs=1e-3)

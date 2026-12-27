@@ -26,11 +26,14 @@ import { Modal, ConfirmDialog } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { fetchJson } from "@/lib/api";
 
+import { GUIDES } from "@/components/AccessNeeded";
+
 // Existing forms
 import CostCsvUploadCard from "@/components/CostCsvUploadCard";
 import AWSIntegrationForm from "@/components/AWSIntegrationForm";
 import AzureIntegrationForm from "@/components/AzureIntegrationForm";
 import GCPIntegrationForm from "@/components/GCPIntegrationForm";
+import { GPU_CLOUDS, GpuCloudForm, type GpuCloud } from "@/components/GpuCloudForm";
 
 interface AvailableIntegration {
   provider: string;
@@ -58,7 +61,7 @@ interface IntegrationConnection {
 }
 
 /** Providers with a connect form. The API also lists names that customers can't use yet, like SSO_OKTA. */
-const CONNECTABLE = new Set(["aws", "aws_cost_explorer", "azure", "gcp_billing_bigquery"]);
+const CONNECTABLE = new Set(["aws", "aws_cost_explorer", "azure", "gcp_billing_bigquery", "nebius", "coreweave"]);
 
 // HLX-079: per-connection health from GET /api/v1/integrations/health-summary
 interface ConnectionHealth {
@@ -91,6 +94,7 @@ function IntegrationsContent() {
   const [showAWSForm, setShowAWSForm] = useState(false);
   const [showAzureForm, setShowAzureForm] = useState(false);
   const [showGCPForm, setShowGCPForm] = useState(false);
+  const [gpuCloud, setGpuCloud] = useState<GpuCloud | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
   const [loadFailure, setLoadFailure] = useState<{ reason: string | null } | null>(null);
@@ -176,11 +180,6 @@ function IntegrationsContent() {
       <PageHeader
         title="Integrations"
         description="Connect cloud providers to automatically import cost data"
-        breadcrumbs={[
-          { label: "Home", href: "/" },
-          { label: "Settings", href: "/settings" },
-          { label: "Integrations" },
-        ]}
       />
 
       {loadFailure ? (
@@ -208,6 +207,8 @@ function IntegrationsContent() {
                     setShowAzureForm(true);
                   } else if (integration.provider === "gcp_billing_bigquery") {
                     setShowGCPForm(true);
+                  } else if (integration.provider in GPU_CLOUDS) {
+                    setGpuCloud(integration.provider as GpuCloud);
                   }
                 }}
               />
@@ -217,12 +218,23 @@ function IntegrationsContent() {
               integration={{
                 provider: "kubernetes",
                 display_name: "Kubernetes",
-                description: "Monitor GPU usage from Kubernetes clusters",
-                enabled: false,
+                description: "Measure how busy your GPUs are, also when pods share them",
+                enabled: true,
                 config_schema: {},
               }}
               isConnected={false}
-              comingSoon
+              guide={`${GUIDES}/shared-gpus.md`}
+            />
+            <IntegrationCard
+              integration={{
+                provider: "slurm",
+                display_name: "Slurm",
+                description: "Split spend by job and account from Slurm's accounting",
+                enabled: true,
+                config_schema: {},
+              }}
+              isConnected={false}
+              guide={`${GUIDES}/slurm.md`}
             />
             <IntegrationCard
               integration={{
@@ -341,6 +353,28 @@ function IntegrationsContent() {
         />
       </Modal>
 
+      {/* Nebius and CoreWeave */}
+      <Modal
+        isOpen={gpuCloud !== null}
+        onClose={() => setGpuCloud(null)}
+        title={gpuCloud ? GPU_CLOUDS[gpuCloud].title : undefined}
+        description={gpuCloud ? GPU_CLOUDS[gpuCloud].description : undefined}
+        size="lg"
+      >
+        {gpuCloud && (
+          <GpuCloudForm
+            key={gpuCloud}
+            cloud={gpuCloud}
+            onSuccess={() => {
+              setGpuCloud(null);
+              void loadData();
+              showSuccess("Connected", "The first import has been requested. This page shows how it goes.");
+            }}
+            onCancel={() => setGpuCloud(null)}
+          />
+        )}
+      </Modal>
+
       {/* Delete Confirmation */}
       <ConfirmDialog
         isOpen={deleteConfirm !== null}
@@ -360,20 +394,26 @@ function IntegrationCard({
   isConnected,
   onConnect,
   comingSoon = false,
+  guide,
 }: {
   integration: AvailableIntegration;
   isConnected: boolean;
   onConnect?: () => void;
   comingSoon?: boolean;
+  /** Set up on your own machines, by following this guide */
+  guide?: string;
 }) {
   const providerLogos: Record<string, string> = {
-    aws: "☁️",
-    aws_cost_explorer: "☁️",
-    gcp_billing_bigquery: "🌐",
-    azure: "🔷",
-    azure_cost_management: "🔷",
-    kubernetes: "☸️",
-    datadog: "🐕",
+    aws: "AWS",
+    aws_cost_explorer: "AWS",
+    gcp_billing_bigquery: "GCP",
+    azure: "Az",
+    nebius: "Nb",
+    coreweave: "CW",
+    azure_cost_management: "Az",
+    kubernetes: "K8s",
+    slurm: "Sl",
+    datadog: "DD",
   };
 
   return (
@@ -383,8 +423,11 @@ function IntegrationCard({
     >
       <CardContent className="p-6">
         <div className="flex items-start justify-between mb-4">
-          <div className="text-3xl">
-            {providerLogos[integration.provider as keyof typeof providerLogos] || "🔌"}
+          <div
+            aria-hidden="true"
+            className="flex h-10 w-10 items-center justify-center rounded-md border border-border bg-muted text-[13px] font-semibold text-foreground"
+          >
+            {providerLogos[integration.provider] ?? integration.display_name?.slice(0, 2)}
           </div>
           {isConnected ? (
             <Badge variant="success" size="sm">
@@ -409,7 +452,19 @@ function IntegrationCard({
           {integration.description}
         </p>
 
-        {!isConnected && !comingSoon && (
+        {guide && (
+          <a
+            href={guide}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Setup guide for ${integration.display_name}`}
+            className="flex items-center justify-center gap-2 rounded-full border border-border px-3 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500"
+          >
+            <ExternalLink aria-hidden="true" className="h-4 w-4" />
+            Setup guide
+          </a>
+        )}
+        {!isConnected && !comingSoon && !guide && (
           <Button
             variant="outline"
             size="sm"

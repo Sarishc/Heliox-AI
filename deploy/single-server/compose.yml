@@ -1,0 +1,166 @@
+# Heliox on one server: web app, API, worker, scheduler, database, Redis, HTTPS, backups and monitoring.
+# See README.md. Only Caddy can be reached from outside.
+name: heliox
+
+x-backend: &backend
+  image: heliox-backend:${VERSION:-local}
+  env_file: .env
+  environment: &backend-env
+    ENV: production
+    TIMEZONE: UTC
+    DATABASE_URL: postgresql+psycopg2://heliox:${POSTGRES_PASSWORD:?run ./setup.sh first}@postgres:5432/heliox
+    REDIS_URL: redis://:${REDIS_PASSWORD:?run ./setup.sh first}@redis:6379/0
+    CORS_ORIGINS: '["https://${SITE_ADDRESS:?run ./setup.sh first}"]'
+    FRONTEND_URL: https://${SITE_ADDRESS}
+    API_BASE_URL: https://${SITE_ADDRESS}
+    REPORT_SHARE_BASE_URL: https://${SITE_ADDRESS}
+    AUTH_COOKIE_SECURE: "true"
+    CSRF_PROTECTION_ENABLED: "true"
+    # The web app's fixed address below. It alone may say who a request is from
+    TRUSTED_PROXY_IPS: 172.30.57.10
+    REPORT_STORAGE_PATH: /app/data/reports
+    # In .env for the ops service only
+    BACKUP_PASSPHRASE: ""
+    BACKUP_S3_KEY: ""
+    BACKUP_S3_SECRET: ""
+  volumes: [reports:/app/data]
+  restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options: {max-size: 20m, max-file: "5"}
+  depends_on: &ready
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+    migrate: {condition: service_completed_successfully}
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [web]
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    image: heliox-web:${VERSION:-local}
+    build:
+      context: ../..
+      dockerfile: apps/app/Dockerfile
+      args:
+        NEXT_PUBLIC_SITE_URL: https://${SITE_ADDRESS}
+        NEXT_PUBLIC_HCAPTCHA_SITE_KEY: ${HCAPTCHA_SITE_KEY:-}
+        NEXT_PUBLIC_LEGAL_NAME: ${LEGAL_NAME:-}
+        NEXT_PUBLIC_LEGAL_EMAIL: ${LEGAL_EMAIL:-}
+        NEXT_PUBLIC_LEGAL_LAW: ${LEGAL_LAW:-}
+    environment:
+      API_PROXY_TARGET: http://api:8000
+      TRUSTED_CLIENT_IP_HEADER: x-real-ip # Caddy writes it, and overwrites what a visitor sends
+    networks:
+      default: {ipv4_address: 172.30.57.10}
+    depends_on: [api]
+    restart: unless-stopped
+    logging: *logging
+
+  # Applies database changes, then exits. Everything else waits for it
+  migrate:
+    <<: *backend
+    build:
+      context: ../../backend
+      args:
+        SECURITY_UPDATES_DATE: ${SECURITY_UPDATES_DATE:-unset}
+    command: python scripts/migrate.py
+    restart: "no"
+    healthcheck: {disable: true}
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  api:
+    <<: *backend
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --no-proxy-headers
+
+  worker:
+    <<: *backend
+    command: celery -A app.celery_app worker --loglevel=info --concurrency=2
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.celery_app inspect ping -d celery@$$HOSTNAME --timeout 10"]
+      interval: 60s
+      timeout: 25s
+      retries: 3
+      start_period: 40s
+
+  # Never run two of these: every scheduled job would run twice
+  beat:
+    <<: *backend
+    user: "0" # its entrypoint fixes the volume's owner, then gives up root
+    entrypoint: ["/usr/local/bin/docker-entrypoint-beat.sh"]
+    command: celery -A app.celery_app beat --loglevel=info --schedule=/app/data/celerybeat-schedule.db
+    volumes: [beat:/app/data]
+    healthcheck: {disable: true}
+
+  postgres:
+    image: postgres:15-alpine
+    # Two API processes with up to 50 connections each, the worker, and room for a backup
+    command: postgres -c max_connections=150 -c shared_buffers=512MB
+    environment:
+      POSTGRES_USER: heliox
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: heliox
+    volumes: [postgres:/var/lib/postgresql/data]
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U heliox -d heliox -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    command: ["sh", "-c", 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    volumes: [redis:/data]
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  # Daily encrypted backups, each one test-restored, and a check every five minutes
+  ops:
+    image: heliox-ops:${VERSION:-local}
+    build: ops
+    environment:
+      PGHOST: postgres
+      PGUSER: heliox
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?run ./setup.sh first}
+      BACKUP_HOUR_UTC: ${BACKUP_HOUR_UTC:-3}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_S3_URL: ${BACKUP_S3_URL:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-}
+      BACKUP_S3_KEY: ${BACKUP_S3_KEY:-}
+      BACKUP_S3_SECRET: ${BACKUP_S3_SECRET:-}
+      CHECK_EVERY_SECONDS: ${CHECK_EVERY_SECONDS:-300}
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
+      ALERT_SLACK_WEBHOOK_URL: ${ALERT_SLACK_WEBHOOK_URL:-}
+    volumes: [backups:/backups]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    restart: unless-stopped
+    logging: *logging
+
+volumes: {postgres: , redis: , reports: , beat: , backups: , caddy_data: }
+
+networks:
+  default:
+    ipam:
+      config: [{subnet: 172.30.57.0/24}]

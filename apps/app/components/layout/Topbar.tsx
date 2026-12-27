@@ -11,8 +11,8 @@ import { fetchJson } from "@/lib/api";
 import { markSignedOut } from "@/lib/session";
 import { chooseTeam, forgetTeam, teamFromCookies } from "@/lib/team";
 import { chooseTheme, isLightTheme } from "@/lib/theme";
-import { Button } from "../ui/Button";
 import { reasonOf } from "../ui/LoadError";
+import { lastDays } from "@/lib/overview";
 import { openCommandPalette } from "../ui/CommandPalette";
 import { DemoModeToggle } from "../ui/DemoModeToggle";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -26,16 +26,22 @@ interface OtherTeam {
   needs_own_sign_in: boolean;
 }
 
+const RANGES = [7, 14, 30, 90];
+
 interface TopbarProps {
   teamName?: string;
   menuOpen?: boolean;
   onMenuClick?: () => void;
 }
 
+/** Kept between pages, so the names don't blink. Changing team or account reloads the tab. */
+let known: { teamId: string; email: string; teams: { id: string; name: string }[] } | null = null;
+
 export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: TopbarProps) {
   // The signed-in user's real team; a prop overrides it (e.g. the hosted demo tenant)
-  const [teams, setTeams] = useState<{ id: string; name: string }[]>([]);
-  const [teamId, setTeamId] = useState<string | null>(null);
+  const [teams, setTeams] = useState(known?.teams ?? []);
+  const [teamId, setTeamId] = useState<string | null>(known?.teamId ?? null);
+  const [email, setEmail] = useState(known?.email ?? "");
   const [otherTeams, setOtherTeams] = useState<OtherTeam[]>([]);
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
@@ -57,13 +63,19 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
     if (teamNameProp) return;
     let cancelled = false;
     Promise.all([
-      fetchJson<{ team_id: string }>("/api/v1/me", { skipAuthRedirect: true }),
+      fetchJson<{ team_id: string; email?: string | null }>("/api/v1/me", { skipAuthRedirect: true }),
       fetchJson<{ id: string; name: string }[]>("/api/v1/teams/", { skipAuthRedirect: true }),
     ])
       .then(([me, mine]) => {
+        known = {
+          teamId: me.team_id,
+          email: me.email ?? "",
+          teams: [...mine].sort((a, b) => a.name.localeCompare(b.name)),
+        };
         if (cancelled) return;
-        setTeamId(me.team_id);
-        setTeams([...mine].sort((a, b) => a.name.localeCompare(b.name)));
+        setTeamId(known.teamId);
+        setEmail(known.email);
+        setTeams(known.teams);
       })
       .catch(() => {
         // Keep the neutral label; the page's own requests report auth or network problems
@@ -89,7 +101,11 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [userOpen]);
-  const { setStartDate, setEndDate } = useDashboardFilters();
+  const { startDate, endDate, setStartDate, setEndDate } = useDashboardFilters();
+  const range = RANGES.find((days) => {
+    const preset = lastDays(days);
+    return preset.start === startDate && preset.end === endDate;
+  });
 
   const switchTeam = async (id: string) => {
     if (otherTeams.some((team) => team.id === id)) {
@@ -129,11 +145,9 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
   };
 
   const setRange = (days: number) => {
-    const end = new Date();
-    const start = new Date(end);
-    start.setDate(end.getDate() - days);
-    setStartDate(start.toISOString().slice(0, 10));
-    setEndDate(end.toISOString().slice(0, 10));
+    const { start, end } = lastDays(days);
+    setStartDate(start);
+    setEndDate(end);
   };
 
   return (
@@ -144,7 +158,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
         borderBottom: "1px solid var(--border)",
       }}
     >
-      <div className="flex h-12 items-center justify-between gap-3 px-4">
+      <div className="flex h-14 items-center justify-between gap-3 px-4">
 
         {/* ── Left: mobile menu + search ────────────── */}
         <div className="flex flex-1 items-center gap-3 sm:min-w-0">
@@ -168,7 +182,7 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
               type="button"
               onClick={openCommandPalette}
               aria-keyshortcuts="Meta+K Control+K"
-              className="h-8 w-full truncate rounded-sm border border-border bg-card text-left sm:pl-9 sm:pr-10 text-[12px] text-muted-foreground transition-colors duration-150 hover:border-[#6366f1]"
+              className="h-8 w-full truncate rounded-full border border-border bg-card text-left sm:pl-9 sm:pr-10 text-[12px] text-muted-foreground transition-colors duration-150 hover:border-[var(--brand-500)]"
             >
               <span className="sr-only sm:not-sr-only">Jump to a page…</span>
             </button>
@@ -189,11 +203,11 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
         <div className="flex min-w-0 items-center gap-2">
 
           {/* Team: a choice only for people in several teams */}
-          <div className="flex min-w-0 items-center gap-2 rounded-sm border border-border bg-card px-2 py-1 text-[12px] font-medium text-foreground sm:px-2.5">
+          <div className="flex min-w-0 items-center gap-2 rounded-full border border-border bg-card px-2 py-1 text-[12px] font-medium text-foreground sm:px-2.5">
             <span
               aria-hidden="true"
-              className="hidden h-5 w-5 items-center justify-center rounded-md text-[10px] font-bold text-white sm:flex"
-              style={{ background: "linear-gradient(135deg, #6366f1, #8b5cf6)" }}
+              className="hidden h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold sm:flex"
+              style={{ background: "var(--action)", color: "var(--on-action)" }}
             >
               {teamName.charAt(0)}
             </span>
@@ -224,25 +238,32 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
           {/* Demo mode toggle */}
           <DemoModeToggle />
 
-          <div className="hidden items-center rounded-sm border border-border bg-card md:flex">
+          <div className="hidden items-center rounded-full border border-border bg-card md:flex">
             <Clock3 className="ml-2 h-3.5 w-3.5 text-muted-foreground" />
             <select
               aria-label="Global time range"
-              defaultValue="30"
+              value={range ?? "custom"}
               onChange={(event) => setRange(Number(event.target.value))}
-              className="bg-transparent px-2 py-1.5 font-mono-tabular text-[11px] text-foreground"
+              className="bg-transparent px-2 py-1.5 text-[12px] text-foreground"
             >
-              <option value="1">Last 24h</option>
-              <option value="7">Last 7d</option>
-              <option value="30">Last 30d</option>
-              <option value="90">Last 90d</option>
+              {RANGES.map((days) => (
+                <option key={days} value={days}>
+                  Last {days} days
+                </option>
+              ))}
+              {/* Dates picked on a page; not something to choose here */}
+              {range === undefined && (
+                <option value="custom" disabled>
+                  Custom dates
+                </option>
+              )}
             </select>
           </div>
 
           {/* Dark mode */}
           <button
             onClick={toggleDarkMode}
-            className="rounded-sm p-1.5 transition-colors"
+            className="rounded-full p-1.5 transition-colors"
             style={{ color: "var(--muted-foreground)" }}
             onMouseEnter={(e) => ((e.currentTarget as HTMLButtonElement).style.background = "var(--muted)")}
             onMouseLeave={(e) => ((e.currentTarget as HTMLButtonElement).style.background = "transparent")}
@@ -260,15 +281,15 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
               aria-label="Account"
               aria-expanded={userOpen}
               onClick={() => setUserOpen(!userOpen)}
-              className="flex items-center gap-2 rounded-xl px-2 py-1.5 transition-colors"
+              className="flex items-center gap-2 rounded-full px-2 py-1.5 transition-colors"
               onMouseEnter={(e) => ((e.currentTarget as HTMLButtonElement).style.background = "var(--muted)")}
               onMouseLeave={(e) => ((e.currentTarget as HTMLButtonElement).style.background = "transparent")}
             >
               <div
-                className="flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold text-white"
-                style={{ background: "linear-gradient(135deg, #818cf8, #6366f1)" }}
+                className="flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold"
+                style={{ background: "var(--action)", color: "var(--on-action)" }}
               >
-                U
+                {(email || teamName).charAt(0).toUpperCase()}
               </div>
               <ChevronDown
                 className="hidden h-3.5 w-3.5 sm:block"
@@ -284,13 +305,18 @@ export function Topbar({ teamName: teamNameProp, menuOpen, onMenuClick }: Topbar
                   aria-hidden="true"
                 />
                 <div
-                  className="absolute right-0 top-full z-50 mt-1.5 w-44 overflow-hidden rounded-xl py-1"
+                  className="absolute right-0 top-full z-50 mt-1.5 w-56 overflow-hidden rounded-xl py-1"
                   style={{
                     background: "var(--card)",
                     border: "1px solid var(--border)",
-                    boxShadow: "var(--shadow-lg)",
+                    boxShadow: "var(--pop-shadow)",
                   }}
                 >
+                  {email && (
+                    <p className="truncate border-b border-border-muted px-4 py-2 text-xs text-muted-foreground" title={email}>
+                      {email}
+                    </p>
+                  )}
                   <button
                     onClick={handleLogout}
                     className="flex w-full items-center gap-2.5 px-4 py-2.5 text-[13px] font-medium transition-colors"

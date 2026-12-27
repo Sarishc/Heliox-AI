@@ -41,7 +41,7 @@ export function DemoBanner() {
         left: 0,
         right: 0,
         zIndex: 9999,
-        background: "linear-gradient(90deg, #7c3aed 0%, #4f46e5 100%)",
+        background: "linear-gradient(90deg, var(--brand-600) 0%, var(--brand-600) 100%)",
         color: "#fff",
         display: "flex",
         alignItems: "center",
@@ -68,7 +68,7 @@ export function DemoBanner() {
         rel="noopener noreferrer"
         style={{
           background: "#fff",
-          color: "#4f46e5",
+          color: "var(--brand-600)",
           borderRadius: "0.375rem",
           padding: "0.3rem 0.9rem",
           fontWeight: 700,

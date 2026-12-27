@@ -1,0 +1,18 @@
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy web:3000 {
+		header_up X-Real-IP {remote_host}
+		# Live updates are passed on at once
+		flush_interval -1
+	}
+}

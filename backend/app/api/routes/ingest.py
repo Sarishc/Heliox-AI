@@ -11,6 +11,8 @@ from app.core.security import verify_team_api_key
 from app.core.tenant import get_effective_team_id
 from app.core.usage_tracking import record_api_usage
 from app.models.team_api_key import TeamAPIKey
+from app.crud import job as crud_job
+from app.schemas.job import JobIngestRequest
 from app.schemas.ingest import UsageIngestRequest, CostIngestRequest
 from app.services import ingest_rejections
 from app.services.usage_ingestion import UsageIngestionService
@@ -73,3 +75,20 @@ def ingest_cost(
         )
     record_api_usage(db, team_id=team_id, endpoint="ingest_cost")
     return {"status": "success", "result": result}
+
+
+@router.post(
+    "/jobs",
+    status_code=status.HTTP_200_OK,
+    summary="Send job runs",
+    description="Send training and inference runs, so spend can be split by model and project (team scoped).",
+)
+def ingest_jobs(
+    payload: JobIngestRequest,
+    db: Session = Depends(get_db),
+    api_key: TeamAPIKey = Depends(verify_team_api_key),
+) -> Any:
+    team_id = get_effective_team_id(api_key)
+    inserted, updated = crud_job.upsert_for_team(db, team_id=team_id, records=payload.jobs)
+    record_api_usage(db, team_id=team_id, endpoint="ingest_jobs")
+    return {"status": "success", "result": {"inserted": inserted, "updated": updated, "total": len(payload.jobs)}}

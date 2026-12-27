@@ -1,6 +1,18 @@
-const GUIDES = "https://github.com/Sarishc/Heliox-AI/blob/main/docs/integrations";
+export const GUIDES = "https://github.com/Sarishc/Heliox-AI/blob/main/docs/integrations";
 
 const ACCESS = {
+  nebius: (
+    <ul className="list-disc pl-5">
+      <li>The periodic billing export turned on in the Nebius console, in FOCUS format</li>
+      <li>A service account with the role storage.viewer on the export bucket, and an access key for it</li>
+    </ul>
+  ),
+  coreweave: (
+    <ul className="list-disc pl-5">
+      <li>The FOCUS billing export, a preview that CoreWeave support turns on for your organization</li>
+      <li>An API access token of a user with the Billing Viewer role</li>
+    </ul>
+  ),
   aws: (
     <>
       <p>An access key of a user with only this IAM policy:</p>
@@ -28,7 +40,7 @@ const ACCESS = {
 /** What to set up in the cloud account first. The guides say the same; backend/app/integrations/access.py decides it. */
 export function AccessNeeded({ cloud }: { cloud: keyof typeof ACCESS }) {
   return (
-    <details className="mb-6 rounded border p-3 text-sm text-gray-700">
+    <details className="mb-6 rounded border border-border p-3 text-sm text-gray-700">
       <summary className="cursor-pointer font-medium">What access does Heliox need?</summary>
       <div className="mt-2">
         <p className="mb-2">Heliox only reads costs. It can&apos;t change anything in your account.</p>
@@ -37,7 +49,7 @@ export function AccessNeeded({ cloud }: { cloud: keyof typeof ACCESS }) {
           href={`${GUIDES}/${cloud}.md`}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-2 inline-block text-blue-600 hover:underline"
+          className="mt-2 inline-block text-brand-600 hover:underline"
         >
           Setup guide
         </a>

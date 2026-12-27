@@ -34,7 +34,7 @@ async function signUp(page: Page): Promise<void> {
   const password = "CsvUpload123!";
   await page.goto(`${BASE_URL}/signup`);
   await page.getByLabel("Full name").fill("Csv Upload");
-  await page.getByLabel("Work email").fill(`csv-${Date.now()}@example.com`);
+  await page.getByLabel("Work email").fill(`csv-${crypto.randomUUID()}@example.com`);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password").fill(password);
   await page.getByRole("button", { name: "Create workspace" }).click();

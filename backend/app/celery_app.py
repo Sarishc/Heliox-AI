@@ -139,6 +139,8 @@ celery_app.conf.beat_schedule = {
     },
 }
 
+import app.core.scheduler_liveness  # noqa: E402,F401  (records that Beat is alive)
+
 # Import task modules after celery_app exists (for Beat/worker autodiscovery)
 import app.tasks.budget_tasks  # noqa: F401
 import app.tasks.demo_tasks  # noqa: F401

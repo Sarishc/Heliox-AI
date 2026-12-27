@@ -23,6 +23,7 @@ import {
   ChevronDown,
   PiggyBank,
   Users,
+  HandCoins,
   Scale,
   FileWarning,
   KeyRound,
@@ -54,6 +55,7 @@ const navigationSections: NavSection[] = [
     items: [
       { label: "Overview",     href: "/",          icon: <LayoutDashboard className="h-[15px] w-[15px]" /> },
       { label: "Analytics",    href: "/analytics", icon: <BarChart3       className="h-[15px] w-[15px]" /> },
+      { label: "Customer profit", href: "/customers", icon: <HandCoins     className="h-[15px] w-[15px]" /> },
       { label: "ROI & Savings",href: "/roi",        icon: <PiggyBank       className="h-[15px] w-[15px]" /> },
       { label: "Forecasting",  href: "/forecast",  icon: <TrendingUp      className="h-[15px] w-[15px]" /> },
       { label: "Reports",      href: "/reports",   icon: <FileText        className="h-[15px] w-[15px]" /> },

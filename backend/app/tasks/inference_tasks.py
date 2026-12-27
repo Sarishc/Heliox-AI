@@ -9,11 +9,14 @@ from app.celery_app import celery_app
 from app.core.db import SessionLocal
 from app.core.single_run import single_run
 from app.services.inference_cost_attribution import (
+    attribute_costs_for_day,
     attribute_costs_for_window,
     rollup_daily_summaries,
 )
 
 logger = logging.getLogger(__name__)
+
+LATE_BILL_DAYS = 4
 
 
 @celery_app.task(
@@ -80,9 +83,9 @@ def attribute_inference_costs(
 )
 @single_run("inference_daily_rollup")
 def inference_daily_rollup(self, rollup_date_iso: str | None = None) -> dict:
-    """Nightly task — roll up previous day's spans into ModelCostSummary.
+    """Nightly task — cost the spans of the last finished days and roll them up into ModelCostSummary.
 
-    Runs for all teams that have InferenceSpan rows for the target date.
+    Goes back a few days, as cloud bills arrive a day or two late. Runs for all teams with spans on them.
     Scheduled at 01:30 UTC daily (after attribute_costs window closes).
     """
     from app.models.inference import InferenceSpan
@@ -93,33 +96,29 @@ def inference_daily_rollup(self, rollup_date_iso: str | None = None) -> dict:
         if rollup_date_iso
         else (datetime.now(timezone.utc) - timedelta(days=1)).date()
     )
+    days = [target_date] if rollup_date_iso else [target_date - timedelta(days=n) for n in range(LATE_BILL_DAYS)]
 
     db = SessionLocal()
     try:
-        # Find all teams with spans on this date
-        team_ids = (
-            db.execute(
-                select(InferenceSpan.team_id).where(func.date(InferenceSpan.started_at) == target_date).distinct()
-            )
-            .scalars()
-            .all()
-        )
-
         written_total = 0
-        for team_id in team_ids:
-            written = rollup_daily_summaries(db=db, team_id=team_id, rollup_date=target_date)
-            written_total += written
+        teams = set()
+        for day in days:
+            on_day = func.date(InferenceSpan.started_at) == day
+            for team_id in db.scalars(select(InferenceSpan.team_id).where(on_day).distinct()).all():
+                attribute_costs_for_day(db, team_id, day)
+                written_total += rollup_daily_summaries(db=db, team_id=team_id, rollup_date=day)
+                teams.add(team_id)
+                db.commit()  # one team's day at a time: a failure keeps the rest
 
-        db.commit()
         logger.info(
             "inference.daily_rollup: date=%s teams=%d summaries_written=%d",
             target_date,
-            len(team_ids),
+            len(teams),
             written_total,
         )
         return {
             "date": str(target_date),
-            "teams_processed": len(team_ids),
+            "teams_processed": len(teams),
             "summaries_written": written_total,
         }
     except Exception as exc:

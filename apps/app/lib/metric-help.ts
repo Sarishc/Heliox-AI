@@ -35,6 +35,13 @@ export const METRIC_HELP = {
     "Unusual rises in spend or usage on the latest day of data: at least 25% above the average of the 14 days before, and more than their normal variation.",
   opportunities: "How many savings opportunities match your filters, out of all found in the selected dates.",
   highSeverity: "How many of the opportunities that match your filters are rated high severity.",
+  // services/customer_margins.py
+  customerRevenue:
+    "What your customers pay, as you entered it, for the days shown. A month's amount is spread evenly over its days and holds for later months until you enter a new one.",
+  costToServe:
+    "Each day's GPU bill shared between that day's requests by seconds times GPUs, plus what API models charged. If jobs show that part of the GPUs' time went to training, that part is left out.",
+  customerProfit: "Revenue less the cost to serve, including requests that name no customer. Salaries and other costs are not in it.",
+  customersAtLoss: "Customers that cost more to serve than they pay in the days shown. Customers without revenue on record are not counted.",
   // Sample figures of the demo mode (lib/demoData.ts)
   demo: "A made-up figure for the demo. It isn't calculated from any data.",
 } as const;

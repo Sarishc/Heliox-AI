@@ -7,6 +7,7 @@ from app.models.billing import TeamSubscription, TeamEntitlement
 from app.models.budget import BudgetPolicy, BudgetEvent
 from app.models.base import Base, TimestampMixin, UUIDMixin
 from app.models.cost import CostSnapshot, UsageSnapshot
+from app.models.customer_margin import CustomerRevenue, ModelPrice
 from app.models.business_metric import BusinessMetric
 from app.models.experiment import Experiment, ExperimentAssignment, ExperimentResult
 from app.models.job import Job
@@ -92,6 +93,8 @@ __all__ = [
     "IntegrationConnection",
     "IntegrationSyncRun",
     "InferenceSpan",
+    "CustomerRevenue",
+    "ModelPrice",
     "ModelCostSummary",
     "BillingCanonicalFact",
     "BillingUsageLedger",

@@ -8,6 +8,7 @@ Leave out internal work and security details.
 
 ## December 2026
 
+- **See your profit per customer.** Send your AI requests with a customer ID and enter what each customer pays. Heliox shares out your GPU bill and API model costs, and puts customers that lose you money at the top.
 - **A new look.** The overview has a daily spend line that runs on into the forecast, and a calendar that shows which days cost the most. Every page follows, on dark and light.
 - **See what sits idle first.** The overview shows how much of the period's spend paid for idle GPUs, and what the month is expected to cost.
 - **Send jobs through the API.** Your pipeline can report jobs directly, so spend is split by model and project without a file upload.

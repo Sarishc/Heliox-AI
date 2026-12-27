@@ -39,6 +39,7 @@ from app.api.routes import (
     invites,
     health,
     inference,
+    margins,
     events,
     reconciliation,
     ingestion_errors,
@@ -95,6 +96,7 @@ api_router.include_router(public.router, prefix="/public", tags=["Public"])
 api_router.include_router(invites.router, prefix="/invite", tags=["Invites"])
 api_router.include_router(health.router, tags=["Health"])
 api_router.include_router(inference.router, prefix="/inference", tags=["Inference Tracking"])
+api_router.include_router(margins.router, prefix="/margins", tags=["Customer Margins"])
 api_router.include_router(events.router, prefix="/events", tags=["Real-time Events"])
 api_router.include_router(reconciliation.router, prefix="/reconciliation", tags=["Bill Reconciliation"])
 api_router.include_router(ingestion_errors.router, prefix="/ingestion", tags=["Ingestion"])

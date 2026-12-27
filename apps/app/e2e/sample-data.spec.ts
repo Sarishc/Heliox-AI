@@ -6,7 +6,7 @@ import { test, expect } from "@playwright/test";
  */
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000";
 const PAGES = [
-  "/", "/analytics", "/roi", "/forecast", "/optimization", "/recommendations", "/budgets", "/alerts", "/reports",
+  "/", "/analytics", "/roi", "/customers", "/forecast", "/optimization", "/recommendations", "/budgets", "/alerts", "/reports",
   "/reconciliation", "/settings", "/settings/integrations", "/billing", "/whats-new",
 ];
 

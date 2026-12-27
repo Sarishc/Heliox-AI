@@ -6,12 +6,12 @@ from typing import Dict, List
 from uuid import UUID
 
 import random
-from sqlalchemy import func, select
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.models.cost import CostSnapshot
 from app.models.experiment import Experiment, ExperimentAssignment, ExperimentResult
 from app.models.job import Job
+from app.services.gpu_cost_attribution import attribute_cost_by
 
 logger = logging.getLogger(__name__)
 
@@ -86,29 +86,15 @@ class ExperimentService:
         job_ids = [a.job_id for a in assignments]
         jobs = {job.id: job for job in self.db.query(Job).filter(Job.id.in_(job_ids)).all()}
 
-        day_costs = dict(
-            self.db.execute(
-                select(CostSnapshot.date, func.sum(CostSnapshot.cost_usd))
-                .where(
-                    CostSnapshot.team_id == experiment.team_id,
-                    CostSnapshot.date >= experiment.start_date,
-                    CostSnapshot.date <= experiment.end_date,
-                )
-                .group_by(CostSnapshot.date)
-            ).all()
+        # Each job's part of the bill, split between all the team's jobs and not only the assigned ones
+        shares = attribute_cost_by(
+            self.db, experiment.team_id, experiment.start_date, experiment.end_date, lambda job: job.id
         )
-
-        day_job_counts: Dict[date, int] = {}
-        for assignment in assignments:
-            job = jobs.get(assignment.job_id)
-            if not job or not job.start_time:
-                continue
-            day = job.start_time.date()
-            day_job_counts[day] = day_job_counts.get(day, 0) + 1
+        job_costs = {job_id: share.cost_usd for job_id, share in shares.items()}
 
         metrics = {
-            "baseline": self._group_metrics(assignments, jobs, day_costs, day_job_counts, "baseline"),
-            "optimized": self._group_metrics(assignments, jobs, day_costs, day_job_counts, "optimized"),
+            "baseline": self._group_metrics(assignments, jobs, job_costs, "baseline"),
+            "optimized": self._group_metrics(assignments, jobs, job_costs, "optimized"),
         }
         summary = self._summary_metrics(metrics["baseline"], metrics["optimized"])
         metrics["summary"] = summary
@@ -128,8 +114,7 @@ class ExperimentService:
         self,
         assignments: List[ExperimentAssignment],
         jobs: Dict[UUID, Job],
-        day_costs: Dict[date, float],
-        day_job_counts: Dict[date, int],
+        job_costs: Dict[UUID, float],
         group: str,
     ) -> Dict:
         total_cost = 0.0
@@ -144,11 +129,7 @@ class ExperimentService:
             if not job or not job.start_time:
                 continue
             job_count += 1
-            day = job.start_time.date()
-            day_cost = float(day_costs.get(day, 0.0))
-            day_jobs = day_job_counts.get(day, 0)
-            if day_jobs > 0:
-                total_cost += day_cost * (1 / day_jobs)
+            total_cost += job_costs.get(job.id, 0.0)
             if job.end_time and job.start_time:
                 runtime_hours = (job.end_time - job.start_time).total_seconds() / 3600.0
                 total_runtime += runtime_hours

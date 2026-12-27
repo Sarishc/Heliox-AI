@@ -1,7 +1,9 @@
 """Cost snapshot endpoints."""
 
 import csv
+import gzip
 import io
+import zlib
 from datetime import date as date_type, datetime, timedelta, timezone, date
 from decimal import Decimal
 from typing import Any, List, Optional
@@ -20,7 +22,7 @@ from app.core.gpu_names import canonical_gpu, is_gpu
 from app.core.tenant import get_effective_team_id
 from app.core.usage_tracking import record_api_usage
 from app.crud import cost_snapshot as crud_cost
-from app.integrations.focus import Charges, is_focus, read_text as read_focus
+from app.integrations.focus import Charges, is_focus, read_file as read_focus
 from app.models.cost import CostSnapshot as CostSnapshotModel
 from app.models.team_api_key import TeamAPIKey
 from app.schemas.cost import CostSnapshot, CostSnapshotCreate
@@ -34,6 +36,9 @@ from app.services.activation import record as record_activation
 router = APIRouter()
 
 CSV_IMPORT_MAX_BYTES = 10 * 1024 * 1024
+CSV_IMPORT_MAX_UNPACKED_BYTES = 100 * 1024 * 1024
+# A day found in two files would count only the second: an upload replaces the days it has
+TOO_BIG = "The file exceeds the {} limit. Compress it as .gz, or split it so that no day is in two files."
 # Rows are stored in one request and one commit, so the count is bounded too
 CSV_IMPORT_MAX_ROWS = 20_000
 CENT = Decimal("0.01")
@@ -46,6 +51,7 @@ class CsvImportResponse(BaseModel):
     updated: int
     rejected: List[CsvRowError]
     rejected_count: int
+    refunds_left_out_usd: float = 0
 
 
 @router.get("/kpis", summary="Get cost KPI metrics")
@@ -431,7 +437,9 @@ def _focus_rows(charges: Charges) -> List[tuple[int, CostDataRecord]]:
 )
 def import_cost_csv(
     *,
-    file: UploadFile = File(..., description="CSV with columns date,provider,gpu_type,cost_usd, or a FOCUS bill"),
+    file: UploadFile = File(
+        ..., description="CSV (or .csv.gz) with columns date,provider,gpu_type,cost_usd, or a FOCUS bill"
+    ),
     db: Session = Depends(get_db),
     auth_ctx: TeamAPIKey | TeamContext = Depends(require_team_admin_or_api_key),
 ) -> Any:
@@ -444,10 +452,17 @@ def import_cost_csv(
     team_id = auth_ctx.team_id
     content = file.file.read(CSV_IMPORT_MAX_BYTES + 1)
     if len(content) > CSV_IMPORT_MAX_BYTES:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="File exceeds the 10MB limit. Split it into smaller files.",
-        )
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=TOO_BIG.format("10 MB"))
+    if content.startswith(b"\x1f\x8b"):
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(content)) as packed:
+                content = packed.read(CSV_IMPORT_MAX_UNPACKED_BYTES + 1)
+        except (OSError, EOFError, zlib.error):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The .gz file is damaged.")
+        if len(content) > CSV_IMPORT_MAX_UNPACKED_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=TOO_BIG.format("100 MB, unpacked,")
+            )
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -455,9 +470,12 @@ def import_cost_csv(
     if not text.strip():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The CSV file is empty.")
 
+    refunds = Decimal(0)
     try:
-        if is_focus(next(csv.reader(io.StringIO(text)), [])):
-            charges = read_focus(text)
+        if is_focus(next(csv.reader([text.partition("\n")[0]]), [])):
+            del text
+            charges = read_focus(io.TextIOWrapper(io.BytesIO(content), encoding="utf-8-sig", newline=""))
+            refunds = charges.refunds
             records, rejected = _focus_rows(charges), list[CsvRowError]()
             save_from_bill(db, team_id, charges, before=datetime.now(timezone.utc).date())
         else:
@@ -484,6 +502,7 @@ def import_cost_csv(
         updated=updated,
         rejected=rejected[:100],
         rejected_count=len(rejected),
+        refunds_left_out_usd=round(float(refunds), 2),
     )
 
 

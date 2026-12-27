@@ -21,6 +21,7 @@ interface CsvImportResult {
   updated: number;
   rejected: RejectedRow[];
   rejected_count: number;
+  refunds_left_out_usd?: number;
 }
 
 export default function CostCsvUploadCard() {
@@ -62,6 +63,7 @@ export default function CostCsvUploadCard() {
           <CardDescription>
             No cloud API access? Upload daily costs as a CSV with the columns{" "}
             <code>date,provider,gpu_type,cost_usd</code> (date as YYYY-MM-DD), or upload a FOCUS bill from any cloud as it is.
+            A large bill can be compressed as .gz.
             Costs must be in US dollars: other currencies are refused. Re-uploading the same file
             does not double count, but it replaces any existing figure for the same day, provider and GPU type.
           </CardDescription>
@@ -71,7 +73,7 @@ export default function CostCsvUploadCard() {
             <input
               type="file"
               className="min-w-0 max-w-full"
-              accept=".csv,text/csv"
+              accept=".csv,.gz,text/csv,application/gzip"
               aria-label="Cost CSV file"
               disabled={busy}
               onChange={(e) => {
@@ -96,6 +98,13 @@ export default function CostCsvUploadCard() {
               Imported {result.imported} new rows, updated {result.updated}, rejected {result.rejected_count}.
             </p>
           )}
+          {result?.refunds_left_out_usd ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Some days had more refunds than costs. Heliox can&apos;t store a negative day, so its total is $
+              {result.refunds_left_out_usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} higher
+              than your bill.
+            </p>
+          ) : null}
           {(result?.rejected.length || errorRows.length) ? (
             <ul className="mt-2 text-sm text-muted-foreground list-disc pl-5" data-testid="csv-rejected-rows">
               {(result?.rejected ?? errorRows).map((r, i) => (

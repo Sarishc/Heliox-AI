@@ -89,6 +89,8 @@ def _csv(*rows):
         ('{"GpuType": "B200"}', "b200"),
         ("cd-gp-a192-genoa", None),
         ("bucket-ah100b", None),
+        ("$0.2688 per On Demand Linux t4g.2xlarge Instance Hour", None),  # CPUs only
+        ("NVIDIA T4G", "t4g"),
         (None, None),
     ],
 )
@@ -292,6 +294,34 @@ def test_prices_must_be_readable(text):
         coreweave_usage.CoreWeaveIntegration({"api_token": "t", "gpu_hour_prices": text})
 
 
+# ── What a real bill holds: the FinOps Foundation's sample of 100,000 charges ───
+
+
+def test_the_word_null_is_not_a_reservation():
+    bill = read_text(_csv(_charge("5", CommitmentDiscountId="NULL", CommitmentDiscountName="NULL")))
+    assert [(c.commitment_id, c.commitment_name, c.cost) for c in bill] == [(None, None, Decimal(5))]
+
+
+@pytest.mark.parametrize(
+    "description, gpu",
+    [
+        ("Premium SSD Managed Disks - P4 LRS - US East", "compute"),
+        ("$0.2688 per On Demand Linux t4g.2xlarge Instance Hour", "compute"),
+        ("$1.14 per On Demand Linux g3.4xlarge Instance Hour", "m60"),
+        ("$1.624 per On Demand Linux g5.4xlarge Instance Hour", "a10g"),
+    ],
+)
+def test_reads_the_gpu_from_real_descriptions(description, gpu):
+    provider = "Microsoft" if "SSD" in description else "AWS"
+    bill = read_text(_csv(_charge("5", ProviderName=provider, SkuMeter="", ChargeDescription=description)))
+    assert [c.gpu_type for c in bill] == [gpu]
+
+
+def test_a_free_line_may_leave_out_its_currency_but_a_priced_one_may_not():
+    assert read_text(_csv(_charge("5"), _charge("0", hour=1, BillingCurrency=""))).currencies == {"USD"}
+    assert read_text(_csv(_charge("5"), _charge("1", hour=1, BillingCurrency=""))).currencies == {"USD", ""}
+
+
 # ── Uploading a FOCUS file from any cloud ──────────────────────────────────────
 
 
@@ -309,6 +339,32 @@ def test_a_focus_file_can_be_uploaded_twice(pg_api):
     assert upload(bill).json()["updated"] == 2
     refused = upload(_csv(_charge(BillingCurrency="EUR")))
     assert refused.status_code == 400 and "EUR" in refused.text
+
+
+def test_says_so_when_a_day_had_more_refunds_than_costs(pg_api):
+    client = pg_api.signed_in("focus-refund")
+    assert client.post("/api/v1/teams/", json={"name": "Focus refund"}).status_code in (200, 201, 400, 409)
+    bill = _csv(_charge("10"), _charge("4", day=D9), _charge("-6.5", day=D9, hour=1))
+    done = client.post("/api/v1/costs/import-csv", files={"file": ("bill.csv", bill, "text/csv")}).json()
+    assert (done["imported"], done["refunds_left_out_usd"]) == (1, 2.5)
+
+
+def test_a_big_bill_can_be_uploaded_compressed(pg_api, monkeypatch):
+    from app.api.routes import costs
+
+    client = pg_api.signed_in("focus-gzip")
+    assert client.post("/api/v1/teams/", json={"name": "Focus gzip"}).status_code in (200, 201, 400, 409)
+
+    def upload(content):
+        return client.post("/api/v1/costs/import-csv", files={"file": ("bill.csv.gz", content, "application/gzip")})
+
+    packed = gzip.compress(_csv(_charge("10"), _charge("5", hour=1)).encode())
+    assert upload(packed).json()["imported"] == 1
+    damaged = upload(packed[:-12])
+    assert damaged.status_code == 400 and "damaged" in damaged.text
+    monkeypatch.setattr(costs, "CSV_IMPORT_MAX_UNPACKED_BYTES", 100)
+    too_big = upload(packed)
+    assert too_big.status_code == 413 and "no day is in two files" in too_big.text
 
 
 def test_new_clouds_can_be_checked_and_connected(pg_api, coreweave, monkeypatch):

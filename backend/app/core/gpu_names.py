@@ -14,7 +14,7 @@ from typing import Optional
 # Longer names first where one starts with another
 _CARDS = (
     "gb300 gb200 gh200 b300 b200 h200 h800 h100 a800 a100 v100 p100 l40s l40 a10g a10 a16 a40 a30 "
-    "l4 t4g t4 p40 p4 k80 mi355x mi350x mi325x mi300x mi300a mi250x mi250 mi210 mi100 mi25"
+    "l4 t4g t4 p40 p4 k80 m60 mi355x mi350x mi325x mi300x mi300a mi250x mi250 mi210 mi100 mi25"
 ).split()
 _CARD_SET = frozenset(_CARDS)
 _VENDOR_WORDS = frozenset({"nvidia", "tesla", "geforce", "quadro", "amd", "instinct", "radeon"})
@@ -32,6 +32,8 @@ _AWS_FAMILIES = {
     "p6-b200": "b200",
     "p6-b300": "b300",
     "p6e-gb200": "gb200",
+    "g3": "m60",
+    "g3s": "m60",
     "g4dn": "t4",
     "g5": "a10g",
     "g5g": "t4g",
@@ -95,7 +97,9 @@ def is_gpu(gpu_type: Optional[str]) -> bool:
     return bool(name) and name not in NOT_GPU and not _AWS_INSTANCE.match(name)
 
 
-_CARD = re.compile(rf"(?<![a-z0-9])(?:\d+x)?(?:hgx|dgx)?-?({'|'.join(_CARDS)})(?:ib)?(?![a-z0-9])", re.I)
+# "t4g.2xlarge" is a machine with only CPUs that shares its name with a card
+_SIZE = r"\.(?:\d*x?large|metal|medium|small|micro|nano)\b"
+_CARD = re.compile(rf"(?<![a-z0-9])(?:\d+x)?(?:hgx|dgx)?-?({'|'.join(_CARDS)})(?:ib)?(?![a-z0-9]|{_SIZE})", re.I)
 
 
 def card_in(text: Optional[str]) -> Optional[str]:

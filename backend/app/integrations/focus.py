@@ -6,6 +6,7 @@ about what the GPUs cost. Their sum is reported, so that a difference to the inv
 """
 
 import csv
+import hashlib
 import io
 import re
 from collections import defaultdict
@@ -30,6 +31,8 @@ _PROVIDERS = {
 }
 # What the GPU can be read from, most telling first
 _GPU_COLUMNS = ("SkuPriceDetails", "SkuMeter", "SkuId", "x_SkuDescription", "ChargeDescription", "ServiceSubcategory")
+# Azure sells disks by size, "P4" and "P40" among them, and lists them under compute
+_DISK = re.compile(r"\b(?:disks?|ssd|hdd|snapshots?)\b", re.I)
 _GPU_CATEGORIES = frozenset({"", "compute", "ai and machine learning", "containers"})
 # Together they name one charge. A newer file that has it again replaces it.
 _IDENTITY = (
@@ -62,7 +65,7 @@ class Charges:
     """Charges from one or more files, where the newest file wins for a charge that several contain."""
 
     rows: int = 0
-    _by_key: Dict[tuple, Charge] = field(default_factory=dict)
+    _by_key: Dict[bytes, Charge] = field(default_factory=dict)
 
     def add_file(self, rows: Iterable[Row], first: Optional[date] = None, end: Optional[date] = None) -> None:
         """Add a file that is *older* than those added before. Only days from `first` up to, not including, `end`."""
@@ -71,7 +74,9 @@ class Charges:
             charge = read_charge(row)
             if (first and charge.day < first) or (end and charge.day >= end):
                 continue
-            key = tuple((row.get(name) or "") for name in _IDENTITY)
+            # A digest: the names themselves would take most of the memory of a big bill
+            identity = "\x1f".join((row.get(name) or "") for name in _IDENTITY)
+            key = hashlib.blake2b(identity.encode(), digest_size=16).digest()
             if key in known:
                 continue
             self.rows += 1
@@ -85,15 +90,24 @@ class Charges:
 
     @property
     def currencies(self) -> Set[str]:
-        return {charge.currency for charge in self}
+        """Of amounts that count for something: some clouds leave the currency out of lines that cost nothing."""
+        return {charge.currency for charge in self if charge.currency or charge.cost}
 
-    def daily_costs(self) -> Dict[Tuple[str, date, str], Decimal]:
-        """{(provider, day, GPU): dollars}"""
+    def _by_day(self) -> Dict[Tuple[str, date, str], Decimal]:
         costs: Dict[Tuple[str, date, str], Decimal] = defaultdict(Decimal)
         for charge in self:
             if charge.counted:
                 costs[(charge.provider, charge.day, charge.gpu_type)] += charge.cost
-        return {key: cost for key, cost in costs.items() if cost > 0}
+        return costs
+
+    def daily_costs(self) -> Dict[Tuple[str, date, str], Decimal]:
+        """{(provider, day, GPU): dollars}"""
+        return {key: cost for key, cost in self._by_day().items() if cost > 0}
+
+    @property
+    def refunds(self) -> Decimal:
+        """What came back on days that were refunded more than they cost: such a day can't be stored."""
+        return -sum((cost for cost in self._by_day().values() if cost < 0), Decimal(0))
 
     @property
     def left_out(self) -> Decimal:
@@ -104,8 +118,15 @@ def is_focus(header: Iterable[str]) -> bool:
     return {"ChargePeriodStart", "ChargeCategory"} <= set(header)
 
 
+class _Bill(csv.DictReader):
+    """Rows of a bill. Exports from a database write the word NULL where a value is missing."""
+
+    def __next__(self):
+        return {k: None if v in ("NULL", "null") else v for k, v in super().__next__().items()}
+
+
 def open_csv(source: TextIO) -> csv.DictReader:
-    reader = csv.DictReader(source)
+    reader = _Bill(source)
     header = set(reader.fieldnames or ())
     missing = [name for name in REQUIRED if name not in header]
     if not header & {"EffectiveCost", "BilledCost"}:
@@ -115,13 +136,17 @@ def open_csv(source: TextIO) -> csv.DictReader:
     return reader
 
 
-def read_text(text: str) -> Charges:
+def read_file(source: TextIO) -> Charges:
     charges = Charges()
     try:
-        charges.add_file(open_csv(io.StringIO(text)))
+        charges.add_file(open_csv(source))
     except csv.Error as exc:
         raise FocusError(f"The file can't be read as CSV: {exc}") from exc
     return charges
+
+
+def read_text(text: str) -> Charges:
+    return read_file(io.StringIO(text))
 
 
 def read_day(value: Optional[str]) -> date:
@@ -160,6 +185,9 @@ def gpu_of(row: Row, provider: str) -> str:
     category = (row.get("ServiceCategory") or "").strip().lower()
     if category not in _GPU_CATEGORIES:
         return "other"
+    fallback = "compute" if category == "compute" else "other"
+    if any(_DISK.search(row.get(column) or "") for column in _GPU_COLUMNS):
+        return fallback
     for column in _GPU_COLUMNS:
         text = row.get(column) or ""
         found = card_in(text)
@@ -171,7 +199,7 @@ def gpu_of(row: Row, provider: str) -> str:
             found = next(filter(None, map(aws_instance_gpu, re.findall(r"[\w-]+\.[\w-]+", text))), None)
         if found:
             return found
-    return "compute" if category == "compute" else "other"
+    return fallback
 
 
 def read_charge(row: Row) -> Charge:

@@ -6,6 +6,7 @@ import { Plug, RefreshCw } from "lucide-react";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { useDashboardFilters } from "@/components/DashboardFiltersContext";
 import { LoadSampleDataButton } from "@/components/SampleData";
+import { Meter, Sparkline } from "@/components/overview/FigureVisuals";
 import { PaidVsUsed, type Pool } from "@/components/overview/PaidVsUsed";
 import { SpendCalendar } from "@/components/overview/SpendCalendar";
 import { SpendTimeline } from "@/components/overview/SpendTimeline";
@@ -182,6 +183,16 @@ function DashboardContent() {
   };
   const summary = data?.resources.summary;
   const monthEnd = expectedThisMonth(forecast.data, today);
+  const billed = days.filter((d) => d.forecast === null);
+  const spentThisMonth = billed.filter((d) => d.date.slice(0, 7) === today.slice(0, 7)).map((d) => d.total);
+  const allTime = figure("Total Spend (All Time)")?.value ?? 0;
+  const monthToDate = figure("GPU Spend (MTD)")?.value ?? 0;
+  const inPeriod = billed.reduce((sum, d) => sum + d.total, 0);
+  // Only meaningful when the period runs up to now
+  const runningTotal =
+    endDate >= today && allTime >= inPeriod
+      ? billed.reduce<number[]>((sums, d) => [...sums, (sums.at(-1) ?? allTime - inPeriod) + d.total], [])
+      : [];
   const open = (advice.data ?? [])
     .filter((item) => !item.action_status)
     .sort((a, b) => b.estimated_savings_usd - a.estimated_savings_usd);
@@ -192,7 +203,7 @@ function DashboardContent() {
       {header}
 
       <KPIGrid columns={6}>
-        <KPI {...shown("GPU Spend (MTD)")} />
+        <KPI {...shown("GPU Spend (MTD)")} visual={<Sparkline values={spentThisMonth} />} />
         <KPI
           label="Expected this month"
           metric={metric("expectedMonth")}
@@ -200,6 +211,7 @@ function DashboardContent() {
           changeLabel={
             monthEnd !== null ? "spend so far plus forecast" : forecast.error ? "the forecast couldn't be loaded" : "needs 7 days of spend"
           }
+          visual={monthEnd ? <Meter percent={(monthToDate / monthEnd) * 100} /> : undefined}
           loading={loading || forecast.loading}
         />
         <KPI
@@ -211,6 +223,11 @@ function DashboardContent() {
               ? "needs the Heliox agent"
               : `${summary.total_cost_usd > 0 ? Math.round((summary.idle_waste_usd / summary.total_cost_usd) * 100) : 0}% of the period's spend`
           }
+          visual={
+            summary?.idle_waste_usd != null && summary.total_cost_usd > 0 ? (
+              <Meter idle percent={(summary.idle_waste_usd / summary.total_cost_usd) * 100} />
+            ) : undefined
+          }
           loading={loading}
         />
         <KPI
@@ -218,10 +235,22 @@ function DashboardContent() {
           metric={metric("utilization")}
           value={summary?.utilization_percent == null ? "Unknown" : `${summary.utilization_percent}%`}
           changeLabel={summary?.utilization_percent == null ? "needs the Heliox agent" : "of paid hours were busy"}
+          visual={summary?.utilization_percent != null ? <Meter percent={summary.utilization_percent} /> : undefined}
           loading={loading}
         />
-        <KPI {...shown("Active GPU Types")} />
-        <KPI {...shown("Total Spend (All Time)")} />
+        <KPI
+          {...shown("Active GPU Types")}
+          visual={
+            <div className="flex h-7 items-end gap-1 overflow-hidden">
+              {series.slice(0, 3).map((s) => (
+                <span key={s.key} className="truncate rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                  {s.label}
+                </span>
+              ))}
+            </div>
+          }
+        />
+        <KPI {...shown("Total Spend (All Time)")} visual={<Sparkline values={runningTotal} />} />
       </KPIGrid>
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
@@ -275,7 +304,7 @@ function DashboardContent() {
         <Card>
           <CardHeader>
             <CardTitle>Paid for and used</CardTitle>
-            <CardDescription>Bar length is spend. The striped part went on idle GPUs.</CardDescription>
+            <CardDescription>Height is spend. The striped part went on idle GPUs.</CardDescription>
           </CardHeader>
           <CardContent>{data ? <PaidVsUsed pools={data.resources.resources.slice(0, 6)} /> : <BarListSkeleton />}</CardContent>
         </Card>

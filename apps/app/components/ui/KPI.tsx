@@ -14,13 +14,15 @@ interface KPIProps {
   /** Percent against the earlier period; null or left out when there is nothing fair to compare with. */
   change?: number | null;
   changeLabel?: string;
+  /** A small drawing of the same figure. It repeats what the text says, so it is hidden from screen readers. */
+  visual?: ReactNode;
   loading?: boolean;
 }
 
-export function KPI({ label, metric, value, change, changeLabel, loading = false }: KPIProps) {
+export function KPI({ label, metric, value, change, changeLabel, visual, loading = false }: KPIProps) {
   const Arrow = change && change < 0 ? ArrowDownRight : ArrowUpRight;
   return (
-    <div className="panel relative min-w-0 border border-border bg-card px-4 py-4" data-kpi={label}>
+    <div className="panel relative flex min-w-0 flex-col border border-border bg-card px-4 py-4" data-kpi={label}>
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium text-muted-foreground">{label}</p>
         <MetricHelp metric={metric} label={label} />
@@ -43,6 +45,11 @@ export function KPI({ label, metric, value, change, changeLabel, loading = false
         )}
         {changeLabel}
       </p>
+      {visual && !loading && (
+        <div aria-hidden="true" className="mt-auto pt-3">
+          {visual}
+        </div>
+      )}
     </div>
   );
 }

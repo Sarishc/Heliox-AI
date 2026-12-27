@@ -61,7 +61,7 @@ export function EnterpriseLayout({ children, teamName }: EnterpriseLayoutProps) 
               <div className="ops-breadcrumb mb-2">
                 Heliox AI <span aria-hidden="true">/</span> <strong>{pageName}</strong>
               </div>
-              <div className="mb-4 empty:hidden">
+              <div className="mb-5 flex flex-wrap rounded-md border border-border bg-card empty:hidden">
                 <ConfirmEmailNotice />
                 <SampleDataNotice />
               </div>

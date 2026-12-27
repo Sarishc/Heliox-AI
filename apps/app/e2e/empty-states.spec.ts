@@ -25,7 +25,7 @@ const PAGES: { path: string; nextStep: (page: Page) => ReturnType<Page["locator"
   {
     path: "/budgets",
     nextStep: (page) => page.getByRole("button", { name: "Create budget" }),
-    says: ["No budgets configured yet. Create your first policy"],
+    says: ["No budgets configured yet. Create your first with the form above"],
   },
   {
     path: "/settings/integrations",

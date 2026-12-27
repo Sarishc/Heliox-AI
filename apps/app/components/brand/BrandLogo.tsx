@@ -22,7 +22,7 @@ export function BrandMark({ className = "h-8 w-8" }: { className?: string }) {
 export function BrandWordmark({ className = "" }: { className?: string }) {
   return (
     <span className={`font-semibold tracking-[-0.045em] text-foreground ${className}`}>
-      heliox<span className="ml-[0.2em]" style={{ color: "var(--brand-data)" }}>ai</span>
+      heliox <span style={{ color: "var(--brand-data)" }}>ai</span>
     </span>
   );
 }
@@ -37,11 +37,11 @@ export function BrandLogo({
   className?: string;
 }) {
   return (
-    <Link href={href} className={`inline-flex items-center gap-3 ${className}`} aria-label="Heliox home">
+    <Link href={href} className={`inline-flex items-center gap-3 ${className}`} aria-label="heliox ai, home">
       <BrandMark className={compact ? "h-7 w-7" : "h-9 w-9"} />
       {!compact && (
         <span className="text-[22px] font-semibold tracking-[-0.055em] text-white">
-          heliox<span className="ml-[0.2em] text-brand-300">ai</span>
+          heliox <span className="text-brand-300">ai</span>
         </span>
       )}
     </Link>

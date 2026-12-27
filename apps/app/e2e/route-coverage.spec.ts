@@ -163,10 +163,10 @@ test.describe.serial("write-capable feature surfaces", () => {
 
   test("budgets creates and displays a policy through the UI", async ({ page }) => {
     await page.goto("/budgets");
-    await page.getByPlaceholder("Project (optional)").fill(`audit-${auditRun}`);
-    await page.getByPlaceholder("Monthly budget (USD)").fill("12500");
+    await page.getByLabel("Project (optional)").fill(`audit-${auditRun}`);
+    await page.getByLabel("Monthly budget (USD)").fill("12500");
     await page.getByRole("button", { name: "Create budget" }).click();
-    await expect(page.getByText(`PROD • audit-${auditRun}`)).toBeVisible();
+    await expect(page.getByText(`Production, audit-${auditRun}`)).toBeVisible();
   });
 
   test("reports creates and displays a saved report through the UI", async ({ page }) => {

@@ -45,11 +45,11 @@ export function ConfirmEmailNotice() {
   return (
     <section
       aria-label="Confirm your email"
-      className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-[13px] text-foreground"
+      className="flex min-w-0 flex-1 basis-[440px] flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 text-[13px] text-foreground"
     >
       <span className="min-w-0 flex-1 basis-60 break-words">
-        <strong>Confirm your email.</strong> Open the link we sent to {email}. Until then you can look around, but not
-        invite people, create API keys or connect cloud accounts.
+        <strong>Confirm your email.</strong> Open the link we sent to {email} to invite people, create API
+        keys and connect cloud accounts.
       </span>
       {state === "sent" ? (
         <span role="status">A new link is on its way.</span>

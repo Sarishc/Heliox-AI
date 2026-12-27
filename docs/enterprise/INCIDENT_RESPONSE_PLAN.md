@@ -55,7 +55,17 @@
 
 ### Suspected Data Breach
 
-1. **Immediate:** Revoke suspected API keys, disable accounts
+1. **Immediate:** Disable the account. This ends its sessions and refuses new sign-ins:
+
+   ```bash
+   curl --fail -X POST https://YOUR_APP_HOST/api/v1/admin/accounts/disable \
+     -H "X-API-Key: $ADMIN_API_KEY" -H "Content-Type: application/json" -d '{"email": "person@example.com"}'
+   ```
+
+   The answer lists API keys the person made that still work. Revoke suspected ones:
+   `DELETE /api/v1/admin/teams/{team_id}/api-keys/{key_id}`. To give access back, call
+   `/api/v1/admin/accounts/enable` the same way. If the password leaked, add `"cancel_password": true`: the person then
+   sets a new one with "Forgot password", which needs working email. Both actions show in the team's activity log.
 2. **Forensics:** Audit log review, access patterns
 3. **Legal:** Engage legal/compliance per policy
 4. **Notification:** Per regulatory requirements (e.g., GDPR 72h)

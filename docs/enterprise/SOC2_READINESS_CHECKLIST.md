@@ -2,7 +2,7 @@
 
 ## Overview
 
-This checklist maps Heliox controls to SOC 2 Trust Services Criteria (TSC) to support Type I/II audit readiness.
+This checklist maps Heliox controls to SOC 2 Trust Services Criteria (TSC) to support Type I/II audit readiness. It is a working list, not a report: no SOC 2 audit has taken place.
 
 | Criterion | Description |
 |-----------|-------------|
@@ -25,14 +25,14 @@ This checklist maps Heliox controls to SOC 2 Trust Services Criteria (TSC) to su
 | CC3.1 | Risk assessment | Threat model, OWASP controls | ☑ |
 | CC3.2 | Fraud risk | Audit log, anomaly detection | ☑ |
 | CC4.1 | Quality of information | Data validation, schemas | ☑ |
-| CC5.1 | Logical access | API key + JWT auth, MFA-ready | ☑ |
+| CC5.1 | Logical access | API keys, password and SSO sign-in. Two-factor only through the identity provider | ☑ |
 | CC5.2 | Prior to issuing credentials | Onboarding flow, credential delivery | ☑ |
-| CC6.1 | Logical access removal | Token blacklist, API key revocation | ☑ |
+| CC6.1 | Logical access removal | Sessions end on the server when signing out, on a password change and for a disabled account; API key revocation | ☑ |
 | CC6.2 | Access removal procedures | [TENANT_ONBOARDING_GUIDE.md](./TENANT_ONBOARDING_GUIDE.md) | ☑ |
-| CC6.6 | Encryption of sensitive data | TLS 1.2+, encryption at rest (RDS, Redis) | ☑ |
+| CC6.6 | Encryption of sensitive data | Cloud credentials encrypted by the application. TLS and encryption at rest depend on the host | ☐ Confirm for the production host |
 | CC6.7 | Transmission of sensitive data | HTTPS only, HSTS | ☑ |
 | CC7.1 | Detection of security events | Audit log, structured logging, Sentry | ☑ |
-| CC7.2 | Monitoring of system | CloudWatch, health checks | ☑ |
+| CC7.2 | Monitoring of system | Health checks exist. Alerts on the API, worker and Beat | ☐ Not set up |
 | CC7.3 | Evaluation of security events | [INCIDENT_RESPONSE_PLAN.md](./INCIDENT_RESPONSE_PLAN.md) | ☑ |
 | CC7.4 | Response to identified incidents | Runbooks, severity levels | ☑ |
 | CC8.1 | Change management | Git, CI/CD, migration versioning | ☑ |
@@ -46,7 +46,7 @@ This checklist maps Heliox controls to SOC 2 Trust Services Criteria (TSC) to su
 | A1.1 | Availability commitments | [SLA_TEMPLATE.md](./SLA_TEMPLATE.md) | ☑ |
 | A1.2 | Capacity planning | Auto-scaling, connection pooling | ☑ |
 | A2.1 | Environmental protections | AWS data center controls | ☐ AWS responsibility |
-| A2.2 | System recovery | [BACKUP_RESTORE_GUIDE.md](./BACKUP_RESTORE_GUIDE.md) | ☑ |
+| A2.2 | System recovery | [BACKUP_RESTORE_GUIDE.md](./BACKUP_RESTORE_GUIDE.md) | ☐ Drill on production |
 | A2.3 | System backup | PostgreSQL, Redis backup procedures | ☑ |
 
 ---

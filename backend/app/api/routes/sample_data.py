@@ -11,10 +11,10 @@ from app.auth.rbac import require_team_admin_or_api_key
 from app.auth.team_resolution import TeamContext, verify_team_api_key_or_session
 from app.core.audit import record_change
 from app.core.db import get_db
+from app.auth.rbac import is_team_admin
 from app.core.tenant import get_effective_team_id
 from app.models.team import Team
 from app.models.team_api_key import TeamAPIKey
-from app.models.team_member import TeamMember, TeamRole
 from app.services.sample_data import SampleDataRefused, clear_sample_data, load_sample_data
 
 router = APIRouter()
@@ -29,16 +29,7 @@ class SampleDataStatus(BaseModel):
 def _status(db: Session, auth_ctx: TeamAPIKey | TeamContext) -> SampleDataStatus:
     team_id = get_effective_team_id(auth_ctx)
     loaded_at = db.query(Team.sample_data_loaded_at).filter(Team.id == team_id).scalar()
-    can_manage = isinstance(auth_ctx, TeamAPIKey) or (
-        db.query(TeamMember.id)
-        .filter(
-            TeamMember.team_id == team_id,
-            TeamMember.user_id == auth_ctx.user_id,
-            TeamMember.role.in_([TeamRole.OWNER, TeamRole.ADMIN]),
-        )
-        .first()
-        is not None
-    )
+    can_manage = isinstance(auth_ctx, TeamAPIKey) or is_team_admin(db, auth_ctx)
     return SampleDataStatus(loaded=loaded_at is not None, loaded_at=loaded_at, can_manage=can_manage)
 
 

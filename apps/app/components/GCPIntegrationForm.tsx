@@ -153,7 +153,7 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
             value={formData.name}
             onChange={(e) => handleChange("name", e.target.value)}
             placeholder="GCP Production"
-            className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
           />
         </div>
 
@@ -170,7 +170,7 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
               value={formData.gcp_project_id}
               onChange={(e) => handleChange("gcp_project_id", e.target.value)}
               placeholder="my-project-123"
-              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm"
+              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-mono text-sm"
             />
             <p className="text-xs text-gray-500 mt-1">
               The GCP project where your BigQuery billing export is located
@@ -186,7 +186,7 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
               value={formData.bigquery_dataset}
               onChange={(e) => handleChange("bigquery_dataset", e.target.value)}
               placeholder="billing_export"
-              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm"
+              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-mono text-sm"
             />
             <p className="text-xs text-gray-500 mt-1">
               The BigQuery dataset containing your billing export table
@@ -202,7 +202,7 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
               value={formData.billing_export_table}
               onChange={(e) => handleChange("billing_export_table", e.target.value)}
               placeholder="gcp_billing_export_v1"
-              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm"
+              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-mono text-sm"
             />
             <p className="text-xs text-gray-500 mt-1">
               Default: gcp_billing_export_v1 (or gcp_billing_export_resource_v1)
@@ -220,7 +220,7 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
             onChange={(e) => handleChange("service_account_json", e.target.value)}
             placeholder='{"type": "service_account", "project_id": "...", "private_key_id": "...", ...}'
             rows={8}
-            className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-xs"
+            className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-mono text-xs"
           />
           <p className="text-xs text-gray-500 mt-1">
             Paste the entire JSON key file downloaded from GCP Console
@@ -229,7 +229,7 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
 
         {/* Optional Configuration */}
         <details className="border-t pt-4">
-          <summary className="font-semibold text-gray-900 cursor-pointer hover:text-blue-600">
+          <summary className="font-semibold text-gray-900 cursor-pointer hover:text-brand-600">
             Advanced Configuration (Optional)
           </summary>
 
@@ -243,7 +243,7 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
                 onChange={(e) => handleChange("description", e.target.value)}
                 placeholder="Optional description..."
                 rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 text-sm"
               />
             </div>
           </div>
@@ -309,7 +309,7 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
               !formData.bigquery_dataset ||
               !formData.service_account_json
             }
-            className="px-4 py-2 border border-blue-600 text-blue-600 rounded hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+            className="px-4 py-2 border border-brand-600 text-brand-600 rounded hover:bg-brand-50 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
           >
             {testing ? "Testing..." : "Test Credentials"}
           </button>
@@ -317,7 +317,7 @@ export default function GCPIntegrationForm({ onSuccess, onCancel }: Props) {
           <button
             onClick={handleConnect}
             disabled={!canConnect}
-            className="flex-1 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+            className="flex-1 px-4 py-2 bg-brand-600 text-white rounded hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
           >
             {connecting ? "Connecting..." : "Connect & Sync"}
           </button>

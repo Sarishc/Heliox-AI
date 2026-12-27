@@ -22,6 +22,7 @@ from app.integrations.base import (
     IntegrationHealthStatus,
 )
 from app.core.currency import refuse_other_currencies
+from app.core.gpu_names import azure_meter_gpu
 from app.integrations.daily_costs import DailyCosts, SyncProgress, save_daily_costs
 from app.integrations.registry import integration_registry
 
@@ -293,11 +294,13 @@ class AzureCostManagementIntegration(IntegrationBase):
         start_date,
         end_date,
         page_url: Optional[str] = None,
+        by_meter: bool = True,
     ) -> httpx.Response:
         """
         POST a Cost Management query for one subscription (or `page_url`, its next page).
 
         `end_date` is not included, while Azure's own "to" day is.
+        `by_meter` also asks for the meter subcategory, which names the GPU series; Azure takes two groupings.
 
         Handles:
         - 429: sleep for Retry-After seconds (capped at _MAX_RETRY_AFTER_SECONDS) then retry once
@@ -322,7 +325,7 @@ class AzureCostManagementIntegration(IntegrationBase):
                 "aggregation": {"totalCost": {"name": "Cost", "function": "Sum"}},
                 "grouping": [
                     {"type": "Dimension", "name": "ServiceName"},
-                    {"type": "Dimension", "name": "Date"},
+                    {"type": "Dimension", "name": "MeterSubCategory" if by_meter else "Date"},
                 ],
             },
         }
@@ -381,16 +384,25 @@ class AzureCostManagementIntegration(IntegrationBase):
             records_skipped = 0
             errors: List[str] = []
             costs: DailyCosts = defaultdict(Decimal)
+            metered = set()  # a service counts once a day, however many meters it has
 
             async with httpx.AsyncClient(timeout=60.0) as http_client:
                 for sub_id in self.subscription_ids:
                     rows: List[Any] = []
                     response_columns: List[Dict[str, Any]] = []
                     page_url: Optional[str] = None
+                    by_meter = True
                     while True:
                         resp = await self._query_subscription(
-                            http_client, sub_id, token, start_date, end_date, page_url
+                            http_client, sub_id, token, start_date, end_date, page_url, by_meter
                         )
+                        if resp.status_code == 400 and by_meter and page_url is None:
+                            # Some kinds of account may not offer the meter: import the costs without GPU names
+                            logger.warning(
+                                "Azure refused to group subscription %s by meter: %s", sub_id, _azure_error(resp)
+                            )
+                            by_meter = False
+                            continue
                         if resp.status_code != 200:
                             raise IntegrationSyncError(
                                 f"Subscription {sub_id}: {_azure_error(resp)}",
@@ -421,6 +433,7 @@ class AzureCostManagementIntegration(IntegrationBase):
                     date_idx = next((columns.index(n) for n in ("usagedate", "date") if n in columns), None)
                     service_idx = columns.index("servicename") if "servicename" in columns else None
                     currency_idx = columns.index("currency") if "currency" in columns else None
+                    meter_idx = columns.index("metersubcategory") if "metersubcategory" in columns else None
 
                     for row in rows:
                         records_fetched += 1
@@ -457,10 +470,13 @@ class AzureCostManagementIntegration(IntegrationBase):
                         else:
                             snap_date = start_date
 
-                        gpu_type = _map_azure_service_to_gpu_type(service_name)
+                        gpu = azure_meter_gpu(str(row[meter_idx])) if meter_idx is not None else None
+                        gpu_type = gpu or _map_azure_service_to_gpu_type(service_name)
 
                         costs[(snap_date, gpu_type)] += cost
-                        if not progress.is_correction(snap_date):  # these rows are metered, so each counts once
+                        line = (sub_id, snap_date, service_name)
+                        if not progress.is_correction(snap_date) and line not in metered:
+                            metered.add(line)
                             records_saved += 1
 
             metrics = save_daily_costs(

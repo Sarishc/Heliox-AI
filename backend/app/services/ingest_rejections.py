@@ -30,7 +30,7 @@ KEEP_PER_TEAM = 500
 MAX_REASONS = 20
 MAX_MESSAGE = 300
 MAX_FIELD = 200  # paths can contain keys chosen by the sender
-_RECORD_LISTS = ("records", "metrics")
+_RECORD_LISTS = ("records", "metrics", "jobs")
 
 
 def is_ingest_path(path: str) -> bool:

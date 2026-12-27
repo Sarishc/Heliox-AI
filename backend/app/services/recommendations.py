@@ -11,7 +11,7 @@ import logging
 from app.core.config import get_settings
 from app.models.job import Job
 from app.models.team import Team
-from app.services.gpu_cost_attribution import IdleWaste, measure_idle_waste
+from app.services.gpu_cost_attribution import IdleWaste, measure_idle_waste, resource_key
 from app.schemas.recommendation import (
     Recommendation,
     RecommendationEvidence,
@@ -56,7 +56,7 @@ class RecommendationEngine:
         Job.gpu_type,
         Job.start_time,
         Job.end_time,
-        func.coalesce(Job.gpu_count, 1).label("gpus"),
+        (func.coalesce(Job.gpu_count, 1) * func.coalesce(Job.gpu_share, 1.0)).label("gpus"),
         Team.name.label("team_name"),
     )
 
@@ -86,7 +86,7 @@ class RecommendationEngine:
 
     def _rate(self, provider: Optional[str], gpu_type: Optional[str]) -> tuple:
         """($/GPU-hour, "measured" | "default") for a provider and GPU type."""
-        key = ((provider or "").lower().strip(), (gpu_type or "").lower().strip())
+        key = resource_key(provider, gpu_type)
         if key in self._rates:
             return self._rates[key], "measured"
         return self.HOURLY_GPU_COST_ESTIMATE, "default"
@@ -351,7 +351,7 @@ class RecommendationEngine:
                                 f"${rate:,.2f}/GPU-hour is used; the {self.LONG_RUNNING_REDUCTION:.0%} cut is an assumption"
                             ),
                             savings_basis=(
-                                f"{runtime_hours:.1f} h x {job.gpus} GPU{'s' if job.gpus > 1 else ''} x {self.LONG_RUNNING_REDUCTION:.0%} = "
+                                f"{runtime_hours:.1f} h x {job.gpus:g} GPU{'' if job.gpus == 1 else 's'} x {self.LONG_RUNNING_REDUCTION:.0%} = "
                                 f"{potential_reduction_hours:.1f} GPU-hours x ${rate:,.2f}/h = ${estimated_savings:,.2f} "
                                 "for this one run (not scaled to a month)"
                             ),
@@ -658,7 +658,7 @@ class RecommendationEngine:
                         ),
                         savings_basis=(
                             f"{runtime_hours:.1f} h running - {self.STALE_JOB_THRESHOLD_HOURS} h threshold = "
-                            f"{avoidable_hours:.1f} h x {job.gpus} GPU{'s' if job.gpus > 1 else ''} x "
+                            f"{avoidable_hours:.1f} h x {job.gpus:g} GPU{'' if job.gpus == 1 else 's'} x "
                             f"${rate:,.2f}/GPU-hour = ${savings:,.2f} (one-off, not scaled to a month)"
                         ),
                         action_steps=[

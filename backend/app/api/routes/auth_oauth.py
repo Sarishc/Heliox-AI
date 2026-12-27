@@ -347,7 +347,7 @@ async def google_oauth_callback(
 
     if linking:
         # On a shared browser someone else may be at Google's screen by now: the session must still be the starter's
-        current_user = await get_current_user_optional(request, db, None)
+        current_user = get_current_user_optional(request, db, None)
         if current_user is None or str(current_user.id) != str(state_data["link_user_id"]):
             logger.warning("Google link refused: the session is not the one that started it")
             return _link_result(frontend, "session_changed")

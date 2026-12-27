@@ -1,7 +1,7 @@
 """Business-aware cost forecasting and runway analysis."""
 
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 from uuid import UUID
 
@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.cost import CostSnapshot
+from app.services.forecasting import ForecastingService
 from app.services.gpu_cost_attribution import attribute_cost_by
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ class FinanceForecastService:
         budget_usd_monthly: float,
         start_date: Optional[date] = None,
         end_date: Optional[date] = None,
-        method: str = "ets",
+        method: str = "moving_average",
         top_n: Optional[int] = None,
     ) -> Dict:
         if end_date is None:
@@ -39,11 +40,15 @@ class FinanceForecastService:
             ).scalar_one_or_none()
             end_date = latest or date.today()
         if start_date is None:
-            start_date = end_date - timedelta(days=30)
+            start_date = end_date - timedelta(days=29)  # 30 days, both ends included
 
         # Daily spend history
         spend_rows = self._fetch_daily_costs(team_id, start_date, end_date)
-        daily_costs = [float(row[1]) for row in spend_rows if row[1]]
+        today = datetime.now(timezone.utc).date()
+        finished = [row for row in spend_rows if row[0] < today] or spend_rows  # today's bill isn't complete
+        daily_costs = [float(row[1] or 0) for row in finished]
+        if not any(daily_costs):
+            daily_costs = []
         if not daily_costs:
             return {
                 "monthly_burn": 0.0,
@@ -93,6 +98,8 @@ class FinanceForecastService:
             return [float(values[-1])] * horizon_days
 
         method = method.lower()
+        if method == "moving_average":  # the same forecast as the forecast page
+            return [float(v) for v in ForecastingService(self.db)._moving_average_forecast(values, horizon_days)[0]]
         if method == "arima":
             forecast = self._arima_forecast(values, horizon_days)
             if forecast is not None:

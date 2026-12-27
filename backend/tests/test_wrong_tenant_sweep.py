@@ -58,6 +58,7 @@ def _own_everything(pg_api, client):
     from app.integrations.base import IntegrationProvider, IntegrationStatus
     from app.integrations.encryption import get_encryption
     from app.integrations.models import IntegrationConnection
+    from app.models.auto_stop import StopRequest
     from app.models.cost import CostSnapshot, UsageSnapshot
     from app.models.team_member import TeamMember
 
@@ -141,6 +142,23 @@ def _own_everything(pg_api, client):
         ).status_code
         in ok
     )
+    revenue = {"customer_id": MARKER, "month": f"{day:%Y-%m}", "revenue_usd": 100}
+    assert client.put("/api/v1/margins/revenue", json={"rows": [revenue]}).status_code in ok
+    price = {"model_name": MARKER, "input_usd_per_million": 1, "output_usd_per_million": 2}
+    assert client.put("/api/v1/margins/prices", json=price).status_code in ok
+    reservation = client.post(
+        "/api/v1/reservations",
+        json={
+            "name": MARKER,
+            "provider": "aws",
+            "gpu_type": MARKER,
+            "gpu_count": 1,
+            "usd_per_gpu_hour": 1,
+            "starts_on": str(day),
+            "ends_on": str(day),
+        },
+    )
+    assert reservation.status_code in ok, reservation.text
     keys = client.get(f"/api/v1/teams/{team_id}/api-keys").json()
 
     with pg_api.session() as db:
@@ -152,6 +170,22 @@ def _own_everything(pg_api, client):
             status=IntegrationStatus.ACTIVE,
         )
         db.add(connection)
+        stop_request = StopRequest(
+            team_id=team_id,
+            cluster=MARKER,
+            namespace=MARKER,
+            kind="Deployment",
+            name=MARKER,
+            uid="uid",
+            replicas=1,
+            gpus=1,
+            nodes=[],
+            provider="aws",
+            gpu_type=MARKER,
+            idle_seconds=7200,
+            changed_at=datetime.now(timezone.utc),
+        )
+        db.add(stop_request)
         db.commit()
         ids = {
             "team_id": team_id,
@@ -163,6 +197,10 @@ def _own_everything(pg_api, client):
             "key_id": keys[0]["id"],
             "invite_id": invite.json()["id"],
             "connection_id": str(connection.id),
+            "request_id": str(stop_request.id),
+            "decision": "approve",
+            "reservation_id": reservation.json()["id"],
+            "customer_id": MARKER,
             "member_id": str(db.query(TeamMember).filter(TeamMember.team_id == team_id).first().id),
             "cost_snapshot_id": str(db.query(CostSnapshot).filter(CostSnapshot.team_id == team_id).first().id),
             "usage_snapshot_id": str(db.query(UsageSnapshot).filter(UsageSnapshot.team_id == team_id).first().id),
@@ -188,6 +226,13 @@ def _state(pg_api, team_id):
         "integration_connections",
         "team_members",
         "alert_settings",
+        "customer_revenues",
+        "model_prices",
+        "gpu_reservations",
+        "reservation_days",
+        "auto_stop_settings",
+        "gpu_nodes",
+        "gpu_workloads",
     )
     with pg_api.session() as db:
         counts = {
@@ -203,6 +248,7 @@ def _state(pg_api, team_id):
         open_links = db.execute(
             text("SELECT count(*) FROM report_share_links WHERE team_id = :t AND revoked_at IS NULL"), {"t": team_id}
         ).scalar()
+        stops = db.execute(text("SELECT status FROM stop_requests WHERE team_id = :t"), {"t": team_id}).scalars().all()
         job = db.execute(text("SELECT model_name, status FROM jobs WHERE team_id = :t"), {"t": team_id}).all()
     return {
         "counts": counts,
@@ -211,6 +257,7 @@ def _state(pg_api, team_id):
         "open_links": open_links,
         "budget": [tuple(b) for b in budget],
         "job": [tuple(j) for j in job],
+        "stops": stops,
     }
 
 

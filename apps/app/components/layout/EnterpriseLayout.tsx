@@ -7,6 +7,7 @@
 
 import { ReactNode, useCallback, useState } from "react";
 import { usePathname } from "next/navigation";
+import { MotionConfig } from "framer-motion";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { DashboardFiltersProvider } from "../DashboardFiltersContext";
@@ -31,11 +32,13 @@ export function EnterpriseLayout({ children, teamName }: EnterpriseLayoutProps) 
           .split("/")
           .filter(Boolean)
           .map((part) => part.replace(/-/g, " "))
-          .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+          .map((part) => (part === "roi" ? "ROI" : part.charAt(0).toUpperCase() + part.slice(1)))
           .join(" / ");
 
   return (
     <TeamGuard>
+      {/* Motion follows the setting of the person's computer */}
+      <MotionConfig reducedMotion="user">
       <DashboardFiltersProvider>
         <div className="min-h-screen bg-background">
         <a
@@ -56,16 +59,19 @@ export function EnterpriseLayout({ children, teamName }: EnterpriseLayoutProps) 
           <main id="content" tabIndex={-1} style={{ outline: "none" }} className="px-4 py-4 lg:px-5 lg:py-4">
             <div className="mx-auto max-w-screen-2xl">
               <div className="ops-breadcrumb mb-2">
-                Heliox <span aria-hidden="true">/</span> <strong>{pageName}</strong>
+                Heliox AI <span aria-hidden="true">/</span> <strong>{pageName}</strong>
               </div>
-              <ConfirmEmailNotice />
-              <SampleDataNotice />
+              <div className="mb-5 flex flex-wrap rounded-md border border-border bg-card empty:hidden">
+                <ConfirmEmailNotice />
+                <SampleDataNotice />
+              </div>
               <PageTransition>{children}</PageTransition>
             </div>
           </main>
         </div>
       </div>
-    </DashboardFiltersProvider>
+      </DashboardFiltersProvider>
+      </MotionConfig>
     </TeamGuard>
   );
 }

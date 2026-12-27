@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useState, useEffect } from "react";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
 import { LoadError, reasonOf } from "@/components/ui/LoadError";
@@ -173,8 +174,8 @@ function AuthenticationSettingsContent() {
   if (loading) {
     return (
       <div>
-        <div className="max-w-4xl mx-auto">
-          <h1 className="text-3xl font-bold mb-6">Authentication Settings</h1>
+        <div className="max-w-4xl">
+          <PageHeader title="Sign-in and SSO" />
           <div className="text-gray-600">Loading...</div>
         </div>
       </div>
@@ -183,8 +184,8 @@ function AuthenticationSettingsContent() {
 
   if (loadFailure || !settings) {
     return (
-      <div className="max-w-4xl mx-auto">
-        <h1 className="text-3xl font-bold mb-6">Authentication Settings</h1>
+      <div className="max-w-4xl">
+        <PageHeader title="Sign-in and SSO" />
         <LoadError what="Your sign-in settings" reason={loadFailure?.reason} onRetry={loadSettings} />
       </div>
     );
@@ -198,13 +199,10 @@ function AuthenticationSettingsContent() {
 
   return (
     <div>
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-4xl">
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2">Authentication Settings</h1>
-          <p className="text-gray-600">
-            Configure Single Sign-On (SSO) for your team
-          </p>
+        <div className="mb-6">
+          <PageHeader title="Sign-in and SSO" description="How people on your team sign in to Heliox" />
           {!canManage && <p className="mt-2 text-sm text-gray-600">Only owners and admins can change these settings.</p>}
         </div>
 
@@ -233,7 +231,7 @@ function AuthenticationSettingsContent() {
             <button
               onClick={() => saveSettings("google", "Google sign-in is saved.", { sso_enabled: ssoEnabled })}
               disabled={saving || !canChangeGoogle}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="px-6 py-2 bg-brand-600 text-white rounded-lg font-medium hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               Save Google sign-in
             </button>
@@ -281,7 +279,7 @@ function AuthenticationSettingsContent() {
                 })
               }
               disabled={saving || (enforceDomain && domainList.length === 0)}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="px-6 py-2 bg-brand-600 text-white rounded-lg font-medium hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               Save domains
             </button>
@@ -374,7 +372,7 @@ function AuthenticationSettingsContent() {
             <button
               onClick={handleSamlSave}
               disabled={saving || !samlEntityId.trim() || !samlSsoUrl.trim() || !samlCert.trim()}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+              className="px-4 py-2 bg-brand-600 text-white rounded-lg text-sm font-medium hover:bg-brand-700 disabled:opacity-50"
             >
               Save SAML Config
             </button>
@@ -401,18 +399,18 @@ function AuthenticationSettingsContent() {
         </fieldset>
 
         {/* Info Section */}
-        <div className="mt-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
-          <h3 className="font-semibold text-blue-900 mb-2">How to use SSO</h3>
-          <ol className="text-sm text-blue-800 space-y-1 list-decimal list-inside">
+        <div className="mt-6 bg-brand-50 border border-brand-200 rounded-lg p-4">
+          <h3 className="font-semibold text-brand-900 mb-2">How to use SSO</h3>
+          <ol className="text-sm text-brand-800 space-y-1 list-decimal list-inside">
             <li>Enable Google SSO and/or configure SAML/Okta above</li>
             <li>Optionally limit which email domains may sign in</li>
             <li>Share your Team ID with users who should have access</li>
             <li>Users login at /login: enter Team ID, then &ldquo;Continue with Google&rdquo; or &ldquo;Continue with Okta&rdquo;</li>
             <li>If their email domain is allowed, they&apos;ll be logged in automatically</li>
           </ol>
-          <div className="mt-4 bg-white border border-blue-300 rounded px-3 py-2">
-            <div className="text-xs text-blue-700 font-medium mb-1">Your Team ID:</div>
-            <div className="font-mono text-sm text-blue-900">{settings.team_id}</div>
+          <div className="mt-4 bg-white border border-brand-300 rounded px-3 py-2">
+            <div className="text-xs text-brand-700 font-medium mb-1">Your Team ID:</div>
+            <div className="font-mono text-sm text-brand-900">{settings.team_id}</div>
           </div>
         </div>
       </div>

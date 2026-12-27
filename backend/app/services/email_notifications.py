@@ -368,6 +368,18 @@ async def send_idle_spend_alert_email(
     )
 
 
+async def send_notice_email(*, to_emails: List[str], title: str, lines: List[str], url: str, note: str) -> bool:
+    items = "".join(f"<li>{html_lib.escape(line)}</li>" for line in lines)
+    body = _html_header(title, "")
+    body += f"""
+  <ul>{items}</ul>
+  <p><a href="{html_lib.escape(url)}">Review in Heliox</a></p>
+  <p>{html_lib.escape(note)}</p>
+"""
+    body += _html_footer()
+    return await send_email_alert(to_emails=to_emails, subject=title, html_body=body)
+
+
 async def send_daily_summary_email(
     *,
     to_emails: List[str],

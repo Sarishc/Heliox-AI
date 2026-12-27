@@ -154,7 +154,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
             value={formData.name}
             onChange={(e) => handleChange("name", e.target.value)}
             placeholder="AWS Production"
-            className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
           />
         </div>
 
@@ -171,7 +171,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
               value={formData.aws_access_key_id}
               onChange={(e) => handleChange("aws_access_key_id", e.target.value)}
               placeholder="AKIA..."
-              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm"
+              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-mono text-sm"
             />
           </div>
 
@@ -184,7 +184,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
               value={formData.aws_secret_access_key}
               onChange={(e) => handleChange("aws_secret_access_key", e.target.value)}
               placeholder="********"
-              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm"
+              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-mono text-sm"
             />
           </div>
 
@@ -195,7 +195,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
             <select id="aws-aws-region"
               value={formData.aws_region}
               onChange={(e) => handleChange("aws_region", e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
             >
               <option value="us-east-1">US East (N. Virginia)</option>
               <option value="us-west-2">US West (Oregon)</option>
@@ -207,7 +207,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
 
         {/* Optional Configuration */}
         <details className="border-t pt-4">
-          <summary className="font-semibold text-gray-900 cursor-pointer hover:text-blue-600">
+          <summary className="font-semibold text-gray-900 cursor-pointer hover:text-brand-600">
             Advanced Configuration (Optional)
           </summary>
 
@@ -221,7 +221,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
                 value={formData.linked_account_ids}
                 onChange={(e) => handleChange("linked_account_ids", e.target.value)}
                 placeholder="123456789012, 987654321098"
-                className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 text-sm"
               />
               <p className="text-xs text-gray-500 mt-1">
                 Comma-separated AWS account IDs to sync (leave empty for all accounts)
@@ -237,7 +237,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
                 value={formData.cost_allocation_tag_key}
                 onChange={(e) => handleChange("cost_allocation_tag_key", e.target.value)}
                 placeholder="Team"
-                className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 text-sm"
               />
               <p className="text-xs text-gray-500 mt-1">
                 Import only costs with this tag, together with the values below (e.g., &ldquo;Team&rdquo;)
@@ -253,7 +253,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
                 value={formData.cost_allocation_tag_values}
                 onChange={(e) => handleChange("cost_allocation_tag_values", e.target.value)}
                 placeholder="ml-research, data-science"
-                className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 text-sm"
               />
               <p className="text-xs text-gray-500 mt-1">
                 Comma-separated tag values to import (leave empty to import all costs)
@@ -269,7 +269,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
                 onChange={(e) => handleChange("description", e.target.value)}
                 placeholder="Optional description..."
                 rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 text-sm"
               />
             </div>
           </div>
@@ -319,7 +319,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
           <button
             onClick={testCredentials}
             disabled={testing || !formData.aws_access_key_id || !formData.aws_secret_access_key}
-            className="px-4 py-2 border border-blue-600 text-blue-600 rounded hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+            className="px-4 py-2 border border-brand-600 text-brand-600 rounded hover:bg-brand-50 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
           >
             {testing ? "Testing..." : "Test Credentials"}
           </button>
@@ -327,7 +327,7 @@ export default function AWSIntegrationForm({ onSuccess, onCancel }: Props) {
           <button
             onClick={handleConnect}
             disabled={!canConnect}
-            className="flex-1 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+            className="flex-1 px-4 py-2 bg-brand-600 text-white rounded hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
           >
             {connecting ? "Connecting..." : "Connect & Sync"}
           </button>

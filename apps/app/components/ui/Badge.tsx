@@ -38,7 +38,7 @@ export function Badge({
     <span
       className={`
         inline-flex items-center gap-1
-        font-medium rounded-md
+        font-medium rounded-full
         ${variantStyles[variant]}
         ${sizeStyles[size]}
         ${className}

@@ -27,7 +27,7 @@ def get_runway_forecast(
     budget_usd_monthly: float | None = Query(None, gt=0),
     start_date: Optional[date] = Query(None),
     end_date: Optional[date] = Query(None),
-    method: str = Query("ets", pattern="^(ets|arima)$"),
+    method: str = Query("moving_average", pattern="^(moving_average|ets|arima)$"),
     top_n: int | None = Query(None, gt=0, le=50),
     db: Session = Depends(get_db),
     auth_ctx: Union[TeamAPIKey, TeamContext] = Depends(verify_team_api_key_or_session),

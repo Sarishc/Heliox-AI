@@ -1,5 +1,7 @@
 "use client";
 
+import { BarChart3, Plug, Server, Users } from "lucide-react";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useState, useEffect } from "react";
 import { LoadError, reasonOf } from "@/components/ui/LoadError";
 import { EnterpriseLayout } from "@/components/layout/EnterpriseLayout";
@@ -84,7 +86,7 @@ function UsageContent() {
     return (
       <div>
         <div className="max-w-7xl mx-auto">
-          <h1 className="text-3xl font-bold mb-6">Usage & Billing</h1>
+          <PageHeader title="Usage" />
           <div className="text-gray-600">Loading usage data...</div>
         </div>
       </div>
@@ -95,7 +97,7 @@ function UsageContent() {
     return (
       <div>
         <div className="max-w-7xl mx-auto">
-          <h1 className="text-3xl font-bold mb-6">Usage & Billing</h1>
+          <PageHeader title="Usage" />
           <LoadError what="Your usage" reason={error} onRetry={loadUsage} />
         </div>
       </div>
@@ -110,47 +112,37 @@ function UsageContent() {
     <div>
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-3xl font-bold">Usage & Billing</h1>
-            <p className="text-gray-600 mt-1">
-              {formatDate(usage.start_date)} - {formatDate(usage.end_date)}
-            </p>
-          </div>
-          
-          {/* Date Range Selector */}
-          <div className="flex gap-2">
+        <PageHeader title="Usage" description={<>{formatDate(usage.start_date)} to {formatDate(usage.end_date)}</>} actions={<div className="flex gap-2">
             <button
               onClick={() => setDateRange("30d")}
-              className={`px-4 py-2 rounded font-medium ${
+              className={`rounded-md px-3 py-1.5 text-[13px] font-medium ${
                 dateRange === "30d"
-                  ? "bg-blue-600 text-white"
+                  ? "bg-brand-600 text-white"
                   : "bg-gray-100 text-gray-700 hover:bg-gray-200"
               }`}
             >
-              Last 30 Days
+              Last 30 days
             </button>
             <button
               onClick={() => setDateRange("current_month")}
-              className={`px-4 py-2 rounded font-medium ${
+              className={`rounded-md px-3 py-1.5 text-[13px] font-medium ${
                 dateRange === "current_month"
-                  ? "bg-blue-600 text-white"
+                  ? "bg-brand-600 text-white"
                   : "bg-gray-100 text-gray-700 hover:bg-gray-200"
               }`}
             >
-              Current Month
+              Current month
             </button>
-          </div>
-        </div>
+          </div>} />
 
         {/* Usage Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           <div className="bg-white rounded-lg shadow p-6">
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-sm font-medium text-gray-600">API Requests</h3>
-              <span className="text-2xl">🔌</span>
+              <Plug aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
             </div>
-            <div className="text-3xl font-bold text-gray-900">
+            <div className="text-2xl font-semibold tabular-nums text-gray-900">
               {formatNumber(usage.totals.api_requests)}
             </div>
             <div className="text-sm text-gray-500 mt-1">requests</div>
@@ -159,9 +151,9 @@ function UsageContent() {
           <div className="bg-white rounded-lg shadow p-6">
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-sm font-medium text-gray-600">Data Ingestion</h3>
-              <span className="text-2xl">📊</span>
+              <BarChart3 aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
             </div>
-            <div className="text-3xl font-bold text-gray-900">
+            <div className="text-2xl font-semibold tabular-nums text-gray-900">
               {formatNumber(usage.totals.ingestion_line_items)}
             </div>
             <div className="text-sm text-gray-500 mt-1">line items</div>
@@ -170,9 +162,9 @@ function UsageContent() {
           <div className="bg-white rounded-lg shadow p-6">
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-sm font-medium text-gray-600">Active Seats</h3>
-              <span className="text-2xl">👥</span>
+              <Users aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
             </div>
-            <div className="text-3xl font-bold text-gray-900">
+            <div className="text-2xl font-semibold tabular-nums text-gray-900">
               {formatNumber(usage.totals.seats)}
             </div>
             <div className="text-sm text-gray-500 mt-1">users</div>
@@ -181,9 +173,9 @@ function UsageContent() {
           <div className="bg-white rounded-lg shadow p-6">
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-sm font-medium text-gray-600">GPU Nodes</h3>
-              <span className="text-2xl">🖥️</span>
+              <Server aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
             </div>
-            <div className="text-3xl font-bold text-gray-900">
+            <div className="text-2xl font-semibold tabular-nums text-gray-900">
               {formatNumber(usage.totals.gpu_nodes)}
             </div>
             <div className="text-sm text-gray-500 mt-1">nodes</div>
@@ -215,7 +207,7 @@ function UsageContent() {
                           title={`${formatDate(day.date)}: ${formatNumber(totalValue)} total`}
                         >
                           <div
-                            className="w-full bg-blue-500 rounded-t hover:bg-blue-600 cursor-pointer"
+                            className="w-full bg-brand-500 rounded-t hover:bg-brand-600 cursor-pointer"
                             style={{ height: `${heightPercent}%`, minHeight: totalValue > 0 ? "4px" : "0" }}
                           />
                           {idx % 3 === 0 && (
@@ -233,7 +225,7 @@ function UsageContent() {
               {/* Legend */}
               <div className="flex items-center justify-center gap-6 text-sm">
                 <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-blue-500 rounded"></div>
+                  <div className="w-4 h-4 bg-brand-500 rounded"></div>
                   <span className="text-gray-600">Combined Usage</span>
                 </div>
               </div>
@@ -255,19 +247,19 @@ function UsageContent() {
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50">
                 <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500">
                     Date
                   </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500">
                     API Requests
                   </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500">
                     Ingestion
                   </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500">
                     Seats
                   </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500">
                     GPU Nodes
                   </th>
                 </tr>

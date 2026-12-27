@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Info, OctagonAlert, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   eventLabel,
@@ -18,16 +19,9 @@ interface EventToastProps {
   event: HelioxEvent | null;
 }
 
-const SEVERITY_STYLES: Record<string, string> = {
-  high: "border-l-4 border-red-500 bg-red-950/80",
-  medium: "border-l-4 border-yellow-500 bg-yellow-950/80",
-  info: "border-l-4 border-blue-500 bg-blue-950/80",
-};
-
-const SEVERITY_ICON: Record<string, string> = {
-  high: "🔴",
-  medium: "🟡",
-  info: "🔵",
+const SEVERITY_COLOR: Record<string, string> = {
+  high: "var(--ops-critical)",
+  medium: "var(--ops-warning)",
 };
 
 function getToastMessage(event: HelioxEvent): string {
@@ -36,9 +30,9 @@ function getToastMessage(event: HelioxEvent): string {
     case "anomaly.detected":
       return (p.message as string) || "Cost anomaly detected.";
     case "budget.warning":
-      return `Budget at ${p.percent_used ?? ""}% — $${p.mtd_spend_usd ?? ""} of $${p.budget_usd ?? ""}`;
+      return `Budget at ${p.percent_used ?? ""}%: $${p.mtd_spend_usd ?? ""} of $${p.budget_usd ?? ""}`;
     case "budget.breach":
-      return `Budget BREACHED at ${p.percent_used ?? ""}%`;
+      return `Budget passed: ${p.percent_used ?? ""}% used`;
     case "sync.completed":
       return `${p.provider ?? "Integration"} sync completed (${p.records_saved ?? 0} records)`;
     case "sync.failed":
@@ -60,8 +54,7 @@ function Toast({
 }) {
   const router = useRouter();
   const severity = eventSeverity(item.event);
-  const styles = SEVERITY_STYLES[severity] ?? SEVERITY_STYLES.info;
-  const icon = SEVERITY_ICON[severity] ?? "🔵";
+  const Icon = severity === "high" ? OctagonAlert : severity === "medium" ? TriangleAlert : Info;
   const path = eventPath(item.event);
 
   useEffect(() => {
@@ -71,19 +64,19 @@ function Toast({
 
   return (
     <div
-      className={`relative flex items-start gap-3 rounded-lg px-4 py-3 shadow-lg backdrop-blur-sm cursor-pointer transition-all duration-300 animate-slide-in ${styles}`}
+      className="relative flex cursor-pointer items-start gap-3 rounded-md border border-border bg-card px-4 py-3 shadow-pop animate-slide-in hover:bg-muted"
       onClick={() => {
         onDismiss(item.id);
         router.push(path);
       }}
       role="alert"
     >
-      <span className="text-base leading-5 mt-0.5">{icon}</span>
+      <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" style={{ color: SEVERITY_COLOR[severity] ?? "var(--brand-text)" }} />
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-white leading-5">
+        <p className="text-sm font-semibold leading-5 text-foreground">
           {eventLabel(item.event)}
         </p>
-        <p className="text-xs text-gray-300 mt-0.5 truncate">
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">
           {getToastMessage(item.event)}
         </p>
       </div>
@@ -92,7 +85,7 @@ function Toast({
           e.stopPropagation();
           onDismiss(item.id);
         }}
-        className="ml-1 text-gray-400 hover:text-white transition-colors text-lg leading-none"
+        className="ml-1 text-muted-foreground hover:text-foreground transition-colors text-lg leading-none"
         aria-label="Dismiss"
       >
         ×

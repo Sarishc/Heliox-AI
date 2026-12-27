@@ -61,7 +61,7 @@ export function SystemStatus() {
   const view = VIEW[status];
   return (
     <div
-      className="rounded-sm px-2.5 py-2"
+      className="rounded-md px-3 py-2.5"
       style={{ background: view.background, border: `1px solid ${view.border}` }}
     >
       <div className="mb-0.5 flex items-center gap-2">
@@ -72,7 +72,7 @@ export function SystemStatus() {
         </p>
       </div>
       {checkedAt && (
-        <p className="pl-[14px] text-[10px]" style={{ color: "var(--heliox-text-muted)" }}>
+        <p className="pl-[14px] text-[11px]" style={{ color: "var(--heliox-text-muted)" }}>
           Checked at {checkedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
         </p>
       )}

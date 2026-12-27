@@ -84,8 +84,8 @@ class DailyDigestGenerator:
         # Calculate date ranges
         yesterday = target_date
         day_before = yesterday - timedelta(days=1)
-        week_ago = yesterday - timedelta(days=7)
-        month_ago = yesterday - timedelta(days=30)
+        week_ago = yesterday - timedelta(days=6)
+        month_ago = yesterday - timedelta(days=29)
 
         # Get global costs (infrastructure-level only)
         total_daily_cost = self._get_cost_for_period(yesterday, yesterday)

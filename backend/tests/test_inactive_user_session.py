@@ -116,7 +116,7 @@ def test_active_session_still_reaches_team_endpoint(client: TestClient, db_sessi
 async def test_required_resolution_refuses_inactive_user(db_session: Session):
     _, token = _member(db_session, active=False)
     with pytest.raises(HTTPException) as exc:
-        await verify_team_api_key_or_session(_request(token), db_session)
+        verify_team_api_key_or_session(_request(token), db_session)
     assert exc.value.status_code == 401
 
 
@@ -126,7 +126,7 @@ async def test_optional_resolution_ignores_inactive_user(db_session: Session, mo
     # In dev the optional resolver returns None for "no valid identity"; in production it raises 401.
     monkeypatch.setattr(get_settings(), "ENV", "dev")
     _, token = _member(db_session, active=False)
-    assert await get_team_api_key_or_session_optional(_request(token), db_session) is None
+    assert get_team_api_key_or_session_optional(_request(token), db_session) is None
 
 
 async def test_optional_resolution_refuses_inactive_user_in_production(db_session: Session, monkeypatch):
@@ -135,13 +135,13 @@ async def test_optional_resolution_refuses_inactive_user_in_production(db_sessio
     monkeypatch.setattr(get_settings(), "ENV", "production")
     _, token = _member(db_session, active=False)
     with pytest.raises(HTTPException) as exc:
-        await get_team_api_key_or_session_optional(_request(token), db_session)
+        get_team_api_key_or_session_optional(_request(token), db_session)
     assert exc.value.status_code == 401
 
 
 async def test_optional_resolution_keeps_active_user(db_session: Session):
     user, token = _member(db_session, active=True)
-    ctx = await get_team_api_key_or_session_optional(_request(token), db_session)
+    ctx = get_team_api_key_or_session_optional(_request(token), db_session)
     assert ctx is not None
 
 
@@ -154,10 +154,10 @@ def test_event_stream_refuses_inactive_user(db_session: Session):
 
 async def test_optional_current_user_is_none_for_inactive_user(db_session: Session):
     _, token = _member(db_session, active=False)
-    assert await get_current_user_optional(_request(token), db_session, None) is None
+    assert get_current_user_optional(_request(token), db_session, None) is None
 
 
 async def test_optional_current_user_returns_active_user(db_session: Session):
     user, token = _member(db_session, active=True)
-    found = await get_current_user_optional(_request(token), db_session, None)
+    found = get_current_user_optional(_request(token), db_session, None)
     assert found is not None and found.id == user.id

@@ -7,6 +7,7 @@ from typing import Optional
 from uuid import UUID
 
 from sqlalchemy import (
+    Boolean,
     Date,
     DateTime,
     Float,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -74,6 +76,15 @@ class InferenceSpan(Base, UUIDMixin, TimestampMixin):
         comment="OTel trace_id for distributed tracing correlation",
     )
 
+    customer_id: Mapped[Optional[str]] = mapped_column(
+        String(200),
+        nullable=True,
+        comment="The team's own customer that the request served",
+    )
+    # High-volume callers can send one record per customer, model and minute instead of one per request
+    request_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
+    is_sample: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+
     # ── Token counts (LLM-specific) ────────────────────────────────────────────
     input_tokens: Mapped[Optional[int]] = mapped_column(
         Integer,
@@ -120,6 +131,11 @@ class InferenceSpan(Base, UUIDMixin, TimestampMixin):
         Float,
         nullable=True,
         comment="Attributed USD cost for this request; NULL until attribution runs",
+    )
+    api_cost_usd: Mapped[Optional[float]] = mapped_column(
+        Float,
+        nullable=True,
+        comment="What an API provider charged for the request, as sent by the caller",
     )
     cost_per_1k_tokens: Mapped[Optional[float]] = mapped_column(
         Float,

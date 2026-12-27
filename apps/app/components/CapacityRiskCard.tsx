@@ -1,30 +1,27 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Server } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { LoadError } from "@/components/ui/LoadError";
 import { fetchJson } from "@/lib/api";
 import { isDemoMode } from "@/lib/demoData";
-import { useDashboardFilters } from "@/components/DashboardFiltersContext";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 const DEMO_CAPACITY: ScheduleForecastResponse = {
-  required_gpus: 312,
-  utilization_projection: 0.87,
-  congestion_probability: 0.64,
+  capacity_gpus: 359,
+  projections: [{ date: "", required_gpus: 312 }],
 };
 
 interface ScheduleForecastResponse {
   error?: string;
   days_found?: number;
   days_needed?: number;
-  required_gpus: number;
-  utilization_projection: number;
-  congestion_probability: number;
+  /** The level that 95% of past days stayed below. */
+  capacity_gpus?: number;
+  projections: { date: string; required_gpus: number }[];
 }
 
 export default function CapacityRiskCard() {
-  const { startDate, endDate } = useDashboardFilters();
   const [data, setData] = useState<ScheduleForecastResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +38,7 @@ export default function CapacityRiskCard() {
       }
       try {
         const response = await fetchJson<ScheduleForecastResponse>(
-          `/api/v1/schedule/forecast?start_date=${startDate}&end_date=${endDate}&allow_empty=true`
+          "/api/v1/schedule/forecast?allow_empty=true"
         );
         setData(response);
       } catch (err) {
@@ -51,21 +48,18 @@ export default function CapacityRiskCard() {
       }
     };
     load();
-  }, [startDate, endDate, attempt]);
+  }, [attempt]);
+
+  const peak = data?.projections?.reduce<{ required_gpus: number } | null>(
+    (highest, day) => (highest === null || day.required_gpus > highest.required_gpus ? day : highest),
+    null
+  );
+  const gpus = (count: number) => count.toLocaleString("en-US", { maximumFractionDigits: 1 });
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-xs uppercase tracking-wide text-slate-500">Capacity risk</p>
-          <h3 className="mt-1 text-lg font-semibold text-slate-900">
-            Scheduling pressure
-          </h3>
-        </div>
-        <div className="rounded-lg bg-slate-100 p-2 text-slate-600">
-          <Server className="h-4 w-4" />
-        </div>
-      </div>
+    <div className="panel rounded-md border border-border bg-card p-4">
+      <h2 className="text-[13px] font-semibold text-foreground">Capacity risk</h2>
+      <p className="mt-0.5 text-xs text-muted-foreground">Expected demand against your busiest recent days</p>
 
       {loading ? (
         <div className="mt-6 space-y-3">
@@ -79,33 +73,33 @@ export default function CapacityRiskCard() {
           Capacity risk needs {data.days_needed ?? 7} days of GPU usage data; you have{" "}
           {data.days_found ?? 0}. Send usage with the GPU agent or the API to fill this in.
         </p>
-      ) : data ? (
-        <div className="mt-6 space-y-3">
-          <div className="flex items-center justify-between text-sm text-slate-600">
-            <span>Required GPUs</span>
-            <span className="text-base font-semibold text-slate-900">
-              {data.required_gpus}
-            </span>
-          </div>
-          <div className="flex items-center justify-between text-sm text-slate-600">
-            <span>Utilization projection</span>
-            <span className="text-base font-semibold text-slate-900">
-              {(data.utilization_projection * 100).toFixed(0)}%
-            </span>
-          </div>
-          <div className="flex items-center justify-between text-sm text-slate-600">
-            <span>Congestion probability</span>
-            <span className="inline-flex items-center gap-2 text-base font-semibold text-slate-900">
-              {(data.congestion_probability * 100).toFixed(0)}%
-              {data.congestion_probability > 0.6 && (
-                <AlertTriangle className="h-4 w-4 text-rose-500" />
-              )}
-            </span>
-          </div>
-        </div>
+      ) : peak && data?.capacity_gpus ? (
+        <>
+          <dl className="mt-4 space-y-3 text-[13px]">
+            {[
+              ["GPUs busy on the highest day ahead", gpus(peak.required_gpus)],
+              ["Your usual busiest level", gpus(data.capacity_gpus)],
+            ].map(([term, value]) => (
+              <div key={term} className="flex items-baseline justify-between gap-3">
+                <dt className="text-muted-foreground">{term}</dt>
+                <dd className="font-semibold tabular-nums text-foreground">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-4 flex items-start gap-2 text-[13px] text-foreground">
+            {peak.required_gpus > data.capacity_gpus ? (
+              <>
+                <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--warning-text)" }} />
+                Demand is heading above your usual busiest level. Jobs may have to wait unless you add GPUs.
+              </>
+            ) : (
+              "Demand should stay within your usual level over the next 7 days."
+            )}
+          </p>
+        </>
       ) : (
         <p className="mt-6 text-sm text-slate-500">
-          No scheduling forecast available for the selected window.
+          No scheduling forecast available.
         </p>
       )}
     </div>

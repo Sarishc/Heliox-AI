@@ -1,7 +1,7 @@
 """Job schemas for request/response validation."""
 
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
@@ -56,6 +56,13 @@ class JobBase(BaseModel):
         description="GPUs the job runs on, all nodes together. A job that doesn't say counts as one.",
     )
 
+    gpu_share: Optional[float] = Field(
+        None,
+        gt=0,
+        le=1,
+        description="The part of each GPU the job holds, if it shares them: 0.5 is half. Leave it out for whole GPUs.",
+    )
+
     job_type: Optional[str] = Field(None, max_length=100, description="Job type (e.g., training, inference)")
 
     environment: Optional[str] = Field(None, max_length=100, description="Environment (e.g., prod, staging, dev)")
@@ -94,6 +101,28 @@ class JobCreate(JobBase):
         return self
 
 
+class JobRecord(JobBase):
+    """One job run sent with an API key. Sending the same job_id again updates that job."""
+
+    job_id: str = Field(
+        ...,
+        max_length=100,
+        pattern=JOB_ID_PATTERN,
+        description="Your scheduler's ID for the job. Send it again to update the job, e.g. when it ends.",
+    )
+    start_time: datetime = Field(..., description="When the job started")
+    end_time: Optional[datetime] = Field(None, description="When the job ended; leave it out while it runs")
+
+    @model_validator(mode="after")
+    def _end_after_start(self) -> "JobRecord":
+        check_chronology(self.start_time, self.end_time)
+        return self
+
+
+class JobIngestRequest(BaseModel):
+    jobs: List[JobRecord] = Field(..., min_length=1, max_length=1000)
+
+
 class JobUpdate(BaseModel):
     """Schema for updating a job. OWASP: extra='forbid' prevents mass assignment."""
 
@@ -103,6 +132,7 @@ class JobUpdate(BaseModel):
     gpu_type: Optional[str] = Field(None, min_length=1, max_length=100)
     provider: Optional[str] = Field(None, min_length=1, max_length=100)
     gpu_count: Optional[int] = Field(None, ge=1, le=MAX_JOB_GPUS)
+    gpu_share: Optional[float] = Field(None, gt=0, le=1)
     project: Optional[str] = Field(None, max_length=120)
     start_time: Optional[datetime] = None
     end_time: Optional[datetime] = None

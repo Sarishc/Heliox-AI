@@ -14,7 +14,7 @@ import { showEventToast } from "@/components/EventToast";
 const SEVERITY_DOT: Record<string, string> = {
   high: "bg-red-500",
   medium: "bg-yellow-400",
-  info: "bg-blue-400",
+  info: "bg-brand-400",
 };
 
 function timeAgo(iso: string): string {
@@ -56,7 +56,7 @@ function EventRow({
         </p>
       </div>
       {!event.read && (
-        <span className="mt-1.5 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-cyan-400" />
+        <span className="mt-1.5 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-brand-400" />
       )}
     </button>
   );
@@ -145,7 +145,7 @@ export function NotificationBell() {
             {unreadCount > 0 && (
               <button
                 onClick={markAllRead}
-                className="text-xs text-cyan-400 hover:text-cyan-300 transition-colors"
+                className="text-xs text-brand-400 hover:text-brand-300 transition-colors"
               >
                 Mark all read
               </button>

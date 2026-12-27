@@ -143,6 +143,7 @@ def test_gcp_costs_stay_with_the_connections_team(db_session, teams, monkeypatch
         SimpleNamespace(
             usage_date=date(2026, 5, 9),
             service_name="Compute Engine",
+            sku_name="",
             project_id="p",
             team_label="ml-research",
             currency="USD",
@@ -446,6 +447,7 @@ def test_a_euro_gcp_account_is_refused_and_nothing_is_added(db_session, teams, m
         return SimpleNamespace(
             usage_date=NOW.date() - timedelta(days=1),
             service_name="Compute Engine",
+            sku_name="",
             project_id="p",
             currency=currency,
             total_cost=10,
@@ -459,3 +461,113 @@ def test_a_euro_gcp_account_is_refused_and_nothing_is_added(db_session, teams, m
     assert _rows(db_session) == {}
     # Without this, one row could hold euros and dollars added together
     assert "project_id, currency" in client.query.call_args.args[0].split("GROUP BY")[1]
+
+
+def _by_gpu(db_session):
+    db_session.expire_all()
+    totals = {}
+    for row in db_session.query(CostSnapshot):
+        totals[row.gpu_type] = totals.get(row.gpu_type, 0) + row.cost_usd
+    return totals
+
+
+def test_aws_files_gpu_machines_under_their_gpu(db_session, teams, cost_explorer, monkeypatch):
+    """The bill has to meet the agent's data on the GPU type, or idle waste and cost per model stay empty."""
+
+    def answer(**kwargs):
+        cost_explorer.requests.append(kwargs)
+        groups = [
+            ("Amazon Elastic Compute Cloud - Compute", "p5.48xlarge", "700"),
+            ("Amazon SageMaker", "ml.p5.48xlarge", "100"),
+            ("Amazon Elastic Compute Cloud - Compute", "m5.large", "9"),
+            ("EC2 - Other", "NoInstanceType", "1"),
+        ]
+        return {
+            "ResultsByTime": [
+                {
+                    "TimePeriod": {"Start": kwargs["TimePeriod"]["Start"]},
+                    "Groups": [
+                        {"Keys": [service, kind], "Metrics": {"UnblendedCost": {"Amount": cost, "Unit": "USD"}}}
+                        for service, kind, cost in groups
+                    ],
+                }
+            ]
+        }
+
+    monkeypatch.setattr(cost_explorer, "get_cost_and_usage", answer)
+    result = _sync(aws_cost_explorer.AWSCostExplorerIntegration(AWS_CONFIG), teams[0], NOW - timedelta(days=1))
+
+    assert [group["Key"] for group in cost_explorer.requests[0]["GroupBy"]] == ["SERVICE", "INSTANCE_TYPE"]
+    assert _by_gpu(db_session) == {"h100": Decimal("800"), "ec2": Decimal("10")}
+    assert result["records_saved"] == 3  # metered by service and day, not by instance type
+
+
+def test_gcp_files_gpu_skus_under_their_gpu(db_session, teams, monkeypatch):
+    client = MagicMock()
+    row = partial(
+        SimpleNamespace,
+        usage_date=date(2026, 5, 9),
+        service_name="Compute Engine",
+        project_id="p",
+        team_label=None,
+        currency="USD",
+    )
+    client.query.return_value.result.return_value = [
+        row(sku_name="Nvidia Tesla A100 GPU running in Americas", total_cost=80),
+        row(sku_name="A2 Instance Core running in Americas", total_cost=20),
+        row(sku_name="N2 Instance Core running in Americas", total_cost=5),
+    ]
+    monkeypatch.setattr(gcp_billing_bigquery.bigquery, "Client", lambda **_: client)
+    monkeypatch.setattr(
+        gcp_billing_bigquery.service_account.Credentials, "from_service_account_info", lambda *a, **k: MagicMock()
+    )
+    result = _sync(gcp_billing_bigquery.GCPBillingBigQueryIntegration(GCP_CONFIG), teams[0], NOW - timedelta(days=1))
+    assert _by_gpu(db_session) == {"a100": Decimal("100"), "compute-engine": Decimal("5")}
+    assert result["records_saved"] == 1
+    assert "sku.description" in client.query.call_args_list[-1].args[0]
+
+
+def _azure_meter_page():
+    return {
+        "properties": {
+            "columns": [{"name": n} for n in ("Cost", "UsageDate", "ServiceName", "MeterSubCategory", "Currency")],
+            "rows": [
+                [60, 20260509, "Virtual Machines", "NCadsA100v4 Series", "USD"],
+                [4, 20260509, "Virtual Machines", "Dv5 Series", "USD"],
+            ],
+        }
+    }
+
+
+def test_azure_files_gpu_series_under_their_gpu(db_session, teams, monkeypatch):
+    integration, post = _azure(monkeypatch, (200, _azure_meter_page()))
+    assert _sync(integration, teams[0], NOW - timedelta(days=1))["records_saved"] == 1
+    grouping = post.await_args_list[0].kwargs["json"]["dataset"]["grouping"]
+    assert [g["name"] for g in grouping] == ["ServiceName", "MeterSubCategory"]
+    assert _by_gpu(db_session) == {"a100": Decimal("60"), "azure_vm": Decimal("4")}
+
+
+def test_azure_without_the_meter_still_imports_the_costs(db_session, teams, monkeypatch):
+    integration, post = _azure(monkeypatch, (400, {"error": {"code": "BadRequest"}}), (200, _azure_page(20260509, 20)))
+    _sync(integration, teams[0], NOW - timedelta(days=1))
+    grouping = post.await_args_list[1].kwargs["json"]["dataset"]["grouping"]
+    assert [g["name"] for g in grouping] == ["ServiceName", "Date"]
+    assert _by_gpu(db_session) == {"azure_vm": Decimal("20")}
+
+
+def test_costs_already_filed_under_the_service_move_to_the_gpu(db_session, teams):
+    """The first sync after the change re-reads the recent days: their cost moves, and isn't counted twice."""
+    day = date(2026, 5, 8)
+    db_session.add(CostSnapshot(team_id=teams[0], date=day, provider="aws", gpu_type="ec2", cost_usd=Decimal("100")))
+    db_session.commit()
+    progress = SyncProgress(NOW, {"from": str(day), "costs": [[str(day), "ec2", "100"]]})
+    save_daily_costs(
+        db_session,
+        progress,
+        team_id=teams[0],
+        provider="aws",
+        window=(day, day + timedelta(days=1)),
+        costs={(day, "h100"): Decimal("90"), (day, "ec2"): Decimal("10")},
+        metrics={},
+    )
+    assert _by_gpu(db_session) == {"h100": Decimal("90"), "ec2": Decimal("10")}

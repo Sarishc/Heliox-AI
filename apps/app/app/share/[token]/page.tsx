@@ -68,7 +68,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
     <div className="min-h-screen bg-slate-50 px-6 py-10">
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <p className="text-xs uppercase tracking-wide text-slate-500">Shared report</p>
+          <p className="text-xs text-slate-500">Shared report</p>
           <h1 className="text-2xl font-semibold text-slate-900">{report.name}</h1>
           {report.description && (
             <p className="mt-2 text-sm text-slate-500">{report.description}</p>
@@ -85,7 +85,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
                 key={key}
                 className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
               >
-                <p className="text-xs uppercase tracking-wide text-slate-500">
+                <p className="text-xs text-slate-500">
                   {key.replace(/_/g, " ")}
                 </p>
                 <p className="mt-2 text-lg font-semibold text-slate-900">{String(value)}</p>

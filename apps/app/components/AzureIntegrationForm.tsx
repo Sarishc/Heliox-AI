@@ -146,7 +146,7 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
             value={formData.name}
             onChange={(e) => handleChange("name", e.target.value)}
             placeholder="Azure Production"
-            className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
           />
         </div>
 
@@ -159,7 +159,7 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
               href="https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/assign-access-acm-data"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-blue-600 hover:underline"
+              className="text-brand-600 hover:underline"
             >
               Learn more
             </a>
@@ -174,7 +174,7 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
               value={formData.azure_tenant_id}
               onChange={(e) => handleChange("azure_tenant_id", e.target.value)}
               placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm"
+              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-mono text-sm"
             />
           </div>
 
@@ -187,7 +187,7 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
               value={formData.azure_client_id}
               onChange={(e) => handleChange("azure_client_id", e.target.value)}
               placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm"
+              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-mono text-sm"
             />
           </div>
 
@@ -200,7 +200,7 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
               value={formData.azure_client_secret}
               onChange={(e) => handleChange("azure_client_secret", e.target.value)}
               placeholder="••••••••••••••••••••"
-              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm"
+              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-mono text-sm"
             />
             <p className="text-xs text-gray-500 mt-1">
               App registration client secret (value, not secret ID)
@@ -216,7 +216,7 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
               value={formData.subscription_ids}
               onChange={(e) => handleChange("subscription_ids", e.target.value)}
               placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx (comma-separated for multiple)"
-              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm"
+              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-mono text-sm"
             />
             <p className="text-xs text-gray-500 mt-1">
               At least one subscription ID. Add Cost Management Reader role at subscription scope.
@@ -225,7 +225,7 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
         </div>
 
         <details className="border-t pt-4">
-          <summary className="font-semibold text-gray-900 cursor-pointer hover:text-blue-600">
+          <summary className="font-semibold text-gray-900 cursor-pointer hover:text-brand-600">
             Advanced (Optional)
           </summary>
           <div className="mt-3">
@@ -237,7 +237,7 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
               onChange={(e) => handleChange("description", e.target.value)}
               placeholder="Optional description..."
               rows={2}
-              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+              className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-brand-500 focus:border-brand-500 text-sm"
             />
           </div>
         </details>
@@ -295,7 +295,7 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
               !formData.azure_client_secret ||
               subscriptionIds.length === 0
             }
-            className="px-4 py-2 border border-blue-600 text-blue-600 rounded hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+            className="px-4 py-2 border border-brand-600 text-brand-600 rounded hover:bg-brand-50 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
           >
             {testing ? "Testing..." : "Test Credentials"}
           </button>
@@ -303,7 +303,7 @@ export default function AzureIntegrationForm({ onSuccess, onCancel }: Props) {
           <button
             onClick={handleConnect}
             disabled={!canConnect}
-            className="flex-1 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+            className="flex-1 px-4 py-2 bg-brand-600 text-white rounded hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
           >
             {connecting ? "Connecting..." : "Connect & Sync"}
           </button>

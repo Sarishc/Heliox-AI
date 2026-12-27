@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { BrandMark } from "@/components/brand/BrandLogo";
 import { useSessionActivity } from "@/hooks/useSessionActivity";
 import { fetchApi } from "@/lib/api";
 import { safeReturnPath } from "@/lib/return-path";
@@ -16,12 +17,18 @@ interface MeResponse {
 
 const PUBLIC_PATHS = ["/login", "/signup", "/onboarding"];
 
+/**
+ * Whether this tab has passed the check since it loaded. Later pages then show at once and are checked
+ * behind the scenes; the API refuses data to anyone signed out either way.
+ */
+let passed = false;
+
 export function TeamGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(passed);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [signedIn, setSignedIn] = useState(false);
+  const [signedIn, setSignedIn] = useState(passed);
   useSessionActivity(signedIn);
   // Public pages need no session check
   const isPublic = PUBLIC_PATHS.some((p) => pathname?.startsWith(p));
@@ -62,10 +69,11 @@ export function TeamGuard({ children }: { children: React.ReactNode }) {
         }
         setSignedIn(true);
         setFailed(false);
+        passed = true;
         setReady(true);
       })
       .catch(() => {
-        if (!cancelled) setFailed(true);
+        if (!cancelled && !passed) setFailed(true); // once inside, the page's own requests say what failed
       });
 
     return () => {
@@ -90,7 +98,10 @@ export function TeamGuard({ children }: { children: React.ReactNode }) {
   if (!isPublic && !ready) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600" />
+        <div role="status" className="animate-pulse">
+          <BrandMark className="h-12 w-12" />
+          <span className="sr-only">Opening Heliox</span>
+        </div>
       </div>
     );
   }

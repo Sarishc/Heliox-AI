@@ -4,7 +4,7 @@ import asyncio
 import html
 import logging
 from datetime import timedelta, date
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 import httpx
@@ -776,12 +776,16 @@ async def send_daily_summary_report(db: Session, team_id: UUID) -> bool:
     daily_cost = float(db.execute(yesterday_query).scalar_one_or_none() or 0)
 
     weekly_query = select(func.sum(CostSnapshot.cost_usd)).where(
-        CostSnapshot.team_id == team_id, CostSnapshot.date >= week_ago
+        CostSnapshot.team_id == team_id,
+        CostSnapshot.date >= week_ago,
+        CostSnapshot.date <= yesterday,
     )
     weekly_cost = float(db.execute(weekly_query).scalar_one_or_none() or 0)
 
     monthly_query = select(func.sum(CostSnapshot.cost_usd)).where(
-        CostSnapshot.team_id == team_id, CostSnapshot.date >= month_ago
+        CostSnapshot.team_id == team_id,
+        CostSnapshot.date >= month_ago,
+        CostSnapshot.date <= yesterday,
     )
     monthly_cost = float(db.execute(monthly_query).scalar_one_or_none() or 0)
 
@@ -945,3 +949,49 @@ async def check_and_send_anomaly_alert(db: Session, team_id: UUID) -> bool:
         pass  # SSE publish never disrupts existing Slack/email flow
 
     return sent
+
+
+async def send_stop_requests(db: Session, team_id: UUID, requests: List[Any]) -> bool:
+    """Ask the team whether these idle workloads may be stopped."""
+    lines = [describe_stop_request(request) for request in requests]
+    what = "1 idle GPU workload" if len(requests) == 1 else f"{len(requests)} idle GPU workloads"
+    note = "Nothing stops until a team admin approves it."
+    return await send_team_notice(db, team_id, title=f"Stop {what}?", lines=lines, path="/auto-stop", note=note)
+
+
+async def send_team_notice(db: Session, team_id: UUID, *, title: str, lines: List[str], path: str, note: str) -> bool:
+    """Tell the team by Slack and email, with a button that opens `path`. True if either was delivered."""
+    from app.services.email_notifications import send_notice_email
+
+    webhook_url, _, slack_enabled = _get_team_slack_config(db, team_id)
+    recipients, email_enabled = _get_team_email_config(db, team_id)
+    url = f"{settings.FRONTEND_URL.rstrip('/')}{path}"
+    if len(lines) > 10:
+        lines = [*lines[:10], f"and {len(lines) - 10} more"]
+    sent = False
+    if slack_enabled and webhook_url:
+        button = {
+            "type": "button",
+            "style": "primary",
+            "text": {"type": "plain_text", "text": "Review in Heliox"},
+            "url": url,
+        }
+        blocks: List[Dict[str, Any]] = [
+            {"type": "header", "text": {"type": "plain_text", "text": title}},
+            {"type": "section", "text": {"type": "plain_text", "text": "\n".join(lines)}},
+            {"type": "actions", "elements": [button]},
+            {"type": "context", "elements": [{"type": "plain_text", "text": note}]},
+        ]
+        sent = await SlackNotificationService(webhook_url=webhook_url)._send_slack_message(blocks, title)
+    if email_enabled and recipients:
+        sent = await send_notice_email(to_emails=recipients, title=title, lines=lines, url=url, note=note) or sent
+    return sent
+
+
+def describe_stop_request(request: Any) -> str:
+    hours = request.idle_seconds / 3600
+    idle = f"{hours:.0f} hours" if hours >= 2 else f"{request.idle_seconds // 60} minutes"
+    gpus = "1 GPU" if request.gpus == 1 else f"{request.gpus} GPUs"
+    price = f", ${request.hourly_usd:,.2f} an hour" if request.hourly_usd else ""
+    where = f"{request.namespace} on {request.cluster}"
+    return f"{request.name} ({where}): {gpus} ({request.gpu_type}) idle for {idle}{price}"

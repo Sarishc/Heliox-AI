@@ -63,7 +63,9 @@ RECONNECT_MS = 5000
 
 def _resolve_team_id(
     request: Request,
-    db: Session = Depends(get_db),
+    # "function" closes the session before the answer starts. An event stream's answer lasts as long as the
+    # browser tab, and every open tab would keep a database connection.
+    db: Session = Depends(get_db, scope="function"),
 ) -> UUID:
     """Resolve team_id from API key header or JWT session cookie.
 

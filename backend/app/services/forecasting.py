@@ -167,7 +167,8 @@ class ForecastingService:
 
         The trend counts only as far as it explains the last four weeks (its R squared), so steady
         growth is continued in full, while one spike or a quiet weekend isn't taken for a trend. The
-        weekday pattern needs three weeks of history.
+        weekday pattern needs three weeks of history. A single odd day doesn't move the forecast, but it
+        does widen the band.
 
         Returns:
             forecast: Point forecast
@@ -180,11 +181,19 @@ class ForecastingService:
         weekday = self._weekday_pattern(values)
         pattern = weekday[(np.arange(n) - n) % 7]
         level = recent / np.where(pattern > 0, pattern, 1)  # the days without their weekday effect
-        slope = self._trusted_slope(level)
+        usual = self._without_one_off(level)
+        if not np.array_equal(usual, level):
+            # The odd day bent the weekday pattern too: work it out again without that day
+            values = np.concatenate([values[:-n], usual * np.where(pattern > 0, pattern, 1)])
+            weekday = self._weekday_pattern(values)
+            pattern = weekday[(np.arange(n) - n) % 7]
+            level = recent / np.where(pattern > 0, pattern, 1)
+            usual = self._without_one_off(level)
+        slope = self._trusted_slope(usual)
         width = min(window, n)
         steps = np.arange(1, horizon + 1)
         # The week's average sits in the middle of the week, so the trend starts from there
-        forecast = (level[-width:].mean() + slope * ((width - 1) / 2 + steps)) * weekday[(steps - 1) % 7]
+        forecast = (usual[-width:].mean() + slope * ((width - 1) / 2 + steps)) * weekday[(steps - 1) % 7]
         forecast = np.maximum(forecast, 0)
 
         # 95% band, from how far off the days before, continued the same way, were on each recent day
@@ -195,6 +204,19 @@ class ForecastingService:
         spread = float(np.sqrt(np.mean(np.square(errors)))) if errors else 0.0
         band = 1.96 * spread * np.sqrt(1 + steps / 7)
         return forecast, np.maximum(forecast - band, 0), forecast + band
+
+    @staticmethod
+    def _without_one_off(level: np.ndarray) -> np.ndarray:
+        """Replaces the one day of the last weeks that is far off both its neighbours. Several such days are normal."""
+        if len(level) < 14:
+            return level
+        middle = np.median([level[:-2], level[1:-1], level[2:]], axis=0)
+        odd = np.flatnonzero(np.abs(level[1:-1] - middle) > 0.5 * middle)
+        if len(odd) != 1:
+            return level
+        usual = level.copy()
+        usual[odd[0] + 1] = middle[odd[0]]
+        return usual
 
     @staticmethod
     def _trusted_slope(values: np.ndarray) -> float:

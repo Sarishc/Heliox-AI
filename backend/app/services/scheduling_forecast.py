@@ -1,7 +1,7 @@
 """Predictive capacity & workload scheduling engine."""
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional
 from uuid import UUID
 
@@ -30,7 +30,11 @@ class SchedulingForecastService:
         provider: Optional[str] = None,
         gpu_type: Optional[str] = None,
     ) -> Dict:
-        history = self.forecast_service._fetch_usage_history(team_id, provider, gpu_type)
+        # Today's hours are still coming in: a part day would read as falling demand
+        today = datetime.now(timezone.utc).date()
+        history = [
+            day for day in self.forecast_service._fetch_usage_history(team_id, provider, gpu_type) if day[0] < today
+        ]
         if len(history) < MIN_DATA_POINTS_FOR_FORECAST:
             return {
                 "error": (
@@ -47,19 +51,8 @@ class SchedulingForecastService:
         history_filled = self.forecast_service._fill_missing_dates(history, start_date, end_date)
         values = np.array([v for _, v in history_filled], dtype=float)
 
-        # Exponential smoothing
-        alpha = 0.3
-        smoothed = values[0]
-        for v in values[1:]:
-            smoothed = alpha * v + (1 - alpha) * smoothed
-
-        # Simple trend based on last 7 days
-        window = min(7, len(values))
-        recent = values[-window:]
-        slope = 0.0
-        if window > 1:
-            x = np.arange(window)
-            slope = np.polyfit(x, recent, 1)[0]
+        # The same forecaster as the forecast page, so the two never disagree
+        demand = self.forecast_service._moving_average_forecast(values, horizon_days)[0]
 
         # Infer capacity as 95th percentile of historical usage
         capacity_hours = float(np.percentile(values, 95))
@@ -67,7 +60,7 @@ class SchedulingForecastService:
 
         projections = []
         for i in range(horizon_days):
-            forecast_hours = max(0.0, smoothed + slope * (i + 1))
+            forecast_hours = float(demand[i])
             required_gpus = forecast_hours / 24.0
             utilization = min(1.5, forecast_hours / capacity_hours) if capacity_hours > 0 else 0.0
             congestion_probability = self._congestion_probability(utilization)

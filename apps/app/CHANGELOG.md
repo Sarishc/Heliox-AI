@@ -8,6 +8,12 @@ Leave out internal work and security details.
 
 ## December 2026
 
+- **A new look.** The overview has a daily spend line that runs on into the forecast, and a calendar that shows which days cost the most. Every page follows, on dark and light.
+- **See what sits idle first.** The overview shows how much of the period's spend paid for idle GPUs, and what the month is expected to cost.
+- **Send jobs through the API.** Your pipeline can report jobs directly, so spend is split by model and project without a file upload.
+- **One name per GPU.** "p5.48xlarge" on a bill, "NVIDIA H100" from the agent and "h100" in a job now count as the same GPU.
+- **Steadier forecasts.** A single expensive day no longer raises the forecast for the weeks after it.
+- **Budgets say what is wrong.** The budget form takes warning levels as percentages and explains anything it can't save.
 - **One cost per model, on every page.** Budgets for one project or environment, the finance breakdown and experiments now split the bill by hours times GPUs, like the dashboard. A budget whose GPUs have no usage data may show a different amount than before.
 - **Switch teams when you sign in through your company.** If you belong to several teams, the team menu now lists them all. A team that has its own company sign-in still asks you to use it.
 - **A monthly value report by email.** Teams with email alerts on get last month's spend and realized savings on the 1st.

@@ -1,5 +1,6 @@
 "use client";
 
+import { Lock } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 interface DemoBlockModalProps {
@@ -80,7 +81,7 @@ export function DemoBlockModal({
             width: "3.5rem",
             height: "3.5rem",
             borderRadius: "50%",
-            background: "linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)",
+            background: "var(--brand-600)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -88,7 +89,7 @@ export function DemoBlockModal({
             fontSize: "1.5rem",
           }}
         >
-          🔒
+          <Lock aria-hidden="true" color="#fff" size={22} />
         </div>
 
         <h2
@@ -116,7 +117,7 @@ export function DemoBlockModal({
             rel="noopener noreferrer"
             style={{
               display: "block",
-              background: "linear-gradient(90deg, #7c3aed 0%, #4f46e5 100%)",
+              background: "linear-gradient(90deg, var(--brand-600) 0%, var(--brand-600) 100%)",
               color: "#fff",
               borderRadius: "0.5rem",
               padding: "0.75rem 1rem",

@@ -6,12 +6,10 @@ import { BrandLogo } from "@/components/brand/BrandLogo";
 
 export function AuthShell({
   children,
-  eyebrow = "GPU infrastructure intelligence",
-  title = "Control compute economics without slowing innovation.",
-  description = "Heliox unifies GPU spend, utilization, forecasts, and optimization signals in one operational system.",
+  title = "See what every GPU costs, and what sits idle.",
+  description = "Heliox puts your cloud bills, GPU use and jobs side by side, so you can stop paying for machines nobody is using.",
 }: {
   children: React.ReactNode;
-  eyebrow?: string;
   title?: string;
   description?: string;
 }) {
@@ -22,8 +20,6 @@ export function AuthShell({
     <main className="auth-shell">
       <section className="auth-brand-panel" aria-label="About Heliox">
         <div className="auth-grid" aria-hidden="true" />
-        <div className="auth-orb auth-orb-one" aria-hidden="true" />
-        <div className="auth-orb auth-orb-two" aria-hidden="true" />
         <motion.div
           className="relative z-10 flex h-full flex-col"
           initial={reduceMotion ? false : { opacity: 0, y: 10 }}
@@ -32,26 +28,25 @@ export function AuthShell({
         >
           <BrandLogo href="/" />
           <div className="my-auto max-w-xl py-14">
-            <p className="auth-eyebrow">{eyebrow}</p>
             <h1 className="auth-brand-title">{title}</h1>
             <p className="auth-brand-copy">{description}</p>
             <div className="mt-10 grid max-w-lg gap-3 sm:grid-cols-3">
               {[
-                [BarChart3, "Unified cost telemetry"],
-                [Sparkles, "Actionable savings"],
-                [ShieldCheck, "Tenant-safe controls"],
+                [BarChart3, "Spend by GPU and project"],
+                [Sparkles, "Savings with evidence"],
+                [ShieldCheck, "Data kept to your team"],
               ].map(([Icon, label]) => {
                 const FeatureIcon = Icon as typeof BarChart3;
                 return (
                   <div className="auth-feature" key={String(label)}>
-                    <FeatureIcon className="h-4 w-4 text-violet-300" />
+                    <FeatureIcon className="h-4 w-4 text-brand-300" />
                     <span>{String(label)}</span>
                   </div>
                 );
               })}
             </div>
           </div>
-          <p className="relative z-10 text-xs text-slate-500">Operational clarity for modern AI teams.</p>
+          <p className="relative z-10 text-xs text-slate-500">GPU cost intelligence for AI teams</p>
         </motion.div>
       </section>
 

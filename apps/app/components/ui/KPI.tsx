@@ -1,111 +1,57 @@
 /**
- * KPI (Key Performance Indicator) Component
- * Enterprise-grade metric display with trends and sparklines
+ * Headline figures. KPIGrid lines them up.
  */
 
 import { ReactNode } from "react";
-import { TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import type { Metric } from "@/lib/metric-help";
-import { Card } from "./Card";
 import { MetricHelp } from "./MetricHelp";
 
 interface KPIProps {
   label: string;
   metric: Metric;
   value: string | number;
-  change?: number;
+  /** Percent against the earlier period; null or left out when there is nothing fair to compare with. */
+  change?: number | null;
   changeLabel?: string;
-  icon?: ReactNode;
-  trend?: "up" | "down" | "neutral";
   loading?: boolean;
-  description?: string;
-  className?: string;
 }
 
-export function KPI({
-  label,
-  metric,
-  value,
-  change,
-  changeLabel = "vs last period",
-  icon,
-  trend,
-  loading = false,
-  description,
-  className = "",
-}: KPIProps) {
-  // Auto-determine trend if not provided
-  const determinedTrend = trend || (change !== undefined ? (change > 0 ? "up" : change < 0 ? "down" : "neutral") : "neutral");
-
-  const trendConfig = {
-    up: {
-      icon: TrendingUp,
-      color: "text-success-600 dark:text-success-500",
-      bg: "bg-success-50 dark:bg-success-500/10",
-    },
-    down: {
-      icon: TrendingDown,
-      color: "text-danger-600 dark:text-danger-500",
-      bg: "bg-danger-50 dark:bg-danger-500/10",
-    },
-    neutral: {
-      icon: Minus,
-      color: "text-muted-foreground",
-      bg: "bg-muted",
-    },
-  };
-
-  const config = trendConfig[determinedTrend];
-  const TrendIcon = config.icon;
-
-  if (loading) {
-    return (
-      <Card className={className} loading={loading}>
-        <div />
-      </Card>
-    );
-  }
-
+export function KPI({ label, metric, value, change, changeLabel, loading = false }: KPIProps) {
+  const Arrow = change && change < 0 ? ArrowDownRight : ArrowUpRight;
   return (
-    <Card className={className}>
-      <div className="flex items-start justify-between" data-kpi={label}>
-        <div className="flex-1">
-          <div className="flex items-center gap-2 mb-2">
-            {icon && (
-              <div className="p-2 rounded-lg bg-brand-50 dark:bg-brand-500/10 text-brand-600 dark:text-brand-400">
-                {icon}
-              </div>
-            )}
-            <p className="text-sm font-medium text-muted-foreground">{label}</p>
-          </div>
-
-          <div className="flex items-baseline gap-3">
-            <h3 className="text-3xl font-bold text-foreground tracking-tight">
-              {value}
-            </h3>
-
-            {change !== undefined && (
-              <div className={`flex items-center gap-1 px-2 py-1 rounded-md ${config.bg}`}>
-                <TrendIcon className={`w-3.5 h-3.5 ${config.color}`} />
-                <span className={`text-xs font-semibold ${config.color}`}>
-                  {Math.abs(change)}%
-                </span>
-              </div>
-            )}
-          </div>
-
-          {(changeLabel || description) && (
-            <p className="text-xs text-muted-foreground mt-2">
-              {changeLabel}
-              {description && ` • ${description}`}
-            </p>
-          )}
-          <MetricHelp metric={metric} label={label} />
-        </div>
+    <div className="panel relative min-w-0 border border-border bg-card px-4 py-4" data-kpi={label}>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+        <MetricHelp metric={metric} label={label} />
       </div>
-    </Card>
+      {loading ? (
+        <div className="mt-2 h-7 w-24 animate-pulse rounded bg-muted" />
+      ) : (
+        <p className="mt-1.5 truncate text-[28px] font-normal leading-9 tracking-[-0.03em] tabular-nums text-foreground">
+          {value}
+        </p>
+      )}
+      <p className="mt-1 min-h-4 text-xs text-muted-foreground">
+        {/* Neither colour nor praise: spending more is not good or bad by itself */}
+        {!loading && change != null && (
+          <span className="mr-1.5 inline-flex items-center rounded-full bg-muted px-1.5 font-medium tabular-nums text-foreground">
+            {change !== 0 && <Arrow aria-hidden="true" className="h-3.5 w-3.5" />}
+            {change > 0 ? "+" : ""}
+            {change}%
+          </span>
+        )}
+        {changeLabel}
+      </p>
+    </div>
   );
 }
+
+const COLUMNS = {
+  3: "sm:grid-cols-3",
+  4: "sm:grid-cols-2 xl:grid-cols-4",
+  6: "sm:grid-cols-3 xl:grid-cols-6",
+};
 
 export function KPIGrid({
   children,
@@ -113,17 +59,11 @@ export function KPIGrid({
   className = "",
 }: {
   children: ReactNode;
-  columns?: 2 | 3 | 4;
+  columns?: keyof typeof COLUMNS;
   className?: string;
 }) {
-  const gridCols = {
-    2: "grid-cols-1 md:grid-cols-2",
-    3: "grid-cols-1 md:grid-cols-2 lg:grid-cols-3",
-    4: "grid-cols-1 md:grid-cols-2 lg:grid-cols-4",
-  };
-
   return (
-    <div className={`grid ${gridCols[columns]} gap-4 ${className}`}>
+    <div className={`grid grid-cols-2 gap-3 ${COLUMNS[columns]} ${className}`}>
       {children}
     </div>
   );

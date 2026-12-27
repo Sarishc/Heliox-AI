@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/PageHeader";
 import Link from "next/link";
 import ActivityLog from "@/components/ActivityLog";
 import { useEffect, useRef, useState } from "react";
@@ -181,11 +182,7 @@ export default function SettingsPage() {
   return (
     <EnterpriseLayout>
       <div className="max-w-5xl space-y-6">
-        <div>
-          <p className="text-xs uppercase tracking-wide text-slate-500">Settings</p>
-          <h1 className="text-2xl font-semibold text-slate-900">Workspace configuration</h1>
-          <p className="mt-2 text-sm text-slate-500">Manage API access, budgets, and security settings.</p>
-        </div>
+        <PageHeader title="Settings" description="Manage API access, budgets, and security settings." />
 
         {meFailure ? (
           <LoadError what="Your team" reason={meFailure.reason} onRetry={loadMe} />
@@ -232,7 +229,7 @@ export default function SettingsPage() {
                   className="border border-gray-300 rounded-md px-3 py-2 text-sm"
                 />
                 <div className="flex items-center gap-3 text-sm text-gray-500">
-                  <button onClick={updateBudget} className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm">
+                  <button onClick={updateBudget} className="px-4 py-2 bg-brand-600 text-white rounded-md text-sm">
                     Update budget
                   </button>
                   <span>Current: {managed.budget ? `$${Number(managed.budget).toLocaleString()}` : "Not set"}</span>
@@ -270,7 +267,7 @@ export default function SettingsPage() {
                   <option value="90">Expires in 90 days</option>
                   <option value="365">Expires in 1 year</option>
                 </select>
-                <button onClick={createApiKey} className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm">
+                <button onClick={createApiKey} className="px-4 py-2 bg-brand-600 text-white rounded-md text-sm">
                   Create key
                 </button>
               </div>
@@ -308,7 +305,7 @@ export default function SettingsPage() {
                         <button
                           onClick={() => rotateApiKey(key)}
                           aria-label={`Rotate ${key.key_name}`}
-                          className="text-blue-600 hover:text-blue-700"
+                          className="text-brand-600 hover:text-brand-700"
                         >
                           Rotate
                         </button>
@@ -329,7 +326,7 @@ export default function SettingsPage() {
             <section className="bg-white border border-gray-200 rounded-lg p-6">
               <h2 className="text-lg font-semibold text-gray-900">Team Members</h2>
               <p className="text-sm text-gray-500 mt-1">Invite teammates, change their roles or remove them.</p>
-              <Link href="/settings/members" className="mt-4 inline-block text-sm text-blue-600 hover:text-blue-700">
+              <Link href="/settings/members" className="mt-4 inline-block text-sm text-brand-600 hover:text-brand-700">
                 Manage team members
               </Link>
             </section>

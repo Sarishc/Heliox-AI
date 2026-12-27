@@ -11,7 +11,7 @@ const connect = (page: Page) =>
 
 const PAGES: { path: string; nextStep: (page: Page) => ReturnType<Page["locator"]>; says?: string[] }[] = [
   { path: "/", nextStep: connect, says: ["No cost data yet"] },
-  { path: "/analytics", nextStep: connect, says: ["No model costs in this period", "No team costs in this period"] },
+  { path: "/analytics", nextStep: connect, says: ["No model costs in this period", "No project costs in this period"] },
   { path: "/roi", nextStep: connect },
   {
     path: "/forecast",
@@ -24,7 +24,7 @@ const PAGES: { path: string; nextStep: (page: Page) => ReturnType<Page["locator"
   { path: "/optimization", nextStep: connect, says: ["No savings opportunities in this period"] },
   {
     path: "/budgets",
-    nextStep: (page) => page.getByRole("button", { name: "Create policy" }),
+    nextStep: (page) => page.getByRole("button", { name: "Create budget" }),
     says: ["No budgets configured yet. Create your first policy"],
   },
   {

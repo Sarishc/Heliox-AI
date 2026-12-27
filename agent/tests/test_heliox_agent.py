@@ -276,4 +276,30 @@ def test_shutdown_sends_the_hours_measured_so_far(monkeypatch):
     args = agent.parse_args(["--endpoint", "http://heliox", "--mock", "--provider", "aws"])
     with pytest.raises(SystemExit):
         agent.run(args, {"HELIOX_API_KEY": "k"})
-    assert [metric["gpu_type"] for metric in heliox.received[0]["metrics"]] == ["mock-gpu"]
+    assert [metric["gpu_type"] for metric in heliox.received[0]["metrics"]] == [
+        "mock-gpu"
+    ]
+
+
+def test_a_gpu_that_cannot_be_measured_is_left_out_not_sent_as_idle(capsys):
+    class NVMLError(Exception):
+        pass
+
+    class Split:
+        """Two GPUs, the first split with MIG: its driver refuses to give one utilization for all of it."""
+
+        nvmlDeviceGetCount = staticmethod(lambda: 2)
+        nvmlDeviceGetHandleByIndex = staticmethod(lambda i: i)
+        nvmlDeviceGetName = staticmethod(lambda handle: b"NVIDIA H100 80GB HBM3")
+
+        @staticmethod
+        def nvmlDeviceGetUtilizationRates(handle):
+            if handle == 0:
+                raise NVMLError("Not Supported")
+            return type("Rates", (), {"gpu": 40})
+
+    Split.NVMLError = NVMLError
+    reader = agent.NvmlReader(Split())
+    for _ in range(3):
+        assert [(r["index"], r["utilization"]) for r in reader.read()] == [(1, 40.0)]
+    assert capsys.readouterr().out.count("GPU 0") == 1

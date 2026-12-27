@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useMemo, useState } from "react";
-import { format, subDays } from "date-fns";
+import { lastDays } from "@/lib/overview";
 
 type EnvironmentFilter = "prod" | "staging" | "dev";
 
@@ -23,10 +23,8 @@ export function DashboardFiltersProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [startDate, setStartDate] = useState(
-    format(subDays(new Date(), 29), "yyyy-MM-dd")
-  );
-  const [endDate, setEndDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [startDate, setStartDate] = useState(() => lastDays(30).start);
+  const [endDate, setEndDate] = useState(() => lastDays(30).end);
   const [environment, setEnvironment] = useState<EnvironmentFilter>("prod");
 
   const value = useMemo(

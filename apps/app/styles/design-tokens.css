@@ -3,21 +3,21 @@
   /* The sign-in pages are always dark */
   color-scheme: dark;
 
-  --ops-canvas: #0f1419;
-  --ops-panel: #171d26;
-  --ops-elevated: #1f2733;
-  --ops-border: #2a3441;
-  --ops-border-muted: #222b36;
-  --ops-text: #e6edf3;
-  --ops-text-secondary: #a9b4c0;
-  --ops-text-muted: #8e9aa9;
-  --ops-brand: #6366f1;
+  --ops-canvas: #000000;
+  --ops-panel: #161618;
+  --ops-elevated: #242427;
+  --ops-border: #303034;
+  --ops-border-muted: #262629;
+  --ops-text: #ededf0;
+  --ops-text-secondary: #b0b0ba;
+  --ops-text-muted: #94949f;
+  --ops-brand: var(--brand-500);
   --ops-healthy: #3fb950;
   --ops-warning: #d29922;
   --ops-critical: #f85149;
-  --ops-info: #58a6ff;
+  --ops-info: #b8a0f7;
 
-  --brand-text: #a5b4fc;
+  --brand-text: #bfa9f9;
   --success-text: #56d364;
   --warning-text: #e3b341;
   --danger-text: #ff9b94;
@@ -29,8 +29,9 @@
   --space-5: 20px;
   --radius-xs: 2px;
   --radius-sm: 4px;
-  --radius-md: 6px;
-  --font-ui: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --radius-md: 12px;
+  --radius-panel: 20px;
+  --font-ui: var(--font-figtree), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-data: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, monospace;
 
   --background: var(--ops-canvas);
@@ -40,7 +41,7 @@
   --border: var(--ops-border);
   --border-muted: var(--ops-border-muted);
   --card: var(--ops-panel);
-  --sidebar: #11171e;
+  --sidebar: #000000;
   --heliox-bg: var(--ops-canvas);
   --heliox-bg-secondary: var(--ops-elevated);
   --heliox-card: var(--ops-panel);
@@ -57,6 +58,20 @@
   --chart-secondary: var(--ops-warning);
   --chart-grid: var(--ops-border-muted);
   --chart-axis: var(--ops-text-muted);
+  /* Data colours, checked for colour-blind readers on this panel colour. The order is fixed: see lib/overview.ts */
+  --series-1: #9a78f0;
+  --series-2: #17a593;
+  --series-3: #dd7a2c;
+  --series-4: #d6588f;
+  --series-5: #93a033;
+  --series-other: #6f6f7a;
+  --idle: #f2cf63; /* yellow means paid-for time nobody used, and nothing else */
+  --brand-data: #bfa3f9; /* single-series marks */
+  --on-data: #141416; /* text on a full --brand-data fill */
+  --action: #cbb3fb;
+  --action-hover: #dccbfd;
+  --on-action: #141416;
+  --pop-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   --shadow-xs: none;
   --shadow-sm: none;
   --shadow-md: none;
@@ -66,19 +81,141 @@
 
 :root.light {
   color-scheme: light;
-  --ops-canvas: #f4f6f8;
+  --ops-canvas: #f4f4f6;
   --ops-panel: #ffffff;
-  --ops-elevated: #e9edf2;
-  --ops-border: #c8d0da;
-  --ops-border-muted: #dde3ea;
-  --ops-text: #17202a;
-  --ops-text-secondary: #465363;
-  --ops-text-muted: #566375;
-  --brand-text: #4338ca;
+  --ops-elevated: #ededf0;
+  --ops-border: #d5d5db;
+  --ops-border-muted: #e6e6ea;
+  --ops-text: #18181b;
+  --ops-text-secondary: #4b4b55;
+  --ops-text-muted: #5f5f6b;
+  --brand-text: #5a2fbb;
   --success-text: #0b6b35;
   --warning-text: #7d4e00;
   --danger-text: #b42318;
-  --sidebar: #ffffff;
+  --sidebar: #f4f4f6;
+  --series-1: #6a3bd6;
+  --series-2: #009c86;
+  --series-3: #e07a1f;
+  --series-4: #c23a78;
+  --series-5: #7d8a1c;
+  --series-other: #9a9aa5;
+  --idle: #c98a00;
+  --brand-data: var(--series-1);
+  --on-data: #ffffff;
+  --action: var(--brand-600);
+  --action-hover: var(--brand-700);
+  --on-action: #ffffff;
+  --brand-mark-strand: #a58bf3;
+  --pop-shadow: 0 8px 24px rgba(24, 24, 27, 0.16);
+}
+
+/* Every control eases between its states; none jumps */
+a,
+button,
+input,
+select,
+textarea {
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+}
+
+/* The main action of a page */
+.bg-brand-600,
+.hover\:bg-brand-600:hover {
+  background-color: var(--action) !important;
+  color: var(--on-action) !important;
+}
+
+.hover\:bg-brand-700:hover {
+  background-color: var(--action-hover) !important;
+}
+
+/* Panels are rounder than the controls inside them */
+.panel,
+.ops-widget,
+.rounded-md.border.bg-card,
+.rounded-lg.border.bg-card,
+.rounded-md.border.bg-white,
+.rounded-lg.border.bg-white {
+  border-radius: var(--radius-panel);
+}
+
+/* One choice out of a few: the chosen one is the bright pill */
+.segments {
+  display: inline-flex;
+  border: 1px solid var(--ops-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ops-elevated) 55%, var(--ops-panel));
+  padding: 3px;
+}
+
+.segments button {
+  border-radius: 999px;
+  color: var(--ops-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 13px;
+}
+
+.segments button:hover {
+  color: var(--ops-text);
+}
+
+.segments button[aria-pressed="true"] {
+  background: var(--ops-text);
+  color: var(--ops-panel);
+}
+
+.glow {
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--brand-data) 55%, transparent));
+}
+
+:root.light .glow {
+  filter: none;
+}
+
+/* A panel answers the pointer with a brighter edge and a small lift; data rows with a soft highlight */
+.panel {
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.panel:hover {
+  border-color: color-mix(in srgb, var(--brand-data) 45%, var(--ops-border));
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--brand-data) 10%, transparent);
+}
+
+.data-row {
+  margin-inline: -8px;
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  transition: background-color 140ms ease;
+}
+
+.data-row:hover {
+  background: var(--ops-elevated);
+}
+
+/* Bars draw themselves once, when their figures arrive */
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+}
+
+.grow-x {
+  transform-origin: left;
+  animation: grow-x 480ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* On the wrapper: the chart library rebuilds its bars, and would replay their entrance, at every resize */
+@keyframes chart-enter {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+.chart-enter {
+  animation: chart-enter 360ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+table tbody tr {
+  transition: background-color 140ms ease;
 }
 
 body {
@@ -89,14 +226,13 @@ body {
 .font-mono-tabular,
 [class*="tabular"],
 td[align="right"] {
-  font-family: var(--font-data);
-  font-variant-numeric: tabular-nums slashed-zero;
+  font-variant-numeric: tabular-nums;
 }
 
 .card-enterprise,
 .rounded-2xl,
 .rounded-xl {
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-panel);
   box-shadow: none !important;
 }
 
@@ -115,7 +251,7 @@ td[align="right"] {
 .ops-widget {
   overflow: hidden;
   border: 1px solid var(--ops-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-panel);
   background: var(--ops-panel);
 }
 
@@ -128,10 +264,8 @@ td[align="right"] {
   border-bottom: 1px solid var(--ops-border);
   padding: 7px 10px;
   color: var(--ops-text-secondary);
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .ops-updated {
@@ -165,19 +299,21 @@ td[align="right"] {
   border: 1px solid color-mix(in srgb, var(--ops-warning) 55%, transparent);
   border-radius: var(--radius-sm);
   color: var(--warning-text);
-  font-family: var(--font-data);
-  font-size: 10px;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  font-weight: 600;
   padding: 2px 6px;
-  text-transform: uppercase;
 }
 
 table td {
-  font-size: 12px !important;
+  font-size: 13px !important;
 }
 
 table th {
-  font-size: 10px !important;
+  color: var(--ops-text-muted) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
 }
 
 table tbody tr:hover {

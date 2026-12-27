@@ -285,6 +285,8 @@ def _by_day_and_gpu(db: Session, model, metrics: Dict[str, Any], team_id: Option
         raw = raw.where(model.team_id == team_id)
     # Summed by the stored names first: the index answers that, and leaves few rows to rename
     daily = raw.group_by(model.date, model.provider, model.gpu_type).subquery()
+    provider: Any
+    gpu_type: Any
     provider, gpu_type = (func.lower(func.trim(name, WHITESPACE)) for name in (daily.c.provider, daily.c.gpu_type))
     names = select(model.gpu_type).where(model.date >= start, model.date <= end).distinct()
     if team_id is not None:
@@ -293,7 +295,7 @@ def _by_day_and_gpu(db: Session, model, metrics: Dict[str, Any], team_id: Option
     renamed = {name: canonical_gpu(name) for name in stored if canonical_gpu(name) != name.lower().strip()}
     if renamed:
         # Written into the query for the same reason as WHITESPACE. The names come from canonical_gpu: a-z, 0-9, "-"
-        whens = [(daily.c.gpu_type == name, literal_column(f"'{gpu}'")) for name, gpu in sorted(renamed.items())]
+        whens: List[Any] = [(daily.c.gpu_type == name, literal_column(f"'{gpu}'")) for name, gpu in sorted(renamed.items())]
         gpu_type = case(*whens, else_=gpu_type)
     return (
         select(

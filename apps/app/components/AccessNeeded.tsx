@@ -37,7 +37,7 @@ export function AccessNeeded({ cloud }: { cloud: keyof typeof ACCESS }) {
           href={`${GUIDES}/${cloud}.md`}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-2 inline-block text-blue-600 hover:underline"
+          className="mt-2 inline-block text-brand-600 hover:underline"
         >
           Setup guide
         </a>

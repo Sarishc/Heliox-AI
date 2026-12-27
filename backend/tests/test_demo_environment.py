@@ -164,9 +164,13 @@ def test_demo_get_cost_kpis_accessible():
     app.dependency_overrides[get_db] = override_get_db
 
     try:
-        with patch(
-            "app.core.demo_guard.get_settings",
-            return_value=_mock_settings(demo_mode=True, demo_tenant_id=str(team_id)),
+        with (
+            patch(
+                "app.core.demo_guard.get_settings",
+                return_value=_mock_settings(demo_mode=True, demo_tenant_id=str(team_id)),
+            ),
+            # The stand-in database answers every question with the same amount, also when asked for a date
+            patch("app.api.routes.costs._history_covers", return_value=False),
         ):
             client = TestClient(app, raise_server_exceptions=False)
             response = client.get("/api/v1/costs/kpis")

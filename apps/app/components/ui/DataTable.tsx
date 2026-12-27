@@ -135,7 +135,7 @@ export function DataTable<T extends object>({
                       column.sortable !== false && handleSort(column.key)
                     }
                     className={`
-                      px-4 py-3 text-left text-xs font-semibold text-foreground uppercase tracking-wider
+                      px-4 py-3 text-left text-xs font-semibold text-foreground tracking-wider
                       ${
                         column.sortable !== false
                           ? "cursor-pointer hover:bg-muted/80 select-none"

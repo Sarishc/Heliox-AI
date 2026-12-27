@@ -145,6 +145,16 @@ def test_every_figure(client):
     daily = get(client, "/costs/daily", **window)
     assert {d["date"]: d["cost_usd"] for d in daily} == {str(day): near(per_day) for day in DAYS}
 
+    by_gpu = get(client, "/costs/daily-by-gpu", **window)
+    assert {(d["date"], d["gpu_type"]): d["cost_usd"] for d in by_gpu} == {
+        (str(day), gpu): near(cost)
+        for day in DAYS
+        for gpu, cost in {
+            **{node: daily_cost(node) for node in NODES},
+            "ec2": OTHER_COST,
+        }.items()
+    }
+
     # Utilisation and idle waste, per GPU type
     rows = {r["gpu_type"]: r for r in get(client, "/costs/resources", **window)["resources"]}
     assert set(rows) == {*NODES, "ec2"}
@@ -159,12 +169,20 @@ def test_every_figure(client):
     assert rows["ec2"]["utilization_percent"] is None and rows["ec2"]["idle_waste_usd"] == 0
     waste = get(client, "/analytics/idle-waste", **span)
     assert waste["value"] == near(idle_total)
+    summary = get(client, "/costs/resources", **window)["summary"]
+    assert summary["idle_waste_usd"] == near(idle_total)
+    hours = {node: spec[2] * 24 for node, spec in NODES.items()}
+    busy_hours = sum(hours[node] * spec[5] for node, spec in NODES.items())
+    assert summary["utilization_percent"] == pytest.approx(busy_hours / sum(hours.values()) * 100, abs=0.1)
 
     # Who spent it
     by_model = {m["model_name"]: m["total_cost_usd"] for m in get(client, "/analytics/cost/by-model", **span)}
     assert by_model == {model: near(cost) for model, cost in job_costs(lambda job: job[0]).items()}
     by_project = {p["project"]: p["cost"] for p in get(client, "/costs/top-projects")}
     assert by_project == {project: near(cost) for project, cost in job_costs(lambda job: job[1]).items()}
+    one_day = {"start_date": str(DAYS[3]), "end_date": str(DAYS[3])}
+    on_that_day = {p["project"]: p["cost"] for p in get(client, "/costs/top-projects", **one_day)}
+    assert on_that_day == {project: near(cost / len(DAYS)) for project, cost in job_costs(lambda job: job[1]).items()}
 
     # What comes next: spend was the same every day, so it stays the same
     forecast = get(client, "/forecast/spend", horizon_days=30)["forecast"]

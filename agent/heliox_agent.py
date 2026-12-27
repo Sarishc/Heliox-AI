@@ -61,20 +61,34 @@ def normalize_gpu_name(name: str) -> str:
 class NvmlReader:
     def __init__(self, pynvml):
         self._nvml = pynvml
-        self._handles = [pynvml.nvmlDeviceGetHandleByIndex(i) for i in range(pynvml.nvmlDeviceGetCount())]
+        self._unreadable: set = set()  # told about once, not at every sample
+        self._handles = [
+            pynvml.nvmlDeviceGetHandleByIndex(i)
+            for i in range(pynvml.nvmlDeviceGetCount())
+        ]
         if not self._handles:
             raise AgentError("NVML found no GPUs on this node")
         self._types = [normalize_gpu_name(decode_gpu_name(pynvml.nvmlDeviceGetName(h))) for h in self._handles]
 
     def read(self) -> List[Dict]:
-        return [
-            {
-                "index": i,
-                "gpu_type": self._types[i],
-                "utilization": float(self._nvml.nvmlDeviceGetUtilizationRates(h).gpu),
-            }
-            for i, h in enumerate(self._handles)
-        ]
+        """GPUs whose utilization can't be read (a GPU split with MIG, for one) are left out, not sent as idle."""
+        readings = []
+        for i, handle in enumerate(self._handles):
+            try:
+                busy = float(self._nvml.nvmlDeviceGetUtilizationRates(handle).gpu)
+            except self._nvml.NVMLError as e:
+                if i not in self._unreadable:
+                    self._unreadable.add(i)
+                    print(
+                        f"[heliox-agent] GPU {i} ({self._types[i]}) doesn't report utilization, so it isn't measured: {e}",
+                        flush=True,
+                    )
+                continue
+            self._unreadable.discard(i)
+            readings.append(
+                {"index": i, "gpu_type": self._types[i], "utilization": busy}
+            )
+        return readings
 
 
 class MockReader:

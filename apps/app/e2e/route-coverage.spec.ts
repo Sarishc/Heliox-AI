@@ -165,7 +165,7 @@ test.describe.serial("write-capable feature surfaces", () => {
     await page.goto("/budgets");
     await page.getByPlaceholder("Project (optional)").fill(`audit-${auditRun}`);
     await page.getByPlaceholder("Monthly budget (USD)").fill("12500");
-    await page.getByRole("button", { name: "Create policy" }).click();
+    await page.getByRole("button", { name: "Create budget" }).click();
     await expect(page.getByText(`PROD • audit-${auditRun}`)).toBeVisible();
   });
 

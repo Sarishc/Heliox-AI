@@ -56,7 +56,6 @@ function ResetPasswordForm() {
       ) : (
         <>
           <header className="auth-card-header">
-            <p className="auth-eyebrow">Secure recovery</p>
             <h2 className="auth-title mt-3">Choose a new password</h2>
             <p className="auth-subtitle">Use a password that is unique to Heliox.</p>
           </header>
@@ -66,7 +65,7 @@ function ResetPasswordForm() {
                 placeholder="Create a strong password" value={password} onChange={(event) => setPassword(event.target.value)}
                 onBlur={() => setTouched(true)} aria-invalid={Boolean(passwordError)} />
               <div className="mt-2 grid grid-cols-4 gap-1" role="img" aria-label={`Password strength ${strength} of 4`}>
-                {[0, 1, 2, 3].map((part) => <span key={part} className={`h-1 rounded-full ${part < strength ? "bg-violet-500" : "bg-slate-800"}`} />)}
+                {[0, 1, 2, 3].map((part) => <span key={part} className={`h-1 rounded-full ${part < strength ? "bg-brand-500" : "bg-slate-800"}`} />)}
               </div>
             </AuthField>
             <AuthField id="reset-confirm" label="Confirm password" error={confirmError}>

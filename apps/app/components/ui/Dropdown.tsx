@@ -120,7 +120,7 @@ export function DropdownDivider() {
 
 export function DropdownLabel({ children }: { children: ReactNode }) {
   return (
-    <div className="px-4 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+    <div className="px-4 py-2 text-xs font-semibold text-muted-foreground">
       {children}
     </div>
   );

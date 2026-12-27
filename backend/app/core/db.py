@@ -16,6 +16,8 @@ from app.models.base import Base  # noqa: F401
 settings = get_settings()
 logger = logging.getLogger(__name__)
 SLOW_SQL_THRESHOLD_MS = 200
+POOL_SIZE = 20
+MAX_OVERFLOW = 30
 
 
 def make_engine(url: str):
@@ -33,8 +35,8 @@ def make_engine(url: str):
         url,
         poolclass=QueuePool,
         **options,
-        pool_size=20,
-        max_overflow=30,
+        pool_size=POOL_SIZE,
+        max_overflow=MAX_OVERFLOW,
         pool_pre_ping=True,  # Verify connections before using them
         pool_recycle=3600,  # Recycle connections after 1 hour
         echo=settings.LOG_LEVEL == "DEBUG",  # Log SQL queries in debug mode

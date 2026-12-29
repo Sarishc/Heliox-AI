@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "baseline_commit": "177ea6a897c2265a5d055956bc32df74354da807",
   "schedule": {
     "status": "ACTIVE",
@@ -18,10 +18,10 @@
   },
   "current_step": "HLX-091",
   "last_run": {
-    "date": "2026-12-28",
+    "date": "2026-12-29",
     "kind": "scheduled",
     "steps_attempted": [],
-    "notes": "No new step: remaining todo steps (HLX-082,099,100,112) and in_progress HLX-110 still gated by owner decisions or blocked dependencies. main still bbbc52c. #132-#135 unchanged (no new commits or comments). No env set up (no code changed). Report: docs/automation/reports/2026-12-28.md."
+    "notes": "No new step: HLX-082,099,100,112 still gated; HLX-110 in_progress (PR #128 already merged). main still bbbc52c. #132-#135 unchanged since 2026-12-27. No env set up. Report: docs/automation/reports/2026-12-29.md."
   },
   "owner_answers": {
     "HLX-003": null,

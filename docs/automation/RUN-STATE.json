@@ -122,8 +122,8 @@
     "result": "clone, fetch, state-branch docs, PyPI/npm, git push (dry-run) OK; no PostgreSQL server (apt + root available); Python 3.13 not 3.11; gh pr/issue blocked (GraphQL), REST gh api works"
   },
   "run_claim": {
-    "date": "2027-01-01",
-    "started_utc": "2027-01-01T17:08Z"
+    "date": "2027-01-02",
+    "started_utc": "2027-01-02T17:08Z"
   },
   "ci_only_prs": {
     "32": 27,
